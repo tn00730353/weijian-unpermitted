@@ -31,19 +31,15 @@ jobs:
           mv tpl/templates/android_release.apk tpl/templates/android_debug.apk tpl/templates/macos.zip tpl/templates/version.txt ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
           rm -rf tpl tpl.tpz godot.zip
 
-      - name: Keep the same Android signing key between builds
-        uses: actions/cache@v4
-        with:
-          path: ~/weijian.keystore
-          key: weijian-android-keystore-v1
-
-      - name: Android signing key and editor settings
+      - name: Android signing key (made fresh for this build only) and editor settings
         run: |
           set -e
-          if [ ! -f ~/weijian.keystore ]; then
-            keytool -genkeypair -v -keystore ~/weijian.keystore -alias weijian -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass weijian -keypass weijian -dname "CN=Weijian, O=Weijian, C=TW"
-          fi
+          # A new throwaway key every build: nothing secret is stored in the repo or in caches.
+          PASS="$(openssl rand -hex 16)"
+          echo "::add-mask::$PASS"
+          echo "KEYSTORE_PASS=$PASS" >> "$GITHUB_ENV"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/weijian.keystore" -alias weijian -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$PASS" -keypass "$PASS" -dname "CN=Weijian, O=Weijian, C=TW"
           mkdir -p ~/.config/godot
           cat > ~/.config/godot/editor_settings-4.6.tres <<EOT
           [gd_resource type="EditorSettings" format=3]
@@ -65,10 +61,10 @@ jobs:
 
       - name: Export Android APK
         env:
-          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /home/runner/weijian.keystore
           GODOT_ANDROID_KEYSTORE_RELEASE_USER: weijian
-          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: weijian
         run: |
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/weijian.keystore"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$KEYSTORE_PASS"
           mkdir -p build
           ~/godot/godot --headless --path . --export-release "Android" build/Weijian.apk
           ls -la build
@@ -77,6 +73,10 @@ jobs:
         run: |
           ~/godot/godot --headless --path . --export-release "macOS" build/Weijian-macOS.zip
           ls -la build
+
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/weijian.keystore"
 
       - name: Upload build files
         uses: actions/upload-artifact@v4
