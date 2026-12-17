@@ -1,0 +1,96 @@
+name: Build 違建
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: 4.6.3
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Godot and export templates
+        run: |
+          set -e
+          mkdir -p ~/godot && cd ~/godot
+          curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" godot
+          curl -sSL -o tpl.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          mkdir -p ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          unzip -q tpl.tpz -d tpl
+          # keep only what we export, to save disk
+          mv tpl/templates/android_release.apk tpl/templates/android_debug.apk tpl/templates/macos.zip tpl/templates/version.txt ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
+          rm -rf tpl tpl.tpz godot.zip
+
+      - name: Keep the same Android signing key between builds
+        uses: actions/cache@v4
+        with:
+          path: ~/weijian.keystore
+          key: weijian-android-keystore-v1
+
+      - name: Android signing key and editor settings
+        run: |
+          set -e
+          if [ ! -f ~/weijian.keystore ]; then
+            keytool -genkeypair -v -keystore ~/weijian.keystore -alias weijian -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass weijian -keypass weijian -dname "CN=Weijian, O=Weijian, C=TW"
+          fi
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-4.6.tres <<EOT
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "${ANDROID_HOME}"
+          export/android/java_sdk_path = "${JAVA_HOME_17_X64}"
+          EOT
+          sed -i 's/^          //' ~/.config/godot/editor_settings-4.6.tres
+          cat ~/.config/godot/editor_settings-4.6.tres
+
+      - name: Import project
+        run: |
+          ~/godot/godot --headless --path . --import || true
+          ~/godot/godot --headless --path . --import
+
+      - name: Smoke test (build the level and play it through)
+        run: ~/godot/godot --headless --path . --script res://tests/smoke.gd
+
+      - name: Export Android APK
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /home/runner/weijian.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: weijian
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: weijian
+        run: |
+          mkdir -p build
+          ~/godot/godot --headless --path . --export-release "Android" build/Weijian.apk
+          ls -la build
+
+      - name: Export macOS app
+        run: |
+          ~/godot/godot --headless --path . --export-release "macOS" build/Weijian-macOS.zip
+          ls -la build
+
+      - name: Upload build files
+        uses: actions/upload-artifact@v4
+        with:
+          name: weijian-builds
+          path: build/*
+
+      - name: Publish to the Latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          TAG="build-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" build/Weijian.apk build/Weijian-macOS.zip \
+            --title "違建 第 ${GITHUB_RUN_NUMBER} 版" \
+            --notes "自動打包：Android APK（arm64）和 Mac 版（Apple Silicon 與 Intel）。安裝方式見 README。" \
+            --latest

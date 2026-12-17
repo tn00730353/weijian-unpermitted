@@ -1,0 +1,148 @@
+class_name MatLib
+extends RefCounted
+## Material library: every surface in the game comes from here.
+## Textures are the project's own (tools/make_textures.py); normal maps are in Godot's OpenGL convention.
+
+const TEX := "res://textures/"
+
+# key: [texture base or "", tile size in metres, tint, roughness scale, metallic]
+const SURFACES := {
+	"Tile2": ["T_Tile2", 0.9, Color(1, 1, 1), 1.0, 0.0],
+	"Plaster": ["T_Plaster", 1.6, Color(1, 1, 1), 1.0, 0.0],
+	"PlasterGreen": ["T_Plaster", 1.6, Color(0.62, 0.86, 0.72), 1.0, 0.0],
+	"PlasterBlue": ["T_Plaster", 1.6, Color(0.66, 0.78, 0.9), 1.0, 0.0],
+	"Terrazzo": ["T_Terrazzo", 1.2, Color(1, 1, 1), 0.8, 0.0],
+	"Mosaic": ["T_Mosaic", 0.6, Color(1, 1, 1), 0.7, 0.0],
+	"Concrete": ["T_Concrete", 2.2, Color(1, 1, 1), 1.0, 0.0],
+	"TinBlue": ["T_TinBlue", 1.2, Color(1, 1, 1), 1.0, 0.3],
+	"TinGreen": ["T_TinGreen", 1.2, Color(1, 1, 1), 1.0, 0.3],
+	"Wood": ["T_Wood", 1.0, Color(1, 1, 1), 1.0, 0.0],
+	"RedWood": ["T_Wood", 1.0, Color(0.78, 0.32, 0.26), 0.7, 0.0],
+	"Asphalt": ["T_Asphalt", 3.0, Color(1, 1, 1), 1.0, 0.0],
+	"Iron": ["T_Iron", 1.0, Color(1, 1, 1), 1.0, 0.5],
+	"Steel": ["T_Iron", 1.0, Color(2.4, 2.4, 2.5), 0.45, 0.85],
+	"Shutter": ["T_Shutter", 1.0, Color(1, 1, 1), 1.0, 0.4],
+}
+
+# key: [colour, roughness, metallic]
+const FLATS := {
+	"Black": [Color(0.015, 0.015, 0.016), 0.6, 0.0],
+	"Fabric": [Color(0.32, 0.27, 0.24), 1.0, 0.0],
+	"Quilt": [Color(0.45, 0.1, 0.13), 0.95, 0.0],
+	"White": [Color(0.72, 0.72, 0.69), 0.35, 0.0],
+	"PlasticRed": [Color(0.55, 0.03, 0.03), 0.45, 0.0],
+	"PlasticBlue": [Color(0.04, 0.16, 0.45), 0.45, 0.0],
+	"Paper": [Color(0.66, 0.63, 0.55), 0.95, 0.0],
+	"Newspaper": [Color(0.5, 0.48, 0.42), 0.95, 0.0],
+	"PaintWhite": [Color(0.75, 0.75, 0.72), 0.7, 0.0],
+	"PaintYellow": [Color(0.75, 0.55, 0.05), 0.7, 0.0],
+	"PaintRed": [Color(0.55, 0.04, 0.03), 0.7, 0.0],
+	"Cardboard": [Color(0.46, 0.33, 0.2), 0.95, 0.0],
+	"Leaf": [Color(0.06, 0.16, 0.05), 0.8, 0.0],
+	"Rubber": [Color(0.03, 0.03, 0.03), 0.85, 0.0],
+	"Brass": [Color(0.55, 0.4, 0.15), 0.35, 0.9],
+}
+
+# key: [colour, energy]
+const GLOWS := {
+	"GlowTube": [Color(0.86, 1.0, 0.93), 6.0],
+	"GlowRed": [Color(1.0, 0.06, 0.03), 7.0],
+	"GlowSodium": [Color(1.0, 0.55, 0.18), 8.0],
+	"GlowGreen": [Color(0.25, 1.0, 0.45), 5.0],
+	"GlowPink": [Color(1.0, 0.22, 0.6), 5.0],
+	"GlowWarm": [Color(1.0, 0.72, 0.42), 4.0],
+	"WindowWarm": [Color(1.0, 0.62, 0.32), 0.8],
+	"WindowCool": [Color(0.45, 0.62, 1.0), 0.55],
+	"WindowDim": [Color(0.9, 0.5, 0.25), 0.45],
+}
+
+# picture quads: [texture, emissive energy (0 = lit by the scene)]
+const PICTURES := {
+	"SignScooter": ["T_Sign_Scooter_D.jpg", 2.2],
+	"SignBetel": ["T_Sign_Betel_D.jpg", 2.6],
+	"PosterLeak": ["T_Sign_Leak_D.jpg", 0.0],
+	"Permit": ["T_Permit_D.jpg", 0.0],
+	"Couplet": ["T_Couplet_D.jpg", 0.0],
+	"Doorplate": ["T_Doorplate_D.jpg", 0.0],
+}
+
+var _cache := {}
+var mobile := false
+
+func _init(is_mobile: bool) -> void:
+	mobile = is_mobile
+
+func tile(key: String) -> float:
+	if SURFACES.has(key):
+		return SURFACES[key][1]
+	return 1.0
+
+func is_glow(key: String) -> bool:
+	return GLOWS.has(key) or (PICTURES.has(key) and PICTURES[key][1] > 0.0)
+
+func _tex(name: String) -> Texture2D:
+	var path := TEX + name
+	if ResourceLoader.exists(path):
+		return load(path)
+	return null
+
+func get_mat(key: String) -> Material:
+	if _cache.has(key):
+		return _cache[key]
+	var m := StandardMaterial3D.new()
+	m.resource_name = key
+	if SURFACES.has(key):
+		var d: Array = SURFACES[key]
+		var base: String = d[0]
+		m.albedo_texture = _tex(base + "_D.jpg")
+		m.albedo_color = d[2]
+		m.normal_enabled = true
+		m.normal_texture = _tex(base + "_N.png")
+		m.normal_scale = 1.0
+		m.roughness_texture = _tex(base + "_R.png")
+		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+		m.roughness = d[3]
+		m.metallic = d[4]
+		m.metallic_specular = 0.5
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	elif FLATS.has(key):
+		var f: Array = FLATS[key]
+		m.albedo_color = f[0]
+		m.roughness = f[1]
+		m.metallic = f[2]
+	elif GLOWS.has(key):
+		var g: Array = GLOWS[key]
+		m.albedo_color = Color(0.02, 0.02, 0.02)
+		m.emission_enabled = true
+		m.emission = g[0]
+		m.emission_energy_multiplier = g[1]
+	elif PICTURES.has(key):
+		var p: Array = PICTURES[key]
+		var t := _tex(p[0])
+		m.albedo_texture = t
+		m.roughness = 0.85
+		if p[1] > 0.0:
+			m.albedo_color = Color(0.15, 0.15, 0.15)
+			m.emission_enabled = true
+			m.emission_texture = t
+			m.emission_energy_multiplier = p[1]
+	elif key == "Glass":
+		m.albedo_color = Color(0.05, 0.07, 0.08, 0.28)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.roughness = 0.05
+		m.metallic = 0.3
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	elif key == "Silhouette":
+		m.albedo_color = Color(0, 0, 0)
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	else:
+		m.albedo_color = Color(0.5, 0.5, 0.5)
+	if mobile and m.normal_enabled and not (key in ["Tile2", "Terrazzo", "Concrete", "TinBlue", "Plaster", "PlasterGreen"]):
+		m.normal_enabled = false   # save bandwidth on phones
+	_cache[key] = m
+	return m
+
+## A private copy for something that flickers on its own.
+func unique_glow(key: String) -> StandardMaterial3D:
+	var m: StandardMaterial3D = get_mat(key).duplicate()
+	return m

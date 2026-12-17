@@ -1,0 +1,211 @@
+class_name MeshBuilder
+extends RefCounted
+## Collects boxes, quads, cylinders and spheres per material and per collision layer,
+## then turns them into one mesh per material and one collision shape per layer.
+## Everything is in Godot space (metres, Y up).
+
+var lib: MatLib
+var surf := {}   # "key|cell" -> { key, v, n, t, uv }
+## Geometry is split into cells so each mesh only gets the lights near it
+## (the mobile renderer caps lights per mesh) and so far-away cells can be culled.
+const CELL_H := 8.0
+const CELL_V := 6.2
+var col := {}    # collision layer bits -> PackedVector3Array (triangles)
+
+func _init(material_library: MatLib) -> void:
+	lib = material_library
+
+func _s(key: String, at: Vector3 = Vector3.ZERO) -> Dictionary:
+	var id := "%s|%d|%d|%d" % [key, floori(at.x / CELL_H), floori(at.y / CELL_V), floori(at.z / CELL_H)]
+	if not surf.has(id):
+		surf[id] = {"key": key, "v": PackedVector3Array(), "n": PackedVector3Array(), "t": PackedFloat32Array(), "uv": PackedVector2Array()}
+	return surf[id]
+
+func _vert(s: Dictionary, p: Vector3, n: Vector3, t: Vector3, uv: Vector2) -> void:
+	s.v.append(p)
+	s.n.append(n)
+	s.t.append_array([t.x, t.y, t.z, 1.0])
+	s.uv.append(uv)
+
+## Quad a-b-c-d (any winding; fixed up so the front faces along n).
+func face(key: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, t: Vector3,
+		ua: Vector2, ub: Vector2, uc: Vector2, ud: Vector2) -> void:
+	var s := _s(key, (a + c) * 0.5)
+	# Godot treats clockwise triangles (seen from the front) as front faces.
+	if (b - a).cross(c - a).dot(n) > 0.0:
+		_vert(s, a, n, t, ua); _vert(s, c, n, t, uc); _vert(s, b, n, t, ub)
+		_vert(s, a, n, t, ua); _vert(s, d, n, t, ud); _vert(s, c, n, t, uc)
+	else:
+		_vert(s, a, n, t, ua); _vert(s, b, n, t, ub); _vert(s, c, n, t, uc)
+		_vert(s, a, n, t, ua); _vert(s, c, n, t, uc); _vert(s, d, n, t, ud)
+
+func tri(key: String, a: Vector3, b: Vector3, c: Vector3, n: Vector3, t: Vector3, ua: Vector2, ub: Vector2, uc: Vector2) -> void:
+	var s := _s(key, (a + b + c) / 3.0)
+	if (b - a).cross(c - a).dot(n) > 0.0:
+		_vert(s, a, n, t, ua); _vert(s, c, n, t, uc); _vert(s, b, n, t, ub)
+	else:
+		_vert(s, a, n, t, ua); _vert(s, b, n, t, ub); _vert(s, c, n, t, uc)
+
+func col_quad(layer: int, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+	if layer == 0:
+		return
+	if not col.has(layer):
+		col[layer] = PackedVector3Array()
+	col[layer].append_array([a, b, c, a, c, d])
+
+## Axis-aligned box with world-aligned texture coordinates (so stretched boxes keep their tile size).
+func box(key: String, lo: Vector3, hi: Vector3, layer: int = 1) -> void:
+	var sz := hi - lo
+	if sz.x < 0.004 or sz.y < 0.004 or sz.z < 0.004:
+		return
+	var k := 1.0 / lib.tile(key)
+	var x0 := lo.x; var y0 := lo.y; var z0 := lo.z
+	var x1 := hi.x; var y1 := hi.y; var z1 := hi.z
+	var p := [Vector3(x0, y0, z0), Vector3(x1, y0, z0), Vector3(x1, y1, z0), Vector3(x0, y1, z0),
+		Vector3(x0, y0, z1), Vector3(x1, y0, z1), Vector3(x1, y1, z1), Vector3(x0, y1, z1)]
+	# +Z / -Z faces: u = x, v = -y
+	face(key, p[4], p[5], p[6], p[7], Vector3(0, 0, 1), Vector3(1, 0, 0),
+		Vector2(x0, -y0) * k, Vector2(x1, -y0) * k, Vector2(x1, -y1) * k, Vector2(x0, -y1) * k)
+	face(key, p[1], p[0], p[3], p[2], Vector3(0, 0, -1), Vector3(-1, 0, 0),
+		Vector2(-x1, -y0) * k, Vector2(-x0, -y0) * k, Vector2(-x0, -y1) * k, Vector2(-x1, -y1) * k)
+	# +X / -X faces: u = -z, v = -y
+	face(key, p[5], p[1], p[2], p[6], Vector3(1, 0, 0), Vector3(0, 0, -1),
+		Vector2(-z1, -y0) * k, Vector2(-z0, -y0) * k, Vector2(-z0, -y1) * k, Vector2(-z1, -y1) * k)
+	face(key, p[0], p[4], p[7], p[3], Vector3(-1, 0, 0), Vector3(0, 0, 1),
+		Vector2(z0, -y0) * k, Vector2(z1, -y0) * k, Vector2(z1, -y1) * k, Vector2(z0, -y1) * k)
+	# +Y / -Y faces: u = x, v = z
+	face(key, p[7], p[6], p[2], p[3], Vector3(0, 1, 0), Vector3(1, 0, 0),
+		Vector2(x0, z1) * k, Vector2(x1, z1) * k, Vector2(x1, z0) * k, Vector2(x0, z0) * k)
+	face(key, p[0], p[1], p[5], p[4], Vector3(0, -1, 0), Vector3(1, 0, 0),
+		Vector2(x0, z0) * k, Vector2(x1, z0) * k, Vector2(x1, z1) * k, Vector2(x0, z1) * k)
+	if layer != 0:
+		if not col.has(layer):
+			col[layer] = PackedVector3Array()
+		var c: PackedVector3Array = col[layer]
+		for f in [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [3, 2, 6, 7], [0, 3, 7, 4], [1, 2, 6, 5]]:
+			c.append_array([p[f[0]], p[f[1]], p[f[2]], p[f[0]], p[f[2]], p[f[3]]])
+		col[layer] = c
+
+## Upright (or flat) textured quad. The texture reads correctly when seen from the side n points to.
+func quad(key: String, center: Vector3, w: float, h: float, n: Vector3, layer: int = 0) -> void:
+	n = n.normalized()
+	var up := Vector3.UP
+	if absf(n.y) > 0.9:
+		up = Vector3(0, 0, -1)
+	var right := (-n).cross(up).normalized()   # the viewer's right-hand side
+	up = n.cross(right).normalized()
+	var hw := right * (w * 0.5)
+	var hh := up * (h * 0.5)
+	var tl := center - hw + hh
+	var tr := center + hw + hh
+	var br := center + hw - hh
+	var bl := center - hw - hh
+	face(key, tl, tr, br, bl, n, right, Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1))
+	if layer != 0:
+		col_quad(layer, tl, tr, br, bl)
+
+func _basis_for(axis: Vector3) -> Array:
+	var d := axis.normalized()
+	var ref := Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT
+	var u := d.cross(ref).normalized()
+	var v := d.cross(u).normalized()
+	return [d, u, v]
+
+## Cylinder from a to b.
+func cyl(key: String, a: Vector3, b: Vector3, r: float, segs: int = 12, layer: int = 0, caps: bool = true) -> void:
+	var axis := b - a
+	var L := axis.length()
+	if L < 0.002:
+		return
+	var bs := _basis_for(axis)
+	var d: Vector3 = bs[0]; var u: Vector3 = bs[1]; var v: Vector3 = bs[2]
+	var k := 1.0 / lib.tile(key)
+	var circ := TAU * r
+	for i in segs:
+		var a0 := TAU * i / segs
+		var a1 := TAU * (i + 1) / segs
+		var n0 := u * cos(a0) + v * sin(a0)
+		var n1 := u * cos(a1) + v * sin(a1)
+		var nm := (n0 + n1).normalized()
+		var t := (n1 - n0).normalized()
+		var u0 := circ * i / segs * k
+		var u1 := circ * (i + 1) / segs * k
+		face(key, a + n0 * r, a + n1 * r, b + n1 * r, b + n0 * r, nm, t,
+			Vector2(u0, 0), Vector2(u1, 0), Vector2(u1, -L * k), Vector2(u0, -L * k))
+		if caps:
+			tri(key, b, b + n0 * r, b + n1 * r, d, u, Vector2(0.5, 0.5), Vector2(0.5 + cos(a0) * 0.5, 0.5 + sin(a0) * 0.5), Vector2(0.5 + cos(a1) * 0.5, 0.5 + sin(a1) * 0.5))
+			tri(key, a, a + n1 * r, a + n0 * r, -d, u, Vector2(0.5, 0.5), Vector2(0.5 + cos(a1) * 0.5, 0.5 + sin(a1) * 0.5), Vector2(0.5 + cos(a0) * 0.5, 0.5 + sin(a0) * 0.5))
+	if layer != 0:
+		var h := Vector3.ONE * r
+		var lo := a.min(b) - h
+		var hi := a.max(b) + h
+		# collide as the bounding box: good enough for poles, tanks and legs
+		var p := [Vector3(lo.x, lo.y, lo.z), Vector3(hi.x, lo.y, lo.z), Vector3(hi.x, hi.y, lo.z), Vector3(lo.x, hi.y, lo.z),
+			Vector3(lo.x, lo.y, hi.z), Vector3(hi.x, lo.y, hi.z), Vector3(hi.x, hi.y, hi.z), Vector3(lo.x, hi.y, hi.z)]
+		for f in [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [3, 2, 6, 7], [0, 3, 7, 4], [1, 2, 6, 5]]:
+			col_quad(layer, p[f[0]], p[f[1]], p[f[2]], p[f[3]])
+
+func sphere(key: String, c: Vector3, r: float, rings: int = 6, segs: int = 10) -> void:
+	for j in rings:
+		var t0 := PI * j / rings - PI * 0.5
+		var t1 := PI * (j + 1) / rings - PI * 0.5
+		for i in segs:
+			var a0 := TAU * i / segs
+			var a1 := TAU * (i + 1) / segs
+			var p00 := Vector3(cos(t0) * cos(a0), sin(t0), cos(t0) * sin(a0))
+			var p10 := Vector3(cos(t0) * cos(a1), sin(t0), cos(t0) * sin(a1))
+			var p11 := Vector3(cos(t1) * cos(a1), sin(t1), cos(t1) * sin(a1))
+			var p01 := Vector3(cos(t1) * cos(a0), sin(t1), cos(t1) * sin(a0))
+			var nm := (p00 + p10 + p11 + p01).normalized()
+			var t := Vector3(-sin(a0), 0, cos(a0))
+			face(key, c + p00 * r, c + p10 * r, c + p11 * r, c + p01 * r, nm, t,
+				Vector2(float(i) / segs, 1.0 - float(j) / rings), Vector2(float(i + 1) / segs, 1.0 - float(j) / rings),
+				Vector2(float(i + 1) / segs, 1.0 - float(j + 1) / rings), Vector2(float(i) / segs, 1.0 - float(j + 1) / rings))
+
+func is_empty() -> bool:
+	return surf.is_empty() and col.is_empty()
+
+## Build the meshes and collision bodies under parent. Returns the collision bodies.
+func finalize(parent: Node3D, animatable: bool = false, shadows: bool = true) -> Array:
+	var bodies: Array = []
+	for id in surf.keys():
+		var s: Dictionary = surf[id]
+		var key: String = s.key
+		if s.v.size() == 0:
+			continue
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = s.v
+		arr[Mesh.ARRAY_NORMAL] = s.n
+		arr[Mesh.ARRAY_TANGENT] = s.t
+		arr[Mesh.ARRAY_TEX_UV] = s.uv
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var mi := MeshInstance3D.new()
+		mi.name = "M_" + key
+		mi.mesh = m
+		mi.material_override = lib.get_mat(key)
+		if lib.is_glow(key) or not shadows:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(mi)
+	for layer in col.keys():
+		var tris: PackedVector3Array = col[layer]
+		if tris.size() == 0:
+			continue
+		var body: PhysicsBody3D = AnimatableBody3D.new() if animatable else StaticBody3D.new()
+		if animatable:
+			(body as AnimatableBody3D).sync_to_physics = false
+		body.name = "Col_%d" % layer
+		body.collision_layer = layer
+		body.collision_mask = 0
+		var shape := ConcavePolygonShape3D.new()
+		shape.backface_collision = true
+		shape.set_faces(tris)
+		var cs := CollisionShape3D.new()
+		cs.shape = shape
+		body.add_child(cs)
+		parent.add_child(body)
+		bodies.append(body)
+	surf.clear()
+	col.clear()
+	return bodies

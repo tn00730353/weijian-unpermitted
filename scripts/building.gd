@@ -1,0 +1,1310 @@
+extends Node3D
+## 違建 Unpermitted — a 1970s Kaohsiung walk-up (四樓公寓) built entirely in code.
+##
+## Layout is written in centimetres in a "plan" frame: X = depth from the street facade,
+## Y = across the building (stairwell in the middle), Z = up. G() turns that into Godot space.
+## Unit B is +Y, unit A is -Y. "off" is the distance from the stairwell wall into a unit.
+
+signal message(text: String, seconds: float)
+signal ending_started
+
+const FH := 310.0          # floor height
+const UW := 450.0          # unit width
+const DEPTH := 1800.0      # building depth
+const SH := 150.0          # half width of the stairwell
+const L_WORLD := 1
+const L_WALL := 2          # what the rangefinder reads
+const L_RESIDENT := 4
+
+@export var floors := 4
+@export var seed_value := 1977
+@export var neighbourhood := true
+
+var lib: MatLib
+var world: MeshBuilder
+var rng := RandomNumberGenerator.new()
+var mobile := false
+
+var plan: Array = []        # [floor, Vector2 a, Vector2 b] in Godot XZ metres
+var anomalies: Array = []
+var doors: Array = []
+var flickers: Array = []
+var growth: Array = []      # Node3D per rooftop module, revealed one per cleared anomaly
+var growth_shown := 0
+var cleared_count := 0
+var finished := false
+var dawn := 0.0
+var resident: Node3D = null
+var player: Node3D = null
+var sounds := {}
+var debris: Array = []
+var _shadow_budget := 18
+var _spray_tex: Texture2D = null
+
+# ------------------------------------------------------------------------------------------
+# helpers
+# ------------------------------------------------------------------------------------------
+
+static func G(x: float, y: float, z: float) -> Vector3:
+	return Vector3(y, z, -x) * 0.01
+
+static func yaw_dir(yaw_deg: float) -> Vector3:
+	var r := deg_to_rad(yaw_deg)
+	return Vector3(sin(r), 0.0, -cos(r))
+
+func UY(side: int, off: float) -> float:
+	return side * (SH + off)
+
+func bx(key: String, x0: float, x1: float, y0: float, y1: float, z0: float, z1: float, layer: int = L_WORLD, b: MeshBuilder = null) -> void:
+	var a := G(x0, y0, z0)
+	var c := G(x1, y1, z1)
+	(b if b else world).box(key, a.min(c), a.max(c), layer)
+
+func ubx(key: String, side: int, x0: float, x1: float, o0: float, o1: float, z0: float, z1: float, layer: int = L_WORLD, b: MeshBuilder = null) -> void:
+	bx(key, x0, x1, UY(side, o0), UY(side, o1), z0, z1, layer, b)
+
+func qd(key: String, x: float, y: float, z: float, w: float, h: float, yaw: float, b: MeshBuilder = null) -> void:
+	(b if b else world).quad(key, G(x, y, z), w * 0.01, h * 0.01, yaw_dir(yaw))
+
+func cy(key: String, x0: float, y0: float, z0: float, x1: float, y1: float, z1: float, r: float, layer: int = 0, b: MeshBuilder = null, segs: int = 12) -> void:
+	(b if b else world).cyl(key, G(x0, y0, z0), G(x1, y1, z1), r * 0.01, segs, layer)
+
+func sp(key: String, x: float, y: float, z: float, r: float, b: MeshBuilder = null) -> void:
+	(b if b else world).sphere(key, G(x, y, z), r * 0.01)
+
+func add_plan(f: int, ax: float, ay: float, bxx: float, byy: float) -> void:
+	if f < 0:
+		return
+	var a := Vector2(ay, -ax) * 0.01
+	var b := Vector2(byy, -bxx) * 0.01
+	if a.distance_to(b) < 0.1:
+		return
+	plan.append([f, a, b])
+
+## Wall running along X (constant Y band). ops = [[a, b, bottom, top], ...] in X.
+func wall_x(key: String, y0: float, y1: float, x0: float, x1: float, z0: float, z1: float, ops: Array, pf: int, layer: int = L_WALL, b: MeshBuilder = null) -> void:
+	var list: Array = []
+	for o in ops:
+		var a: float = maxf(o[0], x0)
+		var c: float = minf(o[1], x1)
+		if c > a + 1.0:
+			list.append([a, c, o[2], o[3]])
+	list.sort_custom(func(p, q): return p[0] < q[0])
+	var ym := (y0 + y1) * 0.5
+	var cur := x0
+	for o in list:
+		if o[0] > cur:
+			bx(key, cur, o[0], y0, y1, z0, z1, layer, b)
+			add_plan(pf, cur, ym, o[0], ym)
+		if o[2] > z0:
+			bx(key, o[0], o[1], y0, y1, z0, o[2], layer, b)
+		if o[3] < z1:
+			bx(key, o[0], o[1], y0, y1, o[3], z1, layer, b)
+		cur = maxf(cur, o[1])
+	if x1 > cur:
+		bx(key, cur, x1, y0, y1, z0, z1, layer, b)
+		add_plan(pf, cur, ym, x1, ym)
+
+## Wall running along Y (constant X band). ops in Y (either order).
+func wall_y(key: String, x0: float, x1: float, y0: float, y1: float, z0: float, z1: float, ops: Array, pf: int, layer: int = L_WALL, b: MeshBuilder = null) -> void:
+	var lo := minf(y0, y1)
+	var hi := maxf(y0, y1)
+	var list: Array = []
+	for o in ops:
+		var a: float = maxf(minf(o[0], o[1]), lo)
+		var c: float = minf(maxf(o[0], o[1]), hi)
+		if c > a + 1.0:
+			list.append([a, c, o[2], o[3]])
+	list.sort_custom(func(p, q): return p[0] < q[0])
+	var xm := (x0 + x1) * 0.5
+	var cur := lo
+	for o in list:
+		if o[0] > cur:
+			bx(key, x0, x1, cur, o[0], z0, z1, layer, b)
+			add_plan(pf, xm, cur, xm, o[0])
+		if o[2] > z0:
+			bx(key, x0, x1, o[0], o[1], z0, o[2], layer, b)
+		if o[3] < z1:
+			bx(key, x0, x1, o[0], o[1], o[3], z1, layer, b)
+		cur = maxf(cur, o[1])
+	if hi > cur:
+		bx(key, x0, x1, cur, hi, z0, z1, layer, b)
+		add_plan(pf, xm, cur, xm, hi)
+
+## 鐵窗 bars: rods every 12 cm plus three rails.
+func bars(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float, along_x: bool, b: MeshBuilder = null) -> void:
+	var l0 := x0 if along_x else y0
+	var l1 := x1 if along_x else y1
+	if l1 < l0:
+		var t := l0; l0 = l1; l1 = t
+	var c := (y0 + y1) * 0.5 if along_x else (x0 + x1) * 0.5
+	var p := l0 + 6.0
+	while p < l1 - 3.0:
+		if along_x:
+			bx("Iron", p - 1.1, p + 1.1, c - 1.1, c + 1.1, z0, z1, L_WORLD, b)
+		else:
+			bx("Iron", c - 1.1, c + 1.1, p - 1.1, p + 1.1, z0, z1, L_WORLD, b)
+		p += 12.0
+	for z in [z0 + 3.0, (z0 + z1) * 0.5, z1 - 3.0]:
+		if along_x:
+			bx("Iron", l0, l1, c - 1.5, c + 1.5, z - 2.0, z + 2.0, L_WORLD, b)
+		else:
+			bx("Iron", c - 1.5, c + 1.5, l0, l1, z - 2.0, z + 2.0, L_WORLD, b)
+
+# ------------------------------------------------------------------------------------------
+# lights and sound
+# ------------------------------------------------------------------------------------------
+
+func _shadow_ok(want: bool) -> bool:
+	if not want or mobile:
+		return false
+	if _shadow_budget <= 0:
+		return false
+	_shadow_budget -= 1
+	return true
+
+func omni(pos: Vector3, color: Color, energy: float, rng_m: float, shadows: bool, chaos: float = 0.0, glow_mat: StandardMaterial3D = null, parent: Node3D = null) -> OmniLight3D:
+	var l := OmniLight3D.new()
+	l.position = pos
+	l.light_color = color
+	l.light_energy = energy
+	l.omni_range = rng_m
+	l.omni_attenuation = 1.2
+	l.shadow_enabled = _shadow_ok(shadows)
+	l.light_volumetric_fog_energy = 1.5
+	(parent if parent else self).add_child(l)
+	if chaos > 0.0 or glow_mat:
+		flickers.append({"light": l, "base": energy, "chaos": chaos, "boost": 0.0, "timer": rng.randf_range(0.0, 2.0), "on": true,
+			"glow": glow_mat, "glow_base": glow_mat.emission_energy_multiplier if glow_mat else 1.0})
+	return l
+
+## The bare 20 W fluorescent tube every Taiwanese stairwell has.
+func tube(x: float, y: float, z: float, chaos: float, along_y: bool = true, energy: float = 1.4) -> void:
+	var gm := lib.unique_glow("GlowTube")
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.016; cm.bottom_radius = 0.016; cm.height = 1.2; cm.radial_segments = 8; cm.rings = 1
+	mi.mesh = cm
+	mi.material_override = gm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = G(x, y, z + 2.0)
+	mi.rotation = Vector3(0, 0, PI * 0.5) if along_y else Vector3(PI * 0.5, 0, 0)
+	add_child(mi)
+	if along_y:
+		bx("Steel", x - 4, x + 4, y - 63, y + 63, z + 4, z + 9)
+	else:
+		bx("Steel", x - 63, x + 63, y - 4, y + 4, z + 4, z + 9)
+	omni(G(x, y, z - 6.0), Color(0.86, 0.98, 0.92), energy, 7.5, true, chaos, gm)
+	if not mobile:
+		sound3d("Fluorescent", G(x, y, z), -22.0, 6.0)
+
+func sound3d(key: String, pos: Vector3, db: float, max_d: float, parent: Node3D = null) -> AudioStreamPlayer3D:
+	if not sounds.has(key):
+		return null
+	var p := AudioStreamPlayer3D.new()
+	p.stream = sounds[key]
+	p.volume_db = db
+	p.max_distance = max_d
+	p.unit_size = max_d * 0.25
+	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	p.position = pos
+	p.autoplay = true
+	(parent if parent else self).add_child(p)
+	return p
+
+func play_at(key: String, pos: Vector3, db: float = 0.0, pitch: float = 1.0) -> void:
+	if not sounds.has(key):
+		return
+	var p := AudioStreamPlayer3D.new()
+	p.stream = sounds[key]
+	p.volume_db = db
+	p.pitch_scale = pitch
+	p.max_distance = 40.0
+	p.unit_size = 6.0
+	p.position = pos
+	add_child(p)
+	p.play()
+	p.finished.connect(p.queue_free)
+
+func play_2d(key: String, db: float = 0.0, pitch: float = 1.0) -> void:
+	if not sounds.has(key):
+		return
+	var p := AudioStreamPlayer.new()
+	p.stream = sounds[key]
+	p.volume_db = db
+	p.pitch_scale = pitch
+	add_child(p)
+	p.play()
+	p.finished.connect(p.queue_free)
+
+func _load_sounds() -> void:
+	for n in ["Ambience", "Fluorescent", "Heartbeat", "Footstep", "Spray", "Collapse", "Stinger", "Whisper", "Gate", "Click", "Creak", "Garbage"]:
+		var path := "res://audio/S_%s.wav" % n
+		if ResourceLoader.exists(path):
+			sounds[n] = load(path)
+
+# ------------------------------------------------------------------------------------------
+# doors
+# ------------------------------------------------------------------------------------------
+
+## Hinged door or iron gate. Yaw is in the plan frame (0 = leaf runs along +X).
+func add_door(key: String, hx: float, hy: float, hz: float, closed_yaw: float, width: float, height: float,
+		thick: float, swing: float, start_open: bool, lock_floor: int, gate: bool) -> int:
+	var hinge := Node3D.new()
+	hinge.position = G(hx, hy, hz)
+	hinge.rotation.y = -deg_to_rad(closed_yaw + (swing if start_open else 0.0))
+	add_child(hinge)
+	var b := MeshBuilder.new(lib)
+	if not gate:
+		bx(key, 1, width - 1, -thick * 0.5, thick * 0.5, 0, height, L_WORLD, b)
+		sp("Brass", width - 9, thick * 0.5 + 2.5, 100, 3.0, b)
+		sp("Brass", width - 9, -thick * 0.5 - 2.5, 100, 3.0, b)
+	else:
+		var p := 6.0
+		while p < width - 3.0:
+			bx("Iron", p - 1.2, p + 1.2, -1.2, 1.2, 0, height, L_WORLD, b)
+			p += 11.0
+		for z in [4.0, height * 0.5, height - 4.0]:
+			bx("Iron", 0, width, -1.5, 1.5, z - 2.5, z + 2.5, L_WORLD, b)
+		bx("Iron", width - 4, width, -2, 2, 0, height, L_WORLD, b)
+		bx("Iron", 0, 4, -2, 2, 0, height, L_WORLD, b)
+	var bodies := b.finalize(hinge, true)
+	var idx := doors.size()
+	for body in bodies:
+		body.set_meta("door", idx)
+	doors.append({"hinge": hinge, "closed": closed_yaw, "swing": swing, "alpha": 1.0 if start_open else 0.0,
+		"open": start_open, "lock": lock_floor, "gate": gate})
+	return idx
+
+# ------------------------------------------------------------------------------------------
+# build
+# ------------------------------------------------------------------------------------------
+
+func build(is_mobile: bool) -> void:
+	mobile = is_mobile
+	_shadow_budget = 0 if mobile else 18
+	rng.seed = seed_value
+	lib = MatLib.new(mobile)
+	world = MeshBuilder.new(lib)
+	_load_sounds()
+	if neighbourhood:
+		build_street()
+	build_facade_and_arcade()
+	build_stairwell()
+	for f in range(1, floors):
+		build_floor(f)
+	build_roof()
+	world.finalize(self)
+	sound_2d_loop("Ambience", -6.0)
+	print("違建: building ready, %d anomalies, %d plan lines" % [anomalies.size(), plan.size()])
+
+func sound_2d_loop(key: String, db: float) -> void:
+	if not sounds.has(key):
+		return
+	var p := AudioStreamPlayer.new()
+	p.stream = sounds[key]
+	p.volume_db = db
+	p.autoplay = true
+	add_child(p)
+
+# ---------------- street ----------------
+
+func build_street() -> void:
+	# road, red kerbs (紅線) and the yellow centre line
+	bx("Asphalt", -1000, -12, -3400, 3400, -45, -15)
+	bx("PaintRed", -12, 0, -3400, 3400, -15, 0)
+	bx("Concrete", -12, 0, -3400, 3400, -45, -15)
+	bx("PaintRed", -1000, -988, -3400, 3400, -15, 0)
+	var y := -3400.0
+	while y < 3400.0:
+		bx("PaintYellow", -506, -494, y, y + 300, -15, -14.4, 0)
+		y += 600.0
+	# back alley behind our building
+	bx("Asphalt", DEPTH, DEPTH + 320, -3400, 3400, -40, -10)
+
+	# rows of neighbours: ours (both sides), across the road and behind the alley
+	_row(0.0, -1.0, 600.0, 3400.0, 1)
+	_row(0.0, -1.0, -3400.0, -600.0, 2)
+	_row(-1000.0, 1.0, -3400.0, 3400.0, 3)
+	_row(DEPTH + 320.0, -1.0, -3400.0, 3400.0, 4)
+
+	# sodium street lamps
+	for l in [[-40.0, -380.0, 0.0, true], [-40.0, 2200.0, 0.0, true], [-40.0, -2700.0, 0.55, false], [-960.0, 900.0, 0.0, false], [-960.0, -1500.0, 0.0, false]]:
+		var lx: float = l[0]
+		var ly: float = l[1]
+		var dir := -1.0 if lx > -500.0 else 1.0
+		cy("Iron", lx, ly, 0, lx, ly, 760, 7, L_WORLD)
+		cy("Iron", lx, ly, 750, lx + dir * 170, ly, 770, 3)
+		var gm := lib.unique_glow("GlowSodium")
+		var head := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.22, 0.06, 0.45)
+		head.mesh = bm
+		head.material_override = gm
+		head.position = G(lx + dir * 175, ly, 764)
+		head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(head)
+		omni(G(lx + dir * 175, ly, 745), Color(1.0, 0.56, 0.22), 6.0, 24.0, l[3], l[2], gm)
+
+	# concrete utility pole (電線桿) with its tangle of wires
+	cy("Concrete", -70, 470, 0, -70, 470, 1150, 16, L_WORLD)
+	bx("Concrete", -80, -60, 400, 540, 1080, 1092)
+	cy("Steel", -95, 470, 900, -95, 470, 990, 22)
+	for k in 4:
+		var t := float(k)
+		wire(G(-70, 410 + t * 40, 1090), G(0, 300 + t * 90, 2 * FH + 40), 0.35)
+		wire(G(-70, 410 + t * 40, 1090), G(-1000, 500 + t * 60, 900), 0.9)
+		wire(G(-70, 410 + t * 40, 1090), G(-70, 3400, 1090), 1.6)
+		wire(G(-70, 410 + t * 40, 1090), G(-70, -3400, 1090), 1.6)
+
+	# parked scooters along the kerb
+	for s in [[-60.0, -900.0], [-60.0, -830.0], [-60.0, 760.0], [-60.0, 830.0], [-60.0, 1450.0], [-940.0, -200.0], [-940.0, -130.0]]:
+		scooter(s[0], s[1], 1.0 if s[0] > -500 else -1.0)
+	# trash bags waiting for the truck
+	for t in 5:
+		sp("Black", -40 + rng.randf_range(-15, 15), -260 - t * 34, 18, rng.randf_range(16, 24))
+
+	# 檳榔攤 betel-nut stand under the neighbour's arcade
+	var kx := 60.0
+	var ky := -1250.0
+	bx("Steel", kx, kx + 180, ky - 110, ky + 110, 0, 4)
+	bx("Glass", kx + 10, kx + 170, ky - 100, ky + 100, 90, 92, 0)
+	bx("Wood", kx + 20, kx + 160, ky - 95, ky + 95, 0, 90)
+	for k in 4:
+		bx("Steel", kx + (0 if k < 2 else 176), kx + (4 if k < 2 else 180), ky - 110 + (k % 2) * 216, ky - 106 + (k % 2) * 216, 0, 250)
+	bx("Steel", kx, kx + 180, ky - 110, ky + 110, 250, 256)
+	var sm := lib.unique_glow("SignBetel")
+	var sign := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(2.2, 0.82)
+	sign.mesh = qm
+	sign.material_override = sm
+	sign.position = G(kx - 2, ky, 300)
+	sign.rotation.y = 0.0   # QuadMesh faces +Z = the street
+	add_child(sign)
+	bx("Black", kx, kx + 6, ky - 112, ky + 112, 256, 344)
+	var pink := lib.unique_glow("GlowPink")
+	var strip := MeshInstance3D.new()
+	var sb := BoxMesh.new()
+	sb.size = Vector3(2.2, 0.03, 0.03)
+	strip.mesh = sb
+	strip.material_override = pink
+	strip.position = G(kx - 4, ky, 246)
+	add_child(strip)
+	omni(G(kx - 60, ky, 260), Color(1.0, 0.35, 0.7), 3.0, 9.0, false, 0.08, pink)
+	omni(G(kx - 30, ky, 320), Color(0.5, 1.0, 0.6), 2.0, 7.0, false, 0.0, sm)
+
+func wire(a: Vector3, b: Vector3, sag: float) -> void:
+	var n := 10
+	var prev := a
+	for i in range(1, n + 1):
+		var t := float(i) / n
+		var p := a.lerp(b, t) - Vector3(0, sag * 4.0 * t * (1.0 - t), 0)
+		world.cyl("Rubber", prev, p, 0.008, 5, 0, false)
+		prev = p
+
+func scooter(x: float, y: float, dir: float) -> void:
+	var col: String = ["PlasticRed", "White", "PlasticBlue", "Black"][rng.randi() % 4]
+	bx(col, x - 55 * dir, x + 50 * dir, y - 17, y + 17, 28, 62)
+	bx("Black", x - 45 * dir, x + 10 * dir, y - 16, y + 16, 62, 74)
+	bx(col, x + 40 * dir, x + 56 * dir, y - 20, y + 20, 30, 108)
+	cy("Steel", x + 50 * dir, y - 32, 108, x + 50 * dir, y + 32, 108, 1.5)
+	for wx in [x - 52 * dir, x + 52 * dir]:
+		cy("Rubber", wx, y - 5, 22, wx, y + 5, 22, 21, 0, null, 14)
+	bx("Steel", x - 70 * dir, x - 52 * dir, y - 10, y + 10, 55, 72)
+
+func _row(face_x: float, dir: float, y0: float, y1: float, salt: int) -> void:
+	var y := y0
+	var k := 0
+	while y < y1 - 300.0:
+		var w := minf(rng.randf_range(700.0, 1200.0), y1 - y)
+		if y1 - (y + w) < 400.0:
+			w = y1 - y
+		var nf := rng.randi_range(3, 5)
+		build_neighbour(face_x, dir, y, y + w, nf, salt * 7 + k)
+		y += w
+		k += 1
+
+func build_neighbour(face_x: float, dir: float, y0: float, y1: float, nf: int, variant: int) -> void:
+	var inn := -dir
+	var xf := face_x
+	var xb := face_x + inn * 1500.0
+	var xa := face_x + inn * 300.0
+	var h := nf * FH
+	var skins := ["Tile2", "Plaster", "PlasterGreen", "Mosaic", "Concrete", "PlasterBlue", "Tile2"]
+	var skin: String = skins[variant % skins.size()]
+	var facing := 180.0 if dir < 0 else 0.0
+	var gap := 6.0
+	var ya := y0 + gap
+	var yb := y1 - gap
+	# masses
+	bx(skin, xf, xb, ya, yb, FH - 15, h)
+	bx("Concrete", xa, xb, ya, yb, 0, FH - 15)
+	bx("Terrazzo", xf, xa, ya, yb, -15, 0)
+	bx("Concrete", xf + dir * 8, xf, ya, yb, FH - 20, FH + 4)
+	# arcade columns
+	var c := ya
+	while c <= yb - 40.0:
+		bx(skin, xf, xf + inn * 45, c, c + 40, 0, FH - 15)
+		c += maxf(160.0, (yb - ya - 40.0) / 2.0)
+	bx(skin, xf, xf + inn * 45, yb - 40, yb, 0, FH - 15)
+	# shopfront: shutters, sometimes one open and lit
+	var lit_shop := rng.randf() < 0.3
+	bx("Shutter", xa - inn * 4, xa, ya + 20, yb - 20, 30 if lit_shop else 0, FH - 45, L_WORLD)
+	bx("Iron", xa - inn * 10, xa, ya + 15, yb - 15, FH - 45, FH - 15)
+	if lit_shop:
+		world.quad("WindowWarm", G(xa - inn * 1.0, (ya + yb) * 0.5, 15), (yb - ya - 40) * 0.01, 0.3, yaw_dir(facing))
+	# windows, cages and air conditioners on every upper floor
+	for f in range(1, nf):
+		var wy := ya + 150.0
+		while wy < yb - 100.0:
+			var r := rng.randf()
+			var key := "WindowWarm" if r < 0.22 else ("WindowCool" if r < 0.3 else ("WindowDim" if r < 0.38 else "Glass"))
+			var zc := f * FH + 155.0
+			if key == "Glass":
+				world.quad("Black", G(xf + dir * 0.5, wy, zc), 1.5, 1.2, yaw_dir(facing))
+			else:
+				world.quad(key, G(xf + dir * 0.5, wy, zc), 1.5, 1.2, yaw_dir(facing))
+			bx("Steel", xf, xf + dir * 3, wy - 78, wy + 78, zc - 64, zc - 58)
+			if rng.randf() < 0.55:
+				build_cage(xf, dir, wy - 85, wy + 85, f * FH + 85, 150)
+			elif rng.randf() < 0.5:
+				bx("White", xf, xf + dir * 30, wy + 90, wy + 160, f * FH + 70, f * FH + 125)
+			wy += rng.randf_range(260.0, 340.0)
+		bx("Concrete", xf + dir * 8, xf, ya, yb, (f + 1) * FH - 20, (f + 1) * FH + 4)
+	# parapet, water tanks and the odd rooftop addition
+	bx(skin, xf, xf + inn * 14, ya, yb, h, h + 100)
+	if rng.randf() < 0.6:
+		var tin := "TinBlue" if rng.randf() < 0.6 else "TinGreen"
+		bx(tin, xf + inn * 250, xf + inn * 1000, ya + 60, yb - 60, h, h + 230)
+		bx(tin, xf + inn * 230, xf + inn * 1020, ya + 40, yb - 40, h + 230, h + 236)
+		if rng.randf() < 0.5:
+			world.quad("WindowDim", G(xf + inn * 249, (ya + yb) * 0.5, h + 140), 0.9, 0.6, yaw_dir(facing))
+	for t in rng.randi_range(1, 2):
+		var ty := ya + 120 + t * 160
+		cy("Steel", xf + inn * 1150, ty, h, xf + inn * 1150, ty, h + 130, 50, 0, null, 14)
+	# a vertical signboard on some blocks
+	if variant % 3 == 0:
+		var sy := yb - 60.0
+		bx("Black", xf + dir * 120, xf, sy - 6, sy + 6, FH + 40, FH + 360)
+		world.quad("WindowCool" if variant % 2 == 0 else "WindowWarm", G(xf + dir * 60, sy - 7, FH + 200), 1.0, 3.0, Vector3(0, 0, 0) + yaw_dir(-90.0))
+
+func build_cage(face_x: float, dir: float, y0: float, y1: float, z0: float, h: float, b: MeshBuilder = null) -> void:
+	var out := face_x + dir * 45.0
+	bars(out - 1.0, out + 1.0, y0, y1, z0, z0 + h, false, b)
+	bars(minf(face_x, out), maxf(face_x, out), y0 - 1, y0 + 1, z0, z0 + h, true, b)
+	bars(minf(face_x, out), maxf(face_x, out), y1 - 1, y1 + 1, z0, z0 + h, true, b)
+	bx("Iron", face_x, out, y0, y1, z0 - 3, z0, L_WORLD, b)
+	bx("TinGreen" if rng.randf() < 0.5 else "TinBlue", face_x, out + dir * 10, y0 - 6, y1 + 6, z0 + h, z0 + h + 4, L_WORLD, b)
+	if rng.randf() < 0.45:
+		var py := lerpf(y0 + 20, y1 - 20, rng.randf())
+		var px := face_x + dir * 24
+		cy("PlasticRed", px, py, z0, px, py, z0 + 22, 11, 0, b)
+		sp("Leaf", px, py, z0 + 34, 18, b)
+
+# ---------------- facade, arcade (騎樓) and the ground floor ----------------
+
+func build_facade_and_arcade() -> void:
+	# ground slabs
+	bx("Terrazzo", 0, 300, -SH - UW, SH + UW, -15, 0)
+	bx("Terrazzo", 300, 812, -SH, SH, -15, 0)
+	bx("Concrete", 812, DEPTH, -SH, SH, -15, 0)
+	for s in [-1, 1]:
+		# shop shells: stairwell face, solid shop, shutter
+		ubx("PlasterGreen", s, 300, 812, 0, 4, 0, FH - 15)
+		wall_x("Plaster", UY(s, 4), UY(s, 12), 300, 812, 0, FH - 15, [], 0)
+		ubx("Concrete", s, 812, DEPTH, 0, 12, 0, FH - 15)
+		ubx("Concrete", s, 306, DEPTH, 12, UW, 0, FH - 15)
+		wall_y("Shutter", 300, 306, UY(s, 12), UY(s, UW), 25.0 if s > 0 else 0.0, FH - 45, [], 0)
+		ubx("Iron", s, 294, 306, 12, UW, FH - 45, FH - 15)
+		# arcade columns
+		ubx("Tile2", s, 0, 50, -25, 25, 0, FH - 15)
+		ubx("Tile2", s, 0, 50, UW - 50, UW, 0, FH - 15)
+	# 機車行 lightbox over unit B and the light leaking under its half-shut shutter
+	var sm := lib.unique_glow("SignScooter")
+	var sign := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(3.0, 1.12)
+	sign.mesh = qm
+	sign.material_override = sm
+	sign.position = G(292, UY(1, 231), FH - 90)
+	sign.rotation.y = 0.0
+	add_child(sign)
+	ubx("Black", 1, 293, 296, 75, 387, FH - 150, FH - 32)
+	omni(G(230, UY(1, 231), FH - 100), Color(1.0, 0.95, 0.85), 1.2, 6.0, false, 0.04, sm)
+	world.quad("GlowWarm", G(305.5, UY(1, 231), 12), 4.2, 0.24, yaw_dir(180.0))
+	omni(G(270, UY(1, 231), 8), Color(1.0, 0.7, 0.4), 0.5, 2.5, false)
+	# door plate and a 抓漏 sticker on the entrance columns
+	qd("Doorplate", -0.6, UY(1, 0), 190, 40, 20, 180)
+	qd("PosterLeak", -0.6, UY(-1, 0), 150, 40, 15, 180)
+	# electricity meters on the stairwell front wall
+	for k in 2:
+		bx("White", 280, 288, -140 + k * 36, -112 + k * 36, 140, 186)
+		bx("Glass", 279, 280, -136 + k * 36, -116 + k * 36, 160, 180, 0)
+	tube(150, 0, FH - 27, 0.2)
+	# scooters parked in the arcade
+	for sy in [UY(1, 110), UY(1, 190), UY(1, 270), UY(-1, 330)]:
+		scooter(150, sy, 1.0)
+
+	# upper facade: slab edges, window cages, air conditioners, grille over the front light well
+	for f in range(1, floors + 1):
+		bx("Concrete", -8, 0, -SH - UW, SH + UW, f * FH - 18, f * FH + 4)
+	for f in range(1, floors):
+		for s in [-1, 1]:
+			var a := UY(s, 70)
+			var b := UY(s, 390)
+			build_cage(0.0, -1.0, minf(a, b), maxf(a, b), f * FH + 80, 165)
+			if rng.randf() < 0.7:
+				ubx("White", s, -48, -4, 396, 444, f * FH + 30, f * FH + 82)
+				bx("Black", -49, -48, UY(s, 400), UY(s, 440), f * FH + 34, f * FH + 78, 0)
+		bars(2, 10, -SH, SH, f * FH, (f + 1) * FH - 15, false)
+
+# ---------------- stairwell (樓梯間) ----------------
+
+func build_stairwell() -> void:
+	var chaos_by_floor := [0.05, 0.35, 0.0, 0.75, 0.3, 0.15]
+	for f in floors:
+		var z0 := f * FH
+		# flight 1: lane -Y, up along +X; flight 2: lane +Y, back along -X
+		for i in 10:
+			var top := z0 + 15.5 * (i + 1)
+			bx("Terrazzo", 400 + 30 * i, 400 + 30 * (i + 1), -SH, -6, top - 32, top, 0)
+			bx("Concrete", 400 + 30 * i, 400 + 30 * (i + 1), -SH, -6, top - 32, top - 31, 0)
+			var top2 := z0 + 155.0 + 15.5 * (i + 1)
+			bx("Terrazzo", 700 - 30 * (i + 1), 700 - 30 * i, 6, SH, top2 - 32, top2, 0)
+		world.col_quad(L_WORLD, G(400, -SH, z0 + 3), G(400, -6, z0 + 3), G(700, -6, z0 + 158), G(700, -SH, z0 + 158))
+		world.col_quad(L_WORLD, G(700, 6, z0 + 158), G(700, SH, z0 + 158), G(400, SH, z0 + FH + 3), G(400, 6, z0 + FH + 3))
+		# terrazzo nosings: a darker strip on every step
+		for i in 10:
+			bx("Black", 400 + 30 * (i + 1) - 3, 400 + 30 * (i + 1), -SH + 4, -10, z0 + 15.5 * (i + 1) - 0.4, z0 + 15.5 * (i + 1) + 0.2, 0)
+		# mid landing
+		bx("Plaster", 700, 800, -SH, SH, z0 + 140, z0 + 153)
+		bx("Terrazzo", 700, 800, -SH, SH, z0 + 153, z0 + 155)
+		# centre wall between the flights
+		wall_x("Plaster", -6, 6, 400, 700, z0, z0 + FH, [], f)
+		# handrail on the open side of each flight
+		cy("Wood", 400, -SH + 6, z0 + 90, 700, -SH + 6, z0 + 245, 2.5)
+		cy("Wood", 700, SH - 6, z0 + 245, 400, SH - 6, z0 + 400, 2.5)
+		# front wall (toward the light well) and rear wall (toward the back light well)
+		if f == 0:
+			wall_y("Plaster", 288, 300, -SH, SH, 0, FH - 15, [[-110.0, 110.0, 0.0, 240.0]], 0)
+		else:
+			wall_y("PlasterGreen", 288, 300, -SH, SH, z0 - 15, z0 + FH - 15, [[-90.0, 90.0, z0 + 100, z0 + 230]], f)
+			bars(292, 296, -90, 90, z0 + 100, z0 + 230, false)
+			qd("PosterLeak", 300.6, 118, z0 + 150, 52, 19.5, 0)
+		wall_y("PlasterGreen", 800, 812, -SH, SH, z0 - 15 if f > 0 else 0.0, z0 + FH - 15, [[-100.0, 100.0, z0 + 245, z0 + 355]], f)
+		bars(804, 808, -100, 100, z0 + 245, minf(z0 + 355, z0 + FH - 15), false)
+		# landing slab at the next floor
+		var zn := (f + 1) * FH
+		bx("Plaster", 300, 400, -SH, SH, zn - 15, zn - 2)
+		bx("Terrazzo", 300, 400, -SH, SH, zn - 2, zn)
+		# iron gates across flight 1, locked until this floor is surveyed
+		var lock := f if f >= 1 else -1
+		add_door("Iron", 402, -SH, z0, 90.0, 72, 190, 3, -85.0, f == 0, lock, true)
+		add_door("Iron", 402, -6, z0, -90.0, 72, 190, 3, 85.0, f == 0, lock, true)
+		# the tube on each landing
+		tube(350, 0, zn - 27, chaos_by_floor[f % chaos_by_floor.size()])
+	# ground floor clutter: mailboxes under flight 2, the permit notice
+	bx("Steel", 450, 610, SH - 30, SH, 95, 150)
+	for k in 6:
+		bx("Black", 455 + k * 26, 475 + k * 26, SH - 31, SH - 30, 135, 138, 0)
+	qd("Permit", 350, -SH + 0.6, 165, 64, 48, 90)
+	qd("PosterLeak", 350, SH - 0.6, 150, 80, 30, -90)
+
+# ---------------- one floor: two flats ----------------
+
+static func anomaly_type(f: int, side: int) -> int:
+	# rows: floor index; columns: unit A, unit B; -1 = none.
+	# 0 corridor bricked off, 1 false back in the living room, 2 bedroom split, 3 back bedroom halved
+	var table := [[-1, -1], [-1, 0], [1, 2], [0, 3], [2, 1], [3, 0]]
+	if f < 1 or f >= table.size():
+		return -1
+	return table[f][1 if side > 0 else 0]
+
+const NOTES := [
+	"走廊在圖上一路通到後面的房間。\n砌死的那一段，日曆停在民國六十六年。",
+	"客廳少了一角。\n裡面供著一張沒有名字的照片。",
+	"這間房間比圖上短了一米六。\n神明燈還亮著，香是新的。",
+	"後面的房間被砌掉一半。\n棉被摺得很整齊，像有人剛起床。",
+]
+
+func build_floor(f: int) -> void:
+	if f == 1:
+		# bottom of the front light well = the arcade ceiling over the stair entrance
+		bx("Plaster", 0, 288, -SH, SH, FH - 15, FH - 2)
+		bx("Concrete", 0, 288, -SH, SH, FH - 2, FH)
+		bx("Concrete", 812, DEPTH, -SH, SH, FH - 15, FH)
+	for s in [-1, 1]:
+		build_unit(f, s)
+
+func build_unit(f: int, s: int) -> void:
+	var z0 := f * FH
+	var zc := z0 + FH - 15.0
+	var t := anomaly_type(f, s)
+	# slab and floor finishes
+	ubx("Plaster", s, 0, DEPTH, 0, UW, z0 - 15, z0 - 2)
+	ubx("Terrazzo", s, 0, 606, 0, UW, z0 - 2, z0)
+	ubx("Terrazzo", s, 606, DEPTH, 0, 126, z0 - 2, z0)
+	ubx("Wood", s, 606, 1006, 126, UW, z0 - 2, z0)
+	ubx("Mosaic", s, 1006, 1256, 126, UW, z0 - 2, z0)
+	ubx("Terrazzo", s, 1256, 1506, 126, UW, z0 - 2, z0)
+	ubx("Wood", s, 1506, DEPTH, 126, UW, z0 - 2, z0)
+	# skirting tiles in the living room
+	ubx("Tile2", s, 12, 600, UW - 13, UW - 12, z0, z0 + 10, 0)
+
+	# facade: tile skin + plaster inside, one wide window
+	var win := [[UY(s, 80), UY(s, 380), z0 + 90, z0 + 230]]
+	wall_y("Tile2", 0, 4, UY(s, 0), UY(s, UW), z0, zc, win, -1, L_WORLD)
+	wall_y("Plaster", 4, 12, UY(s, 12), UY(s, UW - 12), z0, zc, win, f)
+	ubx("Concrete", s, -6, 12, 78, 382, z0 + 84, z0 + 90)
+	ubx("Steel", s, 2, 10, 80, 382, z0 + 226, z0 + 230)
+	ubx("Steel", s, 2, 10, 228, 232, z0 + 90, z0 + 230)
+	ubx("Glass", s, 6, 7, 80, 230, z0 + 92, z0 + 228, 0)
+	# back wall with the back bedroom window
+	var bwin := [[UY(s, 200), UY(s, 380), z0 + 90, z0 + 220]]
+	wall_y("Plaster", DEPTH - 12, DEPTH - 4, UY(s, 12), UY(s, UW - 12), z0, zc, bwin, f)
+	wall_y("Concrete", DEPTH - 4, DEPTH, UY(s, 0), UY(s, UW), z0, zc, bwin, -1, L_WORLD)
+	var ba := UY(s, 200)
+	var bb := UY(s, 380)
+	bars(DEPTH + 2, DEPTH + 6, minf(ba, bb), maxf(ba, bb), z0 + 90, z0 + 220, false)
+	# party wall with the neighbour
+	wall_x("Plaster", UY(s, UW - 12), UY(s, UW - 4), 12, DEPTH - 12, z0, zc, [], f)
+	wall_x("Concrete", UY(s, UW - 4), UY(s, UW), 0, DEPTH, z0, zc, [], -1, L_WORLD)
+	# stairwell / light-well wall: green paint toward the stairs, concrete toward the wells
+	var ops := [[80.0, 220.0, z0 + 90, z0 + 220], [310.0, 390.0, z0, z0 + 210],
+		[1060.0, 1140.0, z0 + 150, z0 + 210], [1300.0, 1440.0, z0 + 100, z0 + 210], [1600.0, 1700.0, z0 + 100, z0 + 210]]
+	wall_x("Concrete", UY(s, 0), UY(s, 4), 0, 288, z0, zc, ops, -1, L_WORLD)
+	wall_x("PlasterGreen", UY(s, 0), UY(s, 4), 288, 812, z0, zc, ops, -1, L_WORLD)
+	wall_x("Concrete", UY(s, 0), UY(s, 4), 812, DEPTH, z0, zc, ops, -1, L_WORLD)
+	wall_x("Plaster", UY(s, 4), UY(s, 12), 0, DEPTH, z0, zc, ops, f)
+	for o in [ops[0], ops[2], ops[3], ops[4]]:
+		bars(o[0], o[1], UY(s, 1), UY(s, 3), o[2], o[3], true)
+	# living room / corridor wall, corridor wall with four doors, room dividers
+	wall_y("Plaster", 600, 612, UY(s, 12), UY(s, UW - 12), z0, zc, [[UY(s, 20), UY(s, 100), z0, z0 + 210]], f)
+	var rooms := [612.0, 1012.0, 1262.0, 1512.0]
+	var dops: Array = []
+	for r in rooms:
+		dops.append([r + 30.0, r + 110.0, z0, z0 + 208])
+	wall_x("Plaster", UY(s, 120), UY(s, 132), 612, DEPTH - 12, z0, zc, dops, f)
+	for dx in [1000.0, 1250.0, 1500.0]:
+		wall_y("Plaster", dx, dx + 12, UY(s, 132), UY(s, UW - 12), z0, zc, [], f)
+	# ceiling cornice
+	ubx("PaintWhite", s, 12, 600, UW - 18, UW - 12, zc - 8, zc, 0)
+
+	# doors: the flat's red front door with its 斗方, then the room doors
+	var di := add_door("RedWood", 310, UY(s, 8), z0, 0.0, 80, 208, 5, 85.0 * s, rng.randf() < 0.3, -1, false)
+	var hinge: Node3D = doors[di].hinge
+	var cb := MeshBuilder.new(lib)
+	cb.quad("Couplet", G(40, -s * 3.2, 150), 0.22, 0.86, yaw_dir(-90.0 * s))
+	cb.finalize(hinge)
+	for r in rooms:
+		add_door("Wood", r + 30.0, UY(s, 126), z0, 0.0, 80, 206, 4, 88.0 * s, rng.randf() < 0.55, -1, false)
+
+	# what the permit drawing doesn't show
+	if t >= 0:
+		_anomaly(f, s, t, z0, zc)
+	build_furniture(f, s, t)
+	# the flat's own light: a tired tube, most of them barely working
+	tube(300, UY(s, 225), zc - 8, clampf(0.3 + 0.2 * ((f + s + 3) % 3), 0.0, 0.85), false, 1.0)
+
+func _anomaly(f: int, s: int, t: int, z0: float, zc: float) -> void:
+	var a := {"floor": f, "type": t, "note": NOTES[t], "marked": false, "cleared": false, "final": false}
+	var node := Node3D.new()
+	node.name = "Anomaly_%d_%d" % [f, s]
+	add_child(node)
+	var b := MeshBuilder.new(lib)
+	var center := Vector3.ZERO
+	match t:
+		0:
+			ubx("Plaster", s, 1265, 1277, 12, 120, z0, zc, L_WALL, b)
+			center = G(1271, UY(s, 66), z0 + 130)
+		1:
+			ubx("Plaster", s, 440, 452, 150, UW - 12, z0, zc, L_WALL, b)
+			ubx("Plaster", s, 452, 600, 150, 162, z0, zc, L_WALL, b)
+			center = G(446, UY(s, 294), z0 + 130)
+		2:
+			ubx("Plaster", s, 830, 842, 132, UW - 12, z0, zc, L_WALL, b)
+			center = G(836, UY(s, 285), z0 + 130)
+		3:
+			ubx("Plaster", s, 1512, DEPTH - 12, 300, 312, z0, zc, L_WALL, b)
+			center = G(1650, UY(s, 306), z0 + 130)
+	var bodies := b.finalize(node)
+	var idx := anomalies.size()
+	for body in bodies:
+		body.set_meta("anomaly", idx)
+	a["node"] = node
+	a["bodies"] = bodies
+	a["center"] = center
+	anomalies.append(a)
+	# the sealed room behind it
+	match t:
+		0: build_shrine(idx, G(1757, UY(s, 285), z0), 180.0, true, 100.0 * s)
+		1: build_shrine(idx, G(572, UY(s, 300), z0), 180.0, false, 0.0)
+		2: build_shrine(idx, G(975, UY(s, 285), z0), 180.0, false, 0.0)
+		3:
+			build_shrine(idx, G(1760, UY(s, 375), z0), 180.0, true, 0.0)
+			qd("Newspaper", DEPTH - 12.6, UY(s, 346), z0 + 155, 68, 130, 180)
+
+## 神明桌 with red lamps, a portrait, and sometimes a bed that was slept in.
+func build_shrine(idx: int, center: Vector3, facing: float, with_bed: bool, bed_out_cm: float, parent: Node3D = null) -> void:
+	var host: Node3D = parent if parent else self
+	var b := MeshBuilder.new(lib)
+	var fwd := yaw_dir(facing)
+	var right := Vector3.UP.cross(fwd).normalized()
+	var P := func(f_cm: float, r_cm: float, u_cm: float) -> Vector3:
+		return center + fwd * f_cm * 0.01 + right * r_cm * 0.01 + Vector3.UP * u_cm * 0.01
+	# altar table and its upper shelf
+	_obox(b, "RedWood", P.call(0, 0, 45), fwd, right, 50, 112, 90, L_WORLD)
+	_obox(b, "RedWood", P.call(-12, 0, 112), fwd, right, 26, 100, 44, L_WORLD)
+	_obox(b, "PaintRed", P.call(26, 0, 70), fwd, right, 1, 104, 30, 0)
+	# incense burner, sticks, fruit
+	b.cyl("Brass", P.call(8, 0, 90), P.call(8, 0, 100), 0.07, 12)
+	for k in 3:
+		b.cyl("Wood", P.call(8, -2 + k * 2, 100), P.call(8, -2 + k * 2, 124), 0.002, 4, 0, false)
+	for k in 3:
+		b.sphere("PlasticRed" if k != 1 else "PaintYellow", P.call(14, -36 + k * 8, 94), 0.04)
+	# portrait with no name, couplets either side
+	b.quad("Black", P.call(-24.5, 0, 168), 0.42, 0.54, fwd)
+	b.quad("Paper", P.call(-24, 0, 168), 0.34, 0.44, fwd)
+	b.quad("Couplet", P.call(-24.5, -72, 160), 0.24, 0.96, fwd)
+	b.quad("Couplet", P.call(-24.5, 72, 160), 0.24, 0.96, fwd)
+	b.quad("Paper", P.call(-24.5, 110, 150), 0.3, 0.42, fwd)   # calendar
+	# red lamps
+	b.cyl("GlowRed", P.call(4, -40, 90), P.call(4, -40, 106), 0.035, 10)
+	var gm := lib.unique_glow("GlowRed")
+	var lamp_mesh := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.035; cm.bottom_radius = 0.035; cm.height = 0.16; cm.radial_segments = 10
+	lamp_mesh.mesh = cm
+	lamp_mesh.material_override = gm
+	lamp_mesh.position = P.call(4, 40, 98)
+	lamp_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	host.add_child(lamp_mesh)
+	var lamp := omni(P.call(30, 0, 120), Color(1.0, 0.1, 0.05), 1.3, 4.5, true, 0.12, gm, host)
+	if with_bed:
+		var bc := center + fwd * 1.4 + Vector3(bed_out_cm * 0.01, 0, 0)
+		_obox(b, "Wood", bc + Vector3.UP * 0.2, fwd, right, 192, 96, 40, L_WORLD)
+		_obox(b, "Quilt", bc + Vector3.UP * 0.46 + fwd * 0.12, fwd, right, 150, 92, 12, 0)
+		_obox(b, "White", bc + Vector3.UP * 0.45 - fwd * 0.75, fwd, right, 30, 60, 12, 0)
+		_obox(b, "PlasticRed", bc + Vector3.UP * 0.02 + right * 0.6 - fwd * 0.4, fwd, right, 26, 10, 3, 0)
+	b.finalize(host)
+	if idx >= 0 and idx < anomalies.size():
+		anomalies[idx]["lamp"] = lamp
+	if not mobile:
+		sound3d("Whisper", center + Vector3.UP, -18.0, 7.0, host)
+
+## Box oriented by fwd/right (sizes in cm: along fwd, along right, height).
+func _obox(b: MeshBuilder, key: String, c: Vector3, fwd: Vector3, right: Vector3, lf: float, lr: float, h: float, layer: int) -> void:
+	# All our shrines face along the plan X axis, so the box stays axis-aligned.
+	var hx := absf(fwd.x) * lf * 0.005 + absf(right.x) * lr * 0.005
+	var hz := absf(fwd.z) * lf * 0.005 + absf(right.z) * lr * 0.005
+	var hy := h * 0.005
+	b.box(key, c - Vector3(hx, hy, hz), c + Vector3(hx, hy, hz), layer)
+
+func build_furniture(f: int, s: int, t: int) -> void:
+	var z0 := f * FH
+	var abandoned := (f + s) % 2 == 0
+	# --- living room ---
+	# 神明桌 against the party wall, facing the front door
+	if t != 1:
+		ubx("RedWood", s, 300, 420, UW - 62, UW - 12, z0, z0 + 92)
+		ubx("RedWood", s, 310, 410, UW - 40, UW - 12, z0 + 92, z0 + 132)
+		qd("Couplet", 290, UY(s, UW - 12.6), z0 + 160, 24, 96, -90.0 * s)
+		qd("Couplet", 430, UY(s, UW - 12.6), z0 + 160, 24, 96, -90.0 * s)
+	else:
+		ubx("RedWood", s, 250, 370, UW - 62, UW - 12, z0, z0 + 92)
+	# sofa, coffee table, the old CRT on its cabinet
+	ubx("Wood", s, 90, 280, UW - 95, UW - 22, z0, z0 + 38)
+	ubx("Fabric", s, 95, 275, UW - 90, UW - 30, z0 + 38, z0 + 50)
+	ubx("Fabric", s, 95, 275, UW - 36, UW - 24, z0 + 50, z0 + 90)
+	ubx("Wood", s, 140, 240, 230, 300, z0 + 38, z0 + 42)
+	ubx("Glass", s, 140, 240, 230, 300, z0 + 42, z0 + 43, 0)
+	for k in 4:
+		var lx := 144.0 + (k % 2) * 92.0
+		var lo := 234.0 + floorf(k / 2.0) * 62.0
+		ubx("Wood", s, lx, lx + 4, lo, lo + 4, z0, z0 + 38)
+	ubx("Wood", s, 120, 260, 12, 58, z0, z0 + 70)
+	ubx("Black", s, 150, 215, 14, 56, z0 + 70, z0 + 122)
+	ubx("Glass", s, 156, 209, 56, 57, z0 + 78, z0 + 116, 0)
+	# round dining table and red plastic stools (摺疊桌 + 紅色塑膠椅)
+	if t != 1:
+		var cx := 500.0
+		var co := 270.0
+		cy("Wood", cx, UY(s, co), z0 + 72, cx, UY(s, co), z0 + 75, 55, L_WORLD, null, 16)
+		cy("Steel", cx, UY(s, co), z0, cx, UY(s, co), z0 + 72, 3)
+		for k in 4:
+			var ang := k * PI * 0.5 + 0.4
+			var sx := cx + cos(ang) * 75.0
+			var so := co + sin(ang) * 75.0
+			if abandoned and k == 2:
+				bx("PlasticRed", sx - 15, sx + 15, UY(s, so) - 15, UY(s, so) + 15, z0, z0 + 6)
+			else:
+				cy("PlasticRed", sx, UY(s, so), z0, sx, UY(s, so), z0 + 45, 15, L_WORLD, null, 10)
+	# calendar and moving boxes (都更 is coming)
+	qd("Paper", 13, UY(s, 300), z0 + 170, 30, 44, 0)
+	for k in (4 if abandoned else 1):
+		var bxp := 420.0 + rng.randf_range(-40, 120)
+		var bo := rng.randf_range(40, 120)
+		var hgt := rng.randf_range(30, 50)
+		ubx("Cardboard", s, bxp, bxp + 50, bo, bo + 40, z0, z0 + hgt)
+	if abandoned:
+		for k in 5:
+			var px := rng.randf_range(60, 560)
+			var po := rng.randf_range(80, 380)
+			world.quad("Newspaper", G(px, UY(s, po), z0 + 0.4), 0.4, 0.55, Vector3.UP)
+
+	# --- front bedroom ---
+	var xe := 830.0 if t == 2 else 1000.0
+	ubx("Wood", s, xe - 205, xe - 12, UW - 105, UW - 12, z0, z0 + 42)
+	ubx("Quilt" if s > 0 else "Fabric", s, xe - 170, xe - 14, UW - 100, UW - 16, z0 + 42, z0 + 52)
+	ubx("White", s, xe - 202, xe - 172, UW - 95, UW - 22, z0 + 42, z0 + 54)
+	ubx("Wood", s, xe - 112, xe - 14, 136, 196, z0, z0 + 200)
+	bx("Black", xe - 63, xe - 61, UY(s, 196.2), UY(s, 196.6), z0 + 10, z0 + 190, 0)
+
+	# --- bathroom ---
+	ubx("White", s, 1020, 1090, 250, UW - 14, z0, z0 + 55)
+	ubx("Black", s, 1026, 1084, 256, UW - 20, z0 + 54, z0 + 55.5, 0)
+	cy("White", 1205, UY(s, UW - 40), z0, 1205, UY(s, UW - 40), z0 + 40, 18, L_WORLD)
+	ubx("White", s, 1190, 1222, UW - 30, UW - 13, z0 + 40, z0 + 80)
+	ubx("White", s, 1180, 1240, 136, 180, z0 + 78, z0 + 92)
+	ubx("Mosaic", s, 1013, 1249, UW - 13, UW - 12, z0, z0 + 150, 0)
+
+	# --- kitchen ---
+	ubx("Wood", s, 1270, 1490, UW - 70, UW - 12, z0, z0 + 82)
+	ubx("Steel", s, 1270, 1490, UW - 72, UW - 12, z0 + 82, z0 + 86)
+	ubx("Black", s, 1300, 1360, UW - 60, UW - 20, z0 + 86, z0 + 96)
+	ubx("White", s, 1436, 1496, 140, 205, z0, z0 + 165)
+	cy("PlasticBlue" if t == 0 else "Steel", 1400, UY(s, 160), z0, 1400, UY(s, 160), z0 + 70, 16, L_WORLD)
+	ubx("Mosaic", s, 1263, 1499, UW - 13, UW - 12, z0 + 86, z0 + 150, 0)
+
+	# --- back bedroom ---
+	if t == 0:
+		pass   # it is the sealed room: see build_shrine
+	elif t == 3:
+		ubx("Wood", s, 1615, DEPTH - 14, 190, 292, z0, z0 + 38)
+		ubx("Fabric", s, 1640, DEPTH - 16, 194, 290, z0 + 38, z0 + 46)
+	else:
+		ubx("Wood", s, 1570, 1770, UW - 108, UW - 14, z0, z0 + 42)
+		ubx("Quilt", s, 1600, 1768, UW - 104, UW - 18, z0 + 42, z0 + 52)
+		ubx("Wood", s, 1530, 1640, 300, UW - 120, z0, z0 + 76)
+		ubx("Wood", s, 1660, 1770, 136, 180, z0, z0 + 190)
+
+# ---------------- roof: penthouse, water tanks, the additions ----------------
+
+func build_roof() -> void:
+	var rz := floors * FH
+	for s in [-1, 1]:
+		ubx("Plaster", s, 0, DEPTH, 0, UW, rz - 15, rz - 2)
+		ubx("Concrete", s, 0, DEPTH, 0, UW, rz - 2, rz)
+		# parapets
+		wall_y("Concrete", 0, 12, UY(s, 0), UY(s, UW), rz, rz + 110, [], floors)
+		wall_y("Concrete", DEPTH - 12, DEPTH, UY(s, 0), UY(s, UW), rz, rz + 110, [], floors)
+		wall_x("Concrete", UY(s, UW - 12), UY(s, UW), 12, DEPTH - 12, rz, rz + 110, [], floors)
+		wall_x("Concrete", UY(s, 0), UY(s, 12), 12, 288, rz, rz + 110, [], floors)
+		wall_x("Concrete", UY(s, 0), UY(s, 12), 812, DEPTH - 12, rz, rz + 110, [], floors)
+		# penthouse side walls with doors out onto the roof
+		wall_x("PlasterGreen", UY(s, -12), UY(s, 0), 288, 812, rz, rz + 260, [[310.0, 390.0, rz, rz + 210]], floors)
+		add_door("Iron", 310, UY(s, -6), rz, 0.0, 80, 208, 4, 85.0 * s, false, -1, false)
+	wall_y("PlasterGreen", 288, 300, -SH - 12, SH + 12, rz - 15, rz + 260, [[-80.0, 80.0, rz + 120, rz + 220]], floors)
+	bars(292, 296, -80, 80, rz + 120, rz + 220, false)
+	wall_y("PlasterGreen", 800, 812, -SH - 12, SH + 12, rz - 15, rz + 260, [], floors)
+	bx("Concrete", 280, 820, -SH - 20, SH + 20, rz + 260, rz + 276)
+	tube(350, 0, rz + 248, 0.4)
+	# stainless water tanks (不鏽鋼水塔) on the penthouse
+	for p in [[420.0, -70.0], [570.0, 70.0], [720.0, -70.0]]:
+		for k in 4:
+			var lx: float = p[0] + (-40 if k < 2 else 40)
+			var ly: float = p[1] + (-40 if k % 2 == 0 else 40)
+			bx("Iron", lx - 3, lx + 3, ly - 3, ly + 3, rz + 276, rz + 320)
+		cy("Steel", p[0], p[1], rz + 320, p[0], p[1], rz + 450, 55, L_WORLD, null, 18)
+		cy("Steel", p[0], p[1], rz + 450, p[0], p[1], rz + 462, 20, 0, null, 12)
+	cy("Iron", 760, 100, rz + 276, 760, 100, rz + 520, 2)
+	cy("Iron", 740, 60, rz + 500, 780, 140, rz + 500, 1.2)
+	cy("Iron", 745, 70, rz + 470, 775, 130, rz + 470, 1.2)
+	# unit B side: laundry, plants, the old tin addition that everyone knows about
+	var ys := 1
+	cy("Iron", 120, UY(ys, 120), rz, 120, UY(ys, 120), rz + 180, 2.5)
+	cy("Iron", 520, UY(ys, 120), rz, 520, UY(ys, 120), rz + 180, 2.5)
+	cy("Rubber", 120, UY(ys, 120), rz + 178, 520, UY(ys, 120), rz + 178, 0.6)
+	for k in 6:
+		var cx := 160.0 + k * 60.0
+		bx("Fabric" if k % 2 == 0 else "White", cx - 20, cx + 20, UY(ys, 119), UY(ys, 121), rz + 110 + (k % 3) * 10, rz + 176, 0)
+	for k in 5:
+		var px := 60.0 + k * 55.0
+		cy("PlasticRed", px, UY(ys, UW - 45), rz, px, UY(ys, UW - 45), rz + 30, 16)
+		sp("Leaf", px, UY(ys, UW - 45), rz + 46, 22)
+	cy("Steel", 470, UY(ys, 340), rz, 470, UY(ys, 340), rz + 70, 24)   # 金爐 burn can
+	var tb := [[600.0, 1700.0, 30.0, 420.0]]
+	for r in tb:
+		var x0: float = r[0]; var x1: float = r[1]; var o0: float = r[2]; var o1: float = r[3]
+		wall_y("TinBlue", x0, x0 + 4, UY(ys, o0), UY(ys, o1), rz, rz + 240, [[UY(ys, 150), UY(ys, 230), rz, rz + 205]], -1, L_WORLD)
+		wall_y("TinBlue", x1 - 4, x1, UY(ys, o0), UY(ys, o1), rz, rz + 240, [], -1, L_WORLD)
+		wall_x("TinBlue", UY(ys, o0), UY(ys, o0 + 4), x0, x1, rz, rz + 240, [], -1, L_WORLD)
+		wall_x("TinBlue", UY(ys, o1 - 4), UY(ys, o1), x0, x1, rz, rz + 240, [[900.0, 1000.0, rz + 110, rz + 180]], -1, L_WORLD)
+		ubx("TinBlue", ys, x0 - 20, x1 + 20, o0 - 15, o1 + 15, rz + 240, rz + 246)
+		ubx("Wood", ys, x0 + 60, x0 + 250, o0 + 30, o0 + 125, rz, rz + 40)
+		ubx("Quilt", ys, x0 + 70, x0 + 245, o0 + 32, o0 + 122, rz + 40, rz + 48)
+		ubx("Cardboard", ys, x1 - 200, x1 - 140, o1 - 80, o1 - 30, rz, rz + 60)
+		ubx("Cardboard", ys, x1 - 190, x1 - 150, o1 - 75, o1 - 40, rz + 60, rz + 95)
+		cy("PlasticRed", x0 + 400, UY(ys, 300), rz, x0 + 400, UY(ys, 300), rz + 45, 15)
+		var gm := lib.unique_glow("GlowWarm")
+		var bulb := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.045; sm.height = 0.09; sm.radial_segments = 10; sm.rings = 6
+		bulb.mesh = sm
+		bulb.material_override = gm
+		bulb.position = G(x0 + 300, UY(ys, 225), rz + 200)
+		bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(bulb)
+		cy("Rubber", x0 + 300, UY(ys, 225), rz + 205, x0 + 300, UY(ys, 225), rz + 240, 0.4)
+		omni(G(x0 + 300, UY(ys, 225), rz + 190), Color(1.0, 0.72, 0.45), 0.9, 6.0, true, 0.3, gm)
+		if not mobile:
+			sound3d("Whisper", G(x0 + 500, UY(ys, 225), rz + 120), -14.0, 8.0)
+
+	# unit A side: the modules that grow one per night. The last one is the newest room.
+	var ya := -1
+	var n := 0
+	for a in anomalies:
+		if not a.final:
+			n += 1
+	n = maxi(n, 1)
+	var start := 450.0
+	var L := (DEPTH - 40.0 - start) / n
+	for m in n:
+		var mod := Node3D.new()
+		mod.name = "Growth_%d" % m
+		add_child(mod)
+		var b := MeshBuilder.new(lib)
+		var x0 := start + m * L
+		var x1 := x0 + L - 12.0
+		var o0 := 30.0
+		var o1 := 290.0
+		var h := 228.0 + m * 7.0
+		var last := m == n - 1
+		var skin := "Plaster" if last else ("TinBlue" if m % 2 == 0 else "TinGreen")
+		ubx("Concrete", ya, x0, x1, o0, o1, rz, rz + 6, L_WORLD, b)
+		wall_y(skin, x0, x0 + 5, UY(ya, o0), UY(ya, o1), rz, rz + h, [], -1, L_WORLD, b)
+		wall_y(skin, x1 - 5, x1, UY(ya, o0), UY(ya, o1), rz, rz + h, [], -1, L_WORLD, b)
+		wall_x(skin, UY(ya, o0), UY(ya, o0 + 5), x0, x1, rz, rz + h, [], -1, L_WORLD, b)
+		ubx("TinBlue" if m % 2 == 0 else "TinGreen", ya, x0 - 15, x1 + 15, o0 - 12, o1 + 25, rz + h, rz + h + 5, L_WORLD, b)
+		if not last:
+			wall_x(skin, UY(ya, o1 - 5), UY(ya, o1), x0, x1, rz, rz + h, [], -1, L_WORLD, b)
+			var mid := (x0 + x1) * 0.5
+			bx("Wood", mid - 40, mid + 40, UY(ya, o1 + 0.5), UY(ya, o1 + 3), rz + 2, rz + 205, L_WORLD, b)
+			if m % 2 == 1:
+				b.quad("WindowDim", G(mid + 70, UY(ya, o1 + 0.8), rz + 150), 0.5, 0.4, yaw_dir(-90.0 * ya * -1.0 + 0.0))
+		b.finalize(mod)
+		if last:
+			# the newest room: plaster, not tin, with a door plate already up. Its street-side wall is the last anomaly.
+			var a := {"floor": floors, "type": -1, "note": "", "marked": false, "cleared": false, "final": true}
+			var wn := Node3D.new()
+			wn.name = "Anomaly_final"
+			mod.add_child(wn)
+			var wb := MeshBuilder.new(lib)
+			ubx("Plaster", ya, x0, x1, o1 - 12, o1, rz, rz + h, L_WALL, wb)
+			var mid := (x0 + x1) * 0.5
+			wb.quad("Doorplate", G(mid, UY(ya, o1 + 0.6), rz + 175), 0.4, 0.2, yaw_dir(-90.0))
+			wb.quad("Couplet", G(mid - 60, UY(ya, o1 + 0.6), rz + 130), 0.22, 0.86, yaw_dir(-90.0))
+			wb.quad("Couplet", G(mid + 60, UY(ya, o1 + 0.6), rz + 130), 0.22, 0.86, yaw_dir(-90.0))
+			var bodies := wb.finalize(wn)
+			var idx := anomalies.size()
+			for body in bodies:
+				body.set_meta("anomaly", idx)
+			a["node"] = wn
+			a["bodies"] = bodies
+			a["center"] = G(mid, UY(ya, o1), rz + 130)
+			anomalies.append(a)
+			build_shrine(idx, G(mid, UY(ya, o0 + 32), rz), -90.0, false, 0.0, mod)
+			# red light leaks through the gap at the foot of the wall
+			mod.add_child(_leak(G(mid, UY(ya, o1 + 2), rz + 1)))
+		growth.append(mod)
+	if not Engine.is_editor_hint():
+		for mod in growth:
+			_set_growth(mod, false)
+
+func _leak(pos: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(1.8, 0.03)
+	mi.mesh = qm
+	mi.material_override = lib.get_mat("GlowRed")
+	mi.position = pos
+	mi.rotation.y = -PI * 0.5   # face the walkway (plan -Y)
+	return mi
+
+func _mod_center(mod: Node3D) -> Vector3:
+	var i := growth.find(mod)
+	var n := maxi(growth.size(), 1)
+	var L := (DEPTH - 40.0 - 450.0) / n
+	return G(450.0 + i * L + L * 0.5, UY(-1, 160), floors * FH + 120)
+
+func _set_growth(mod: Node3D, on: bool) -> void:
+	mod.visible = on
+	_set_bodies(mod, on)
+
+func _set_bodies(n: Node, on: bool) -> void:
+	for c in n.get_children():
+		if c is CollisionObject3D:
+			if not c.has_meta("layer"):
+				c.set_meta("layer", c.collision_layer)
+			c.collision_layer = c.get_meta("layer") if on else 0
+		_set_bodies(c, on)
+
+# ------------------------------------------------------------------------------------------
+# gameplay
+# ------------------------------------------------------------------------------------------
+
+func floor_height_m() -> float:
+	return FH * 0.01
+
+## A spot at the far end of a floor, away from the stairs.
+func far_point(f: int) -> Vector3:
+	var s := -1 if rng.randf() < 0.5 else 1
+	return G(DEPTH - 120.0, UY(s, 300.0), f * FH + 100.0)
+
+func spawn_point() -> Transform3D:
+	return Transform3D(Basis(), G(120, 0, 5))
+
+func landing(f: int) -> Vector3:
+	return G(350, 60, clampi(f, 0, floors) * FH + 5)
+
+func floor_at(y_m: float) -> int:
+	return clampi(int(floor((y_m * 100.0 + 60.0) / FH)), 0, floors)
+
+func remaining_on(f: int) -> int:
+	var n := 0
+	for a in anomalies:
+		if a.floor == f and not a.marked and not a.final:
+			n += 1
+	return n
+
+func remaining_total(include_final: bool) -> int:
+	var n := 0
+	for a in anomalies:
+		if not a.marked and (include_final or not a.final):
+			n += 1
+	return n
+
+func plan_for(f: int) -> Array:
+	var out: Array = []
+	for p in plan:
+		if p[0] == f:
+			out.append(p)
+	return out
+
+func objective(pf: int) -> String:
+	if finished:
+		return "本案結案。"
+	var left := remaining_total(false)
+	if left == 0:
+		return "樓下都量完了。頂樓還有一間，建照圖上沒有。"
+	if pf == 0:
+		return "上樓。從二樓開始，對照建照圖，一間一間量。"
+	if pf >= floors:
+		return "樓下還有 %d 處跟建照圖不符。" % left
+	var here := remaining_on(pf)
+	if here > 0:
+		return "%d樓：還有 %d 處跟建照圖不符。拿測距儀量牆，找到就噴「拆」。" % [pf + 1, here]
+	return "%d樓清查完畢。往上的鐵門已經開了。" % (pf + 1)
+
+## Door or gate interaction. Returns a message ("" if fine), or null when the body isn't a door.
+func interact(body: Object) -> Variant:
+	if body == null or not body.has_meta("door"):
+		return null
+	var d: Dictionary = doors[body.get_meta("door")]
+	if d.lock >= 0 and remaining_on(d.lock) > 0:
+		play_at("Gate", d.hinge.global_position, -6.0, 1.6)
+		return "鐵門鎖著。這層還有 %d 處違建沒有標記。" % remaining_on(d.lock)
+	var now: bool = not d.open
+	for o in doors:
+		if is_same(o, d) or (d.gate and o.gate and o.lock == d.lock and absf(o.hinge.position.y - d.hinge.position.y) < 0.5):
+			o.open = now
+	play_at("Gate" if d.gate else "Creak", d.hinge.global_position, -4.0, rng.randf_range(0.85, 1.1))
+	return ""
+
+func anomaly_of(body: Object) -> int:
+	if body and body.has_meta("anomaly"):
+		return body.get_meta("anomaly")
+	return -1
+
+## Spray 拆 on a wall. Returns the message for the player.
+func spray(hit_pos: Vector3, normal: Vector3, body: Object) -> String:
+	var idx := anomaly_of(body)
+	var decal := Decal.new()
+	if _spray_tex == null:
+		_spray_tex = load("res://textures/T_Spray_D.png")
+	decal.texture_albedo = _spray_tex
+	decal.size = Vector3(0.85, 0.3, 0.85)
+	decal.upper_fade = 0.0
+	decal.lower_fade = 0.0
+	var host: Node3D = self
+	if idx >= 0:
+		host = anomalies[idx].node
+	host.add_child(decal)
+	decal.global_position = hit_pos
+	# Decal projects along its local -Y; point that into the wall.
+	var up := normal.normalized()
+	var side := Vector3.UP.cross(up)
+	if side.length() < 0.1:
+		side = Vector3.RIGHT
+	side = side.normalized()
+	var fwd := side.cross(up).normalized()
+	decal.global_transform.basis = Basis(side, up, fwd)
+	play_at("Spray", hit_pos, 0.0)
+	if idx < 0:
+		if resident and resident.has_method("provoke"):
+			resident.provoke(hit_pos)
+		disturb(hit_pos, 15.0, 0.9)
+		return "噴錯了，這面牆沒有問題。\n……樓上有東西停下來，轉向你。"
+	var a: Dictionary = anomalies[idx]
+	if a.marked:
+		return ""
+	a.marked = true
+	get_tree().create_timer(1.6).timeout.connect(func(): _clear(idx))
+	return "……最新的一間。" if a.final else "標記完成。"
+
+func _clear(idx: int) -> void:
+	var a: Dictionary = anomalies[idx]
+	if a.cleared:
+		return
+	a.cleared = true
+	var c: Vector3 = a.center
+	_spawn_debris(c)
+	a.node.visible = false
+	for b in a.bodies:
+		b.collision_layer = 0
+	play_at("Collapse", c, 2.0)
+	if a.has("lamp") and a.lamp:
+		get_tree().create_timer(8.0).timeout.connect(_lamp_out.bind(a.lamp))
+	if a.final:
+		_start_ending()
+		return
+	cleared_count += 1
+	_reveal_growth(cleared_count)
+	var roof := G(900, -380, floors * FH + 120)
+	for k in 3:
+		get_tree().create_timer(3.0 + k * 0.7).timeout.connect(func(): play_at("Gate", roof, 2.0, 0.45))
+	if resident == null:
+		message.emit("牆後面原本有人住。\n你聽見它從床上坐起來。\n——手電筒的光會讓它找到你。", 7.0)
+		get_tree().create_timer(0.1).timeout.connect(func(): _spawn_resident(a))
+	else:
+		resident.provoke(c)
+		get_tree().create_timer(2.2).timeout.connect(func(): message.emit(a.note, 5.0))
+	if remaining_on(a.floor) == 0:
+		for d in doors:
+			if d.gate and d.lock == a.floor:
+				d.open = true
+		get_tree().create_timer(2.4).timeout.connect(func(): play_at("Gate", landing(a.floor), 4.0))
+		var txt := "樓梯間的鐵門自己開了。\n頂樓的鐵皮屋，比你上來時多了好幾間。" if remaining_total(false) == 0 else "樓梯間傳來鐵門打開的聲音。"
+		get_tree().create_timer(7.5).timeout.connect(func(): message.emit(txt, 4.5))
+
+func _lamp_out(lamp: OmniLight3D) -> void:
+	if not is_instance_valid(lamp):
+		return
+	lamp.light_energy = 0.0
+	for fl in flickers:
+		if fl.light == lamp:
+			fl.base = 0.0
+			fl.chaos = 0.0
+			if fl.glow:
+				fl.glow.emission_energy_multiplier = 0.0
+				fl.glow_base = 0.0
+
+func _spawn_resident(a: Dictionary) -> void:
+	var r: Node3D = preload("res://scripts/resident.gd").new()
+	r.building = self
+	r.player = player
+	add_child(r)
+	var far_side := -1 if rng.randf() < 0.5 else 1
+	r.global_position = G(DEPTH - 100, UY(far_side, 300), a.floor * FH + 110)
+	resident = r
+
+func _spawn_debris(c: Vector3) -> void:
+	for i in (10 if mobile else 22):
+		var rb := RigidBody3D.new()
+		var sz := Vector3(rng.randf_range(0.08, 0.28), rng.randf_range(0.05, 0.2), rng.randf_range(0.08, 0.25))
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = sz
+		mi.mesh = bm
+		mi.material_override = lib.get_mat("Concrete" if i % 4 == 0 else "Plaster")
+		rb.add_child(mi)
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = sz
+		cs.shape = bs
+		rb.add_child(cs)
+		rb.collision_layer = L_WORLD
+		rb.collision_mask = L_WORLD | L_WALL
+		add_child(rb)
+		rb.global_position = c + Vector3(rng.randf_range(-0.6, 0.6), rng.randf_range(-0.8, 1.0), rng.randf_range(-0.6, 0.6))
+		rb.rotation = Vector3(rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU)
+		rb.linear_velocity = Vector3(rng.randf_range(-1.2, 1.2), rng.randf_range(0.0, 1.5), rng.randf_range(-1.2, 1.2))
+		get_tree().create_timer(12.0).timeout.connect(rb.queue_free)
+
+func _reveal_growth(count: int) -> void:
+	for m in range(growth_shown, mini(count, growth.size())):
+		_set_growth(growth[m], true)
+	growth_shown = maxi(growth_shown, mini(count, growth.size()))
+
+func _start_ending() -> void:
+	finished = true
+	if resident and resident.has_method("banish"):
+		resident.banish()
+	for mod in growth:
+		if mod.visible:
+			_spawn_debris(_mod_center(mod))
+		_set_growth(mod, false)
+	play_2d("Collapse", 0.0, 0.7)
+	get_tree().create_timer(4.0).timeout.connect(func(): play_2d("Garbage", -2.0))
+	ending_started.emit()
+
+func disturb(pos: Vector3, radius: float, amount: float) -> void:
+	for fl in flickers:
+		var l: Light3D = fl.light
+		if is_instance_valid(l) and l.global_position.distance_to(pos) < radius:
+			fl.boost = maxf(fl.boost, amount)
+
+func _process(dt: float) -> void:
+	# doors and gates
+	for d in doors:
+		var target := 1.0 if d.open else 0.0
+		if absf(d.alpha - target) < 0.001:
+			continue
+		d.alpha = move_toward(d.alpha, target, dt * (0.8 if d.gate else 1.4))
+		var e: float = d.alpha * d.alpha * (3.0 - 2.0 * d.alpha)
+		d.hinge.rotation.y = -deg_to_rad(d.closed + d.swing * e)
+	# flicker
+	for fl in flickers:
+		var l: Light3D = fl.light
+		if not is_instance_valid(l):
+			continue
+		var chaos := clampf(fl.chaos + fl.boost, 0.0, 1.0)
+		fl.boost = maxf(0.0, fl.boost - dt * 0.35)
+		if chaos <= 0.001:
+			if not fl.on:
+				fl.on = true
+				l.light_energy = fl.base
+				if fl.glow:
+					fl.glow.emission_energy_multiplier = fl.glow_base
+			continue
+		fl.timer -= dt
+		if fl.timer > 0.0:
+			continue
+		var off := rng.randf() < chaos * 0.65
+		fl.on = not off
+		fl.timer = (lerpf(5.0, 0.06, chaos) * rng.randf_range(0.3, 1.3)) if fl.on else rng.randf_range(0.03, 0.12 + chaos * 0.5)
+		var k := rng.randf_range(0.8, 1.0) if fl.on else rng.randf_range(0.0, 0.06)
+		l.light_energy = fl.base * k
+		if fl.glow:
+			fl.glow.emission_energy_multiplier = fl.glow_base * k
+	if finished and dawn < 1.0:
+		dawn = minf(1.0, dawn + dt / 14.0)
+
+## How dark it is around a point (0 = lit, 1 = dark). Used by the resident to decide whether to show itself.
+func flickering_near(pos: Vector3, radius: float) -> bool:
+	for fl in flickers:
+		var l: Light3D = fl.light
+		if is_instance_valid(l) and not fl.on and l.global_position.distance_to(pos) < radius:
+			return true
+	return false

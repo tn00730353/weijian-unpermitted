@@ -1,0 +1,496 @@
+extends CanvasLayer
+## Everything on screen: title, objective, rangefinder readout, the permit plan,
+## the caught screen, the ending, and the touch controls on phones.
+
+var building: Node3D
+var player: CharacterBody3D
+var mobile := false
+var touch_ui := false
+var touch_range := false
+var started := false
+
+var root: Control
+var vignette: ColorRect
+var vig_mat: ShaderMaterial
+var objective: Label
+var floor_label: Label
+var range_label: Label
+var hint_label: Label
+var msg_label: Label
+var crosshair: Label
+var plan_view: Control
+var caught_layer: ColorRect
+var caught_label: Label
+var title_layer: ColorRect
+var end_layer: ColorRect
+var end_label: Label
+var touch: Control
+
+var _msg_t := 0.0
+var _obj_t := 0.0
+var _ending := false
+
+const VIGNETTE := """
+shader_type canvas_item;
+uniform float fear = 0.0;
+uniform float dawn = 0.0;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void fragment() {
+	vec2 uv = UV - 0.5;
+	float r = length(uv * vec2(1.0, 0.75));
+	float v = smoothstep(0.32, 0.9, r);
+	float a = v * (0.45 + 0.5 * fear) * (1.0 - dawn * 0.8);
+	float n = hash(floor(UV * vec2(480.0, 270.0)) + vec2(TIME * 37.0, TIME * 11.0));
+	vec3 c = mix(vec3(0.0), vec3(0.16, 0.0, 0.0), fear);
+	COLOR = vec4(c, clamp(a + (n - 0.5) * 0.06 * (0.3 + fear), 0.0, 1.0));
+}
+"""
+
+func _ready() -> void:
+	layer = 10
+	root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+
+	vignette = ColorRect.new()
+	vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = VIGNETTE
+	vig_mat = ShaderMaterial.new()
+	vig_mat.shader = sh
+	vignette.material = vig_mat
+	root.add_child(vignette)
+
+	crosshair = _label("·", 30, Color(1, 1, 1, 0.55))
+	crosshair.set_anchors_preset(Control.PRESET_CENTER)
+	crosshair.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	crosshair.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	crosshair.position = Vector2(-20, -24)
+	crosshair.size = Vector2(40, 40)
+
+	floor_label = _label("", 22, Color(0.95, 0.9, 0.75, 0.9))
+	floor_label.position = Vector2(28, 22)
+	objective = _label("", 19, Color(0.92, 0.92, 0.88, 0.85))
+	objective.position = Vector2(28, 54)
+	objective.size = Vector2(720, 80)
+	objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+	range_label = _label("", 24, Color(1, 0.9, 0.85))
+	range_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	range_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	range_label.position = Vector2(-450, -150)
+	range_label.size = Vector2(900, 40)
+	hint_label = _label("", 18, Color(1, 0.75, 0.7))
+	hint_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint_label.position = Vector2(-450, -110)
+	hint_label.size = Vector2(900, 30)
+
+	msg_label = _label("", 24, Color(0.96, 0.94, 0.88))
+	msg_label.set_anchors_preset(Control.PRESET_CENTER)
+	msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	msg_label.position = Vector2(-500, 60)
+	msg_label.size = Vector2(1000, 160)
+	msg_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	msg_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	msg_label.add_theme_constant_override("shadow_offset_x", 2)
+	msg_label.add_theme_constant_override("shadow_offset_y", 2)
+
+	plan_view = PlanView.new()
+	plan_view.hud = self
+	plan_view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	plan_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plan_view.visible = false
+	root.add_child(plan_view)
+
+	if touch_ui:
+		touch = TouchPad.new()
+		touch.hud = self
+		touch.set_anchors_preset(Control.PRESET_FULL_RECT)
+		touch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		touch.visible = false
+		root.add_child(touch)
+
+	caught_layer = ColorRect.new()
+	caught_layer.color = Color(0, 0, 0, 0)
+	caught_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	caught_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(caught_layer)
+	caught_label = _label("", 34, Color(0.85, 0.1, 0.08), caught_layer)
+	caught_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	caught_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caught_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	caught_label.modulate.a = 0.0
+
+	end_layer = ColorRect.new()
+	end_layer.color = Color(0.92, 0.88, 0.8, 0)
+	end_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	end_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(end_layer)
+	end_label = _label("", 30, Color(0.12, 0.1, 0.08), end_layer)
+	end_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	end_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	end_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	end_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	end_label.modulate.a = 0.0
+
+	_build_title()
+
+	if building:
+		building.message.connect(show_message)
+		building.ending_started.connect(_on_ending)
+	if player:
+		player.caught_by_resident.connect(_on_caught)
+
+func _label(t: String, size: int, c: Color, parent: Control = null) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", c)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	(parent if parent else root).add_child(l)
+	return l
+
+func _build_title() -> void:
+	title_layer = ColorRect.new()
+	title_layer.color = Color(0.0, 0.0, 0.0, 0.82)
+	title_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(title_layer)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_CENTER)
+	box.position = Vector2(-460, -300)
+	box.size = Vector2(920, 600)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 14)
+	title_layer.add_child(box)
+	var t := _label("違　建", 96, Color(0.82, 0.08, 0.06), box)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var t2 := _label("UNPERMITTED", 22, Color(0.8, 0.78, 0.72), box)
+	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var story := _label("高雄市苓雅區，民國六十六年蓋的四樓公寓，下個月就要都更。\n你是測量員，今晚要把每一層量完，找出建照圖上沒有的牆，噴上「拆」。\n住戶都搬走了。應該都搬走了。", 20, Color(0.9, 0.88, 0.82), box)
+	story.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var ctl := ""
+	if touch_ui:
+		ctl = "左邊拖動：走路　右邊拖動：看\n按住「測距」對牆，數字跟建照圖不一樣就按「噴漆」\n手電筒會讓它找到你"
+	else:
+		ctl = "WASD 移動　滑鼠 看　Shift 跑　Ctrl 蹲　空白鍵 跳\n按住右鍵 測距　E 噴漆 / 開門　F 手電筒　Tab 建照圖\n手電筒會讓它找到你"
+	var c := _label(ctl, 18, Color(0.7, 0.7, 0.66), box)
+	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var go := _label("點一下開始" if touch_ui else "按任意鍵開始", 22, Color(1, 1, 1), box)
+	go.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var tw := create_tween().set_loops()
+	tw.tween_property(go, "modulate:a", 0.25, 0.9)
+	tw.tween_property(go, "modulate:a", 1.0, 0.9)
+
+func _start() -> void:
+	if started:
+		return
+	started = true
+	var tw := create_tween()
+	tw.tween_property(title_layer, "modulate:a", 0.0, 1.2)
+	tw.tween_callback(title_layer.hide)
+	if touch:
+		touch.visible = true
+	if not touch_ui:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if player:
+		player.frozen = false
+	show_message("騎樓下面就是樓梯間。\n建照圖在身上（%s）。" % ("點「建照圖」" if touch_ui else "按 Tab"), 6.0)
+
+func _input(e: InputEvent) -> void:
+	if not started:
+		if (e is InputEventKey and e.pressed) or (e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed):
+			_start()
+			get_viewport().set_input_as_handled()
+		return
+	if touch_ui:
+		return
+	if e.is_action_pressed("pause"):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not _ending:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		get_viewport().set_input_as_handled()
+
+func show_message(t: String, seconds: float = 3.0) -> void:
+	msg_label.text = t
+	_msg_t = seconds
+	msg_label.modulate.a = 1.0
+
+func floor_changed(f: int) -> void:
+	_obj_t = 0.0
+	if plan_view.visible:
+		plan_view.queue_redraw()
+
+func toggle_plan() -> void:
+	plan_view.visible = not plan_view.visible
+	if building:
+		building.play_2d("Click", -14.0, 1.4)
+	plan_view.queue_redraw()
+
+func set_fear(f: float) -> void:
+	vig_mat.set_shader_parameter("fear", f)
+
+func _process(dt: float) -> void:
+	if building:
+		vig_mat.set_shader_parameter("dawn", building.dawn)
+	if _msg_t > 0.0:
+		_msg_t -= dt
+		if _msg_t < 1.0:
+			msg_label.modulate.a = maxf(_msg_t, 0.0)
+	_obj_t -= dt
+	if _obj_t <= 0.0 and building and player:
+		_obj_t = 0.5
+		var f: int = player.current_floor()
+		floor_label.text = "頂樓" if f >= building.floors else "%d 樓" % (f + 1)
+		objective.text = building.objective(f)
+	if plan_view.visible:
+		plan_view.queue_redraw()
+	_update_range()
+	crosshair.visible = started and not _ending
+
+func _update_range() -> void:
+	if player == null or not player.ranging or _ending:
+		range_label.text = ""
+		hint_label.text = ""
+		return
+	var r: Dictionary = player.range_info
+	var red := Color(1.0, 0.25, 0.2)
+	var ok := Color(0.75, 1.0, 0.8)
+	if r.is_empty() or not r.get("ok", false):
+		range_label.text = "測距　---"
+		range_label.add_theme_color_override("font_color", Color(0.8, 0.8, 0.8))
+		hint_label.text = ""
+		return
+	var m: float = r.measured
+	if r.ghost:
+		range_label.text = "測距 %.2f m　｜　那裡什麼都沒有" % m
+		range_label.add_theme_color_override("font_color", red)
+		hint_label.text = "……雷射打到了什麼。"
+		return
+	if r.steep:
+		range_label.text = "測距 %.2f m" % m
+		range_label.add_theme_color_override("font_color", Color(0.85, 0.85, 0.85))
+		hint_label.text = "對準牆面，平著量。"
+		return
+	if r.plan < 0.0:
+		range_label.text = "測距 %.2f m　｜　圖上 沒有牆" % m
+	else:
+		range_label.text = "測距 %.2f m　｜　圖上 %.2f m　｜　差 %.2f m" % [m, r.plan, r.diff]
+	if r.mismatch:
+		range_label.add_theme_color_override("font_color", red)
+		hint_label.text = ("與建照圖不符。" + ("點「噴漆」噴上拆" if touch_ui else "按 E 噴上「拆」")) if m < 2.6 else "與建照圖不符。走近一點。"
+	else:
+		range_label.add_theme_color_override("font_color", ok)
+		hint_label.text = "符合建照圖"
+
+func _on_caught() -> void:
+	var f: int = player.current_floor() if player else 0
+	caught_label.text = "你已被登記為本戶住戶\n\n高雄市苓雅區永泰街七十七號%s" % ("頂樓" if f >= building.floors else "%d樓" % (f + 1))
+	var tw := create_tween()
+	tw.tween_property(caught_layer, "color:a", 1.0, 0.35)
+	tw.parallel().tween_property(caught_label, "modulate:a", 1.0, 0.8)
+	tw.tween_interval(2.8)
+	tw.tween_callback(func(): player.respawn())
+	tw.tween_property(caught_label, "modulate:a", 0.0, 0.6)
+	tw.parallel().tween_property(caught_layer, "color:a", 0.0, 1.4)
+
+func _on_ending() -> void:
+	_ending = true
+	if touch:
+		touch.visible = false
+	var lines := [
+		"天亮了。",
+		"巷口傳來垃圾車的〈給愛麗絲〉。",
+		"頂樓的加蓋一間一間塌下去，\n像從來沒有蓋過。",
+		"測量報告送出去了。\n本棟違建：全數查報。",
+		"……但測量報告上，四樓多了一戶：\n你的名字。",
+	]
+	var tw := create_tween()
+	tw.tween_interval(6.0)
+	tw.tween_property(end_layer, "color:a", 0.9, 5.0)
+	for l in lines:
+		tw.tween_callback(func(): end_label.text = l)
+		tw.tween_property(end_label, "modulate:a", 1.0, 1.2)
+		tw.tween_interval(3.2)
+		tw.tween_property(end_label, "modulate:a", 0.0, 1.0)
+	tw.tween_callback(_final_card)
+	tw.tween_property(end_label, "modulate:a", 1.0, 2.0)
+	tw.tween_callback(func(): Input.mouse_mode = Input.MOUSE_MODE_VISIBLE)
+
+
+func _final_card() -> void:
+	end_label.text = "違　建\n\n感謝遊玩"
+	end_label.add_theme_color_override("font_color", Color(0.6, 0.06, 0.04))
+
+
+# ==========================================================================================
+# the permit drawing (建照圖) for the floor you're on
+# ==========================================================================================
+
+class PlanView extends Control:
+	var hud
+
+	func _draw() -> void:
+		if hud == null or hud.building == null or hud.player == null:
+			return
+		var b = hud.building
+		var p = hud.player
+		var f: int = p.current_floor()
+		var vs := size
+		var pw := minf(vs.x * 0.42, vs.y * 0.62)
+		var ph := pw * 1.5
+		var r := Rect2(Vector2(vs.x - pw - 40, (vs.y - ph) * 0.5), Vector2(pw, ph))
+		draw_rect(r.grow(14), Color(0.78, 0.8, 0.74, 0.94))
+		draw_rect(r.grow(14), Color(0.15, 0.2, 0.35, 0.9), false, 2.0)
+		# plan coordinates: Godot x in [-6, 6], z in [-18, 0] (street at the top)
+		var sx := r.size.x / 13.0
+		var sz := r.size.y / 19.0
+		var s := minf(sx, sz)
+		var origin := r.position + Vector2(r.size.x * 0.5, s * 0.6)
+		var to_screen := func(v: Vector2) -> Vector2:
+			return origin + Vector2(v.x * s, -v.y * s)
+		var ink := Color(0.1, 0.16, 0.42, 0.95)
+		for seg in b.plan_for(f):
+			draw_line(to_screen.call(seg[1]), to_screen.call(seg[2]), ink, 2.0)
+		# stairs hatch
+		var st0: Vector2 = to_screen.call(Vector2(-1.5, -4.0))
+		var st1: Vector2 = to_screen.call(Vector2(1.5, -7.0))
+		var k := 0.0
+		while k < 1.0:
+			var y := lerpf(st0.y, st1.y, k)
+			draw_line(Vector2(st0.x, y), Vector2(st1.x, y), Color(ink, 0.35), 1.0)
+			k += 0.1
+		# marked walls
+		for a in b.anomalies:
+			if a.marked and a.floor == f:
+				var c: Vector3 = a.center
+				var q: Vector2 = to_screen.call(Vector2(c.x, c.z))
+				draw_line(q + Vector2(-7, -7), q + Vector2(7, 7), Color(0.85, 0.05, 0.05), 3.0)
+				draw_line(q + Vector2(-7, 7), q + Vector2(7, -7), Color(0.85, 0.05, 0.05), 3.0)
+		# you
+		var pp: Vector3 = p.global_position
+		var me: Vector2 = to_screen.call(Vector2(pp.x, pp.z))
+		var fwd: Vector3 = -p.global_transform.basis.z
+		var dir := Vector2(fwd.x, fwd.z).normalized()
+		draw_circle(me, 5.0, Color(0.85, 0.1, 0.05))
+		draw_line(me, me + dir * 18.0, Color(0.85, 0.1, 0.05), 2.0)
+		var font := get_theme_default_font()
+		var label := "建造執照附圖　民國六十六年　%s" % ("屋頂層" if f >= b.floors else "第%d層平面" % (f + 1))
+		draw_string(font, r.position + Vector2(0, -22), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, ink)
+		draw_string(font, r.position + Vector2(0, r.size.y + 30), "永泰街（前）", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(ink, 0.7))
+
+
+# ==========================================================================================
+# touch controls
+# ==========================================================================================
+
+class TouchPad extends Control:
+	var hud
+	var stick_id := -1
+	var stick_origin := Vector2.ZERO
+	var stick_pos := Vector2.ZERO
+	var look_id := -1
+	var look_last := Vector2.ZERO
+	var held := {}         # touch index -> button id
+	const R := 90.0
+
+	func _buttons() -> Array:
+		var s := size
+		var u := minf(s.x, s.y) / 9.0
+		var x := s.x - u * 1.4
+		var y := s.y - u * 1.4
+		return [
+			{"id": "range", "label": "測距", "c": Vector2(x - u * 2.3, y), "r": u * 0.95},
+			{"id": "use", "label": "噴漆\n開門", "c": Vector2(x, y - u * 1.1), "r": u * 0.8},
+			{"id": "flash", "label": "手電筒", "c": Vector2(x, y - u * 3.0), "r": u * 0.7},
+			{"id": "plan", "label": "建照圖", "c": Vector2(x - u * 2.0, y - u * 2.6), "r": u * 0.62},
+			{"id": "sprint", "label": "衝刺", "c": Vector2(u * 1.2, s.y - u * 3.6), "r": u * 0.6},
+			{"id": "crouch", "label": "蹲", "c": Vector2(u * 2.6, s.y - u * 4.3), "r": u * 0.55},
+		]
+
+	func _hit(p: Vector2) -> String:
+		for b in _buttons():
+			if p.distance_to(b.c) < b.r * 1.15:
+				return b.id
+		return ""
+
+	func _input(e: InputEvent) -> void:
+		if not visible:
+			return
+		if e is InputEventScreenTouch:
+			if e.pressed:
+				var id := _hit(e.position)
+				if id != "":
+					held[e.index] = id
+					_press(id, true)
+				elif e.position.x < size.x * 0.45 and stick_id < 0:
+					stick_id = e.index
+					stick_origin = e.position
+					stick_pos = e.position
+				elif look_id < 0:
+					look_id = e.index
+					look_last = e.position
+			else:
+				if held.has(e.index):
+					_press(held[e.index], false)
+					held.erase(e.index)
+				if e.index == stick_id:
+					stick_id = -1
+					hud.player.touch_move = Vector2.ZERO
+				if e.index == look_id:
+					look_id = -1
+			queue_redraw()
+		elif e is InputEventScreenDrag:
+			if e.index == stick_id:
+				stick_pos = e.position
+				var v: Vector2 = (stick_pos - stick_origin) / R
+				hud.player.touch_move = v.limit_length(1.0)
+				queue_redraw()
+			elif e.index == look_id:
+				hud.player.touch_look += (e.position - look_last) * 1.4
+				look_last = e.position
+
+	func _press(id: String, down: bool) -> void:
+		var p = hud.player
+		match id:
+			"range":
+				hud.touch_range = down
+			"use":
+				if down: p.use()
+			"flash":
+				if down: p.toggle_flashlight()
+			"plan":
+				if down: hud.toggle_plan()
+			"sprint":
+				if down: Input.action_press("sprint")
+				else: Input.action_release("sprint")
+			"crouch":
+				if down: Input.action_press("crouch")
+				else: Input.action_release("crouch")
+
+	func _draw() -> void:
+		var font := get_theme_default_font()
+		for b in _buttons():
+			var on: bool = b.id in held.values() or (b.id == "flash" and hud.player.flashlight_on) or (b.id == "range" and hud.touch_range)
+			draw_circle(b.c, b.r, Color(1, 1, 1, 0.22 if on else 0.1))
+			draw_arc(b.c, b.r, 0, TAU, 40, Color(1, 1, 1, 0.45), 2.0)
+			var lines: PackedStringArray = String(b.label).split("\n")
+			var fs := int(b.r * 0.36)
+			for i in lines.size():
+				var w := font.get_string_size(lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+				var yy: float = b.c.y + fs * 0.35 + (i - (lines.size() - 1) * 0.5) * fs * 1.1
+				draw_string(font, Vector2(b.c.x - w * 0.5, yy), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.85))
+		if stick_id >= 0:
+			draw_circle(stick_origin, R, Color(1, 1, 1, 0.08))
+			draw_arc(stick_origin, R, 0, TAU, 40, Color(1, 1, 1, 0.35), 2.0)
+			draw_circle(stick_origin + (stick_pos - stick_origin).limit_length(R), 34, Color(1, 1, 1, 0.3))
+		else:
+			var c := Vector2(size.x * 0.16, size.y * 0.78)
+			draw_arc(c, R, 0, TAU, 40, Color(1, 1, 1, 0.18), 2.0)
+
+	func _process(_dt: float) -> void:
+		queue_redraw()

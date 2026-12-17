@@ -1,0 +1,379 @@
+extends CharacterBody3D
+## The surveyor (測量員). Rangefinder, flashlight, spray can, the permit drawing.
+
+signal caught_by_resident
+
+const WALK := 2.6
+const RUN := 4.4
+const CROUCH := 1.3
+const JUMP := 3.6
+const EYE := 1.6
+const EYE_CROUCH := 1.05
+
+var building: Node3D
+var hud: CanvasLayer
+var mobile := false
+
+var cam: Camera3D
+var head: Node3D
+var flash: SpotLight3D
+var laser: MeshInstance3D
+var laser_dot: MeshInstance3D
+var heart: AudioStreamPlayer
+var shape: CapsuleShape3D
+
+var yaw := 0.0
+var pitch := 0.0
+var mouse_sens := 0.0025
+var touch_move := Vector2.ZERO     # set by the HUD joystick
+var touch_look := Vector2.ZERO     # accumulated by the HUD look pad
+var crouching := false
+var flashlight_on := true
+var ranging := false
+var range_info := {}               # what the rangefinder is reading this frame
+var fear := 0.0
+var frozen := true                 # until the title screen is dismissed
+var _step_t := 0.0
+var _bob := 0.0
+var _grace := 0.0
+var _flash_flicker := 0.0
+var _last_floor := 0
+
+func _ready() -> void:
+	collision_layer = 0
+	collision_mask = 1 | 2
+	floor_max_angle = deg_to_rad(50.0)
+	floor_snap_length = 0.35
+	var cs := CollisionShape3D.new()
+	shape = CapsuleShape3D.new()
+	shape.radius = 0.28
+	shape.height = 1.75
+	cs.shape = shape
+	cs.position.y = 0.875
+	add_child(cs)
+
+	head = Node3D.new()
+	head.position.y = EYE
+	add_child(head)
+	cam = Camera3D.new()
+	cam.fov = 72.0
+	cam.near = 0.04
+	cam.far = 220.0
+	head.add_child(cam)
+	cam.current = true
+
+	flash = SpotLight3D.new()
+	flash.position = Vector3(0.18, -0.16, -0.05)
+	flash.light_color = Color(1.0, 0.93, 0.8)
+	flash.light_energy = 5.5
+	flash.spot_range = 20.0
+	flash.spot_angle = 24.0
+	flash.spot_angle_attenuation = 0.7
+	flash.spot_attenuation = 1.2
+	flash.shadow_enabled = true
+	flash.shadow_bias = 0.04
+	flash.light_volumetric_fog_energy = 2.5
+	flash.light_size = 0.02
+	cam.add_child(flash)
+
+	# the red laser of the rangefinder
+	var lm := StandardMaterial3D.new()
+	lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lm.albedo_color = Color(1, 0.08, 0.05, 0.55)
+	lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	lm.emission_enabled = true
+	lm.emission = Color(1, 0.05, 0.03)
+	lm.emission_energy_multiplier = 3.0
+	laser = MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.0018; cm.bottom_radius = 0.0018; cm.height = 1.0; cm.radial_segments = 4; cm.rings = 1
+	laser.mesh = cm
+	laser.material_override = lm
+	laser.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	laser.top_level = true
+	laser.visible = false
+	add_child(laser)
+	laser_dot = MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.012; sm.height = 0.024; sm.radial_segments = 6; sm.rings = 3
+	laser_dot.mesh = sm
+	laser_dot.material_override = lm
+	laser_dot.top_level = true
+	laser_dot.visible = false
+	laser_dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(laser_dot)
+	var dl := OmniLight3D.new()
+	dl.light_color = Color(1, 0.1, 0.05)
+	dl.light_energy = 0.25
+	dl.omni_range = 0.6
+	laser_dot.add_child(dl)
+
+	if building and building.sounds.has("Heartbeat"):
+		heart = AudioStreamPlayer.new()
+		heart.stream = building.sounds["Heartbeat"]
+		heart.volume_db = -60.0
+		add_child(heart)
+		heart.play()
+
+func place(t: Transform3D) -> void:
+	global_position = t.origin
+	yaw = t.basis.get_euler().y
+	pitch = 0.0
+	velocity = Vector3.ZERO
+	_apply_look()
+
+func _apply_look() -> void:
+	rotation = Vector3(0, yaw, 0)
+	head.rotation = Vector3(pitch, 0, 0)
+
+func _unhandled_input(e: InputEvent) -> void:
+	if frozen:
+		return
+	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		yaw -= e.relative.x * mouse_sens
+		pitch = clampf(pitch - e.relative.y * mouse_sens, -1.45, 1.45)
+		_apply_look()
+	elif e.is_action_pressed("flashlight"):
+		toggle_flashlight()
+	elif e.is_action_pressed("interact"):
+		use()
+	elif e.is_action_pressed("plan"):
+		if hud:
+			hud.toggle_plan()
+
+func toggle_flashlight() -> void:
+	flashlight_on = not flashlight_on
+	if building:
+		building.play_2d("Click", -8.0, 1.0 if flashlight_on else 0.85)
+
+## E / tap: spray when the rangefinder is up, otherwise open doors.
+func use() -> void:
+	if frozen or building == null:
+		return
+	if ranging:
+		var hit := _ray(2.6, 2)
+		if hit.is_empty():
+			_say("太遠了，走近一點再噴。", 1.6)
+			return
+		var msg: String = building.spray(hit.position, hit.normal, hit.collider)
+		if msg != "":
+			_say(msg, 3.5)
+		return
+	var h := _ray(2.2, 1 | 2)
+	if h.is_empty():
+		return
+	var r = building.interact(h.collider)
+	if r is String and r != "":
+		_say(r, 2.5)
+
+func _say(t: String, s: float) -> void:
+	if hud:
+		hud.show_message(t, s)
+
+func _ray(dist: float, mask: int, areas: bool = false) -> Dictionary:
+	var from := cam.global_position
+	var to := from - cam.global_transform.basis.z * dist
+	var q := PhysicsRayQueryParameters3D.create(from, to, mask)
+	q.collide_with_areas = areas
+	q.hit_from_inside = false
+	return get_world_3d().direct_space_state.intersect_ray(q)
+
+func _physics_process(dt: float) -> void:
+	if frozen:
+		velocity = Vector3.ZERO
+		return
+	# look from the touch pad
+	if touch_look != Vector2.ZERO:
+		yaw -= touch_look.x * 0.005
+		pitch = clampf(pitch - touch_look.y * 0.005, -1.45, 1.45)
+		touch_look = Vector2.ZERO
+		_apply_look()
+	# move
+	var inp := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if touch_move.length() > 0.05:
+		inp = touch_move.limit_length(1.0)
+	crouching = Input.is_action_pressed("crouch")
+	var sprint := Input.is_action_pressed("sprint") and not crouching
+	var spd := CROUCH if crouching else (RUN if sprint else WALK)
+	if ranging:
+		spd = minf(spd, 1.6)
+	var dir := (transform.basis * Vector3(inp.x, 0, inp.y))
+	dir.y = 0.0
+	if not is_on_floor():
+		velocity.y -= 9.8 * dt
+	elif Input.is_action_just_pressed("jump") and not crouching:
+		velocity.y = JUMP
+	var target := dir * spd
+	var acc := 10.0 if is_on_floor() else 2.0
+	velocity.x = move_toward(velocity.x, target.x, acc * spd * dt)
+	velocity.z = move_toward(velocity.z, target.z, acc * spd * dt)
+	move_and_slide()
+	# crouch height and head bob
+	var eye := EYE_CROUCH if crouching else EYE
+	var hv := Vector2(velocity.x, velocity.z).length()
+	if is_on_floor() and hv > 0.3:
+		_bob += dt * hv * 3.2
+		_step_t -= dt * hv
+		if _step_t <= 0.0:
+			_step_t = 1.25 if not sprint else 1.5
+			if building:
+				building.play_at("Footstep", global_position, -10.0 if not crouching else -20.0, randf_range(0.85, 1.1))
+	else:
+		_bob = lerpf(_bob, roundf(_bob / PI) * PI, dt * 6.0)
+	head.position.y = lerpf(head.position.y, eye + sin(_bob * 2.0) * 0.03 * minf(hv / 2.0, 1.0), dt * 10.0)
+	head.position.x = cos(_bob) * 0.025 * minf(hv / 2.0, 1.0)
+	# fell off something? back to the stairs
+	if global_position.y < -6.0:
+		respawn()
+	_update_tools(dt)
+	_update_fear(dt)
+	if building:
+		var f: int = building.floor_at(global_position.y + 0.3)
+		if f != _last_floor:
+			_last_floor = f
+			if hud:
+				hud.floor_changed(f)
+	if _grace > 0.0:
+		_grace -= dt
+
+func current_floor() -> int:
+	return _last_floor
+
+# ------------------------------------------------------------------------------------------
+# flashlight + rangefinder
+# ------------------------------------------------------------------------------------------
+
+func _update_tools(dt: float) -> void:
+	# flashlight: brown-outs when the resident is close
+	var e := 5.5 if flashlight_on else 0.0
+	if flashlight_on and fear > 0.35:
+		_flash_flicker -= dt
+		if _flash_flicker <= 0.0:
+			_flash_flicker = randf_range(0.03, lerpf(1.2, 0.12, fear))
+			flash.set_meta("dim", randf() < fear * 0.6)
+		if flash.get_meta("dim", false):
+			e *= randf_range(0.0, 0.25)
+	flash.light_energy = lerpf(flash.light_energy, e, minf(1.0, dt * 30.0))
+	flash.visible = flash.light_energy > 0.02
+
+	ranging = Input.is_action_pressed("range") or (hud != null and hud.touch_range)
+	range_info = {}
+	if not ranging or building == null:
+		laser.visible = false
+		laser_dot.visible = false
+		return
+	var from := cam.global_position
+	var fwd := -cam.global_transform.basis.z
+	var q := PhysicsRayQueryParameters3D.create(from, from + fwd * 40.0, 2 | 4)
+	q.collide_with_areas = true
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var emit := global_position + Vector3(0, head.position.y - 0.25, 0) + global_transform.basis.x * 0.2
+	if hit.is_empty():
+		range_info = {"ok": false}
+		_draw_laser(emit, from + fwd * 40.0, false)
+		return
+	var p: Vector3 = hit.position
+	_draw_laser(emit, p, true)
+	var measured := Vector2(p.x - from.x, p.z - from.z).length()
+	var info := {"ok": true, "measured": measured, "plan": -1.0, "diff": 0.0, "mismatch": false, "ghost": false, "steep": false}
+	if hit.collider is Area3D:
+		info.ghost = true
+		range_info = info
+		return
+	var f := current_floor()
+	var fhm: float = building.floor_height_m()
+	var f_lo: float = f * fhm - 0.3
+	var f_hi: float = (f + 1) * fhm
+	if absf(fwd.y) > 0.75 or p.y < f_lo or p.y > f_hi:
+		info.steep = true
+		range_info = info
+		return
+	var pd := _plan_distance(Vector2(from.x, from.z), Vector2(fwd.x, fwd.z).normalized(), f)
+	info.plan = pd
+	if pd < 0.0:
+		info.mismatch = true
+		info.diff = measured
+	else:
+		info.diff = pd - measured
+		info.mismatch = info.diff > 0.25
+	range_info = info
+
+func _draw_laser(a: Vector3, b: Vector3, dot: bool) -> void:
+	var d := b - a
+	var L := d.length()
+	if L < 0.01:
+		laser.visible = false
+		return
+	laser.visible = true
+	laser.global_position = a + d * 0.5
+	var y := d / L
+	var x := y.cross(Vector3.UP)
+	if x.length() < 0.01:
+		x = Vector3.RIGHT
+	x = x.normalized()
+	var z := x.cross(y).normalized()
+	laser.global_transform.basis = Basis(x, y * L, z)
+	laser_dot.visible = dot
+	laser_dot.global_position = b - d.normalized() * 0.01
+
+## Distance along a horizontal ray to the nearest wall drawn on the permit plan for this floor.
+func _plan_distance(o: Vector2, d: Vector2, f: int) -> float:
+	var best := -1.0
+	for seg in building.plan_for(f):
+		var a: Vector2 = seg[1]
+		var b: Vector2 = seg[2]
+		var e := b - a
+		var den := d.cross(e)
+		if absf(den) < 1e-6:
+			continue
+		var w := a - o
+		var t := w.cross(e) / den
+		var u := w.cross(d) / den
+		if t > 0.0 and u >= -0.02 and u <= 1.02:
+			if best < 0.0 or t < best:
+				best = t
+	return best
+
+# ------------------------------------------------------------------------------------------
+# fear, getting caught
+# ------------------------------------------------------------------------------------------
+
+func _update_fear(dt: float) -> void:
+	var target := 0.0
+	if building and building.resident and is_instance_valid(building.resident):
+		var r: Node3D = building.resident
+		var d := r.global_position.distance_to(global_position + Vector3.UP)
+		target = clampf(1.0 - (d - 1.2) / 9.0, 0.0, 1.0)
+	fear = move_toward(fear, target, dt * (0.8 if target > fear else 0.25))
+	if heart:
+		heart.volume_db = lerpf(-40.0, 2.0, fear) if fear > 0.05 else -60.0
+		heart.pitch_scale = lerpf(0.9, 1.35, fear)
+	if hud:
+		hud.set_fear(fear)
+
+func can_be_caught() -> bool:
+	return not frozen and _grace <= 0.0
+
+func caught() -> void:
+	if not can_be_caught():
+		return
+	frozen = true
+	_grace = 6.0
+	if building:
+		building.play_2d("Stinger", 0.0)
+	caught_by_resident.emit()
+
+## After the "you're now a resident" screen: back to the stair landing of this floor.
+func respawn() -> void:
+	if building == null:
+		return
+	var f := current_floor()
+	var p: Vector3 = building.landing(f)
+	global_position = p
+	velocity = Vector3.ZERO
+	yaw = PI * 0.5
+	pitch = 0.0
+	_apply_look()
+	_grace = 6.0
+	flashlight_on = true
+	frozen = false

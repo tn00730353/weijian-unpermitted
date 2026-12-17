@@ -1,0 +1,205 @@
+extends Node3D
+## 違建 Unpermitted — entry point. Sets up input, the night, the building, the player and the HUD.
+
+const BuildingScript := preload("res://scripts/building.gd")
+const PlayerScript := preload("res://scripts/player.gd")
+const HudScript := preload("res://scripts/hud.gd")
+
+const SKY := """
+shader_type sky;
+uniform float dawn = 0.0;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void sky() {
+	vec3 d = EYEDIR;
+	float h = d.y;
+	// night: near-black zenith, a dirty orange glow of the city on the horizon
+	vec3 n_top = vec3(0.004, 0.006, 0.016);
+	vec3 n_hor = vec3(0.07, 0.045, 0.035);
+	vec3 night = mix(n_hor, n_top, smoothstep(-0.02, 0.45, h));
+	// stars, few and faint (it's Kaohsiung)
+	vec2 g = vec2(atan(d.x, d.z) * 180.0, h * 260.0);
+	float s = hash(floor(g));
+	float star = step(0.9965, s) * smoothstep(0.08, 0.4, h) * (0.5 + 0.5 * sin(TIME * 2.0 + s * 50.0));
+	night += vec3(star) * 0.6;
+	// moon
+	float m = smoothstep(0.9992, 0.9996, dot(d, normalize(LIGHT0_DIRECTION)));
+	night += vec3(0.75, 0.8, 0.95) * m * 2.0;
+	night += vec3(0.05, 0.06, 0.09) * pow(max(dot(d, normalize(LIGHT0_DIRECTION)), 0.0), 40.0);
+	// dawn
+	vec3 d_top = vec3(0.26, 0.38, 0.55);
+	vec3 d_hor = vec3(0.95, 0.62, 0.45);
+	vec3 day = mix(d_hor, d_top, smoothstep(-0.05, 0.5, h));
+	vec3 c = mix(night, day, dawn);
+	if (h < 0.0) c *= mix(0.4, 0.7, dawn);
+	COLOR = c;
+}
+"""
+
+var building: Node3D
+var player: CharacterBody3D
+var hud: CanvasLayer
+var env: Environment
+var sky_mat: ShaderMaterial
+var moon: DirectionalLight3D
+var mobile := false
+
+func _ready() -> void:
+	mobile = OS.has_feature("mobile") or RenderingServer.get_current_rendering_method() != "forward_plus"
+	var touch_ui := OS.has_feature("mobile") or DisplayServer.is_touchscreen_available() and OS.has_feature("android")
+	if "--touch" in OS.get_cmdline_user_args():
+		touch_ui = true
+	_setup_input()
+	_setup_environment()
+
+	building = BuildingScript.new()
+	building.name = "Building"
+	building.neighbourhood = true
+	add_child(building)
+	building.build(mobile)
+
+	player = PlayerScript.new()
+	player.name = "Player"
+	player.building = building
+	player.mobile = mobile
+	add_child(player)
+	player.place(building.spawn_point())
+	building.player = player
+
+	hud = HudScript.new()
+	hud.building = building
+	hud.player = player
+	hud.mobile = mobile
+	hud.touch_ui = touch_ui
+	add_child(hud)
+	player.hud = hud
+
+	if "--autostart" in OS.get_cmdline_user_args():
+		hud._start()
+
+func _setup_input() -> void:
+	var keys := {
+		"move_forward": [KEY_W, KEY_UP], "move_back": [KEY_S, KEY_DOWN],
+		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
+		"jump": [KEY_SPACE], "sprint": [KEY_SHIFT], "crouch": [KEY_CTRL, KEY_C],
+		"flashlight": [KEY_F], "interact": [KEY_E], "plan": [KEY_TAB, KEY_M],
+		"pause": [KEY_ESCAPE], "range": [KEY_R],
+	}
+	for a in keys:
+		if not InputMap.has_action(a):
+			InputMap.add_action(a)
+		for k in keys[a]:
+			var ev := InputEventKey.new()
+			ev.physical_keycode = k
+			InputMap.action_add_event(a, ev)
+	var rmb := InputEventMouseButton.new()
+	rmb.button_index = MOUSE_BUTTON_RIGHT
+	InputMap.action_add_event("range", rmb)
+	var lmb := InputEventMouseButton.new()
+	lmb.button_index = MOUSE_BUTTON_LEFT
+	InputMap.action_add_event("interact", lmb)
+	# gamepad, for the Mac
+	for pair in [["jump", JOY_BUTTON_A], ["interact", JOY_BUTTON_X], ["flashlight", JOY_BUTTON_Y], ["plan", JOY_BUTTON_BACK], ["sprint", JOY_BUTTON_LEFT_STICK], ["crouch", JOY_BUTTON_B]]:
+		var jb := InputEventJoypadButton.new()
+		jb.button_index = pair[1]
+		InputMap.action_add_event(pair[0], jb)
+	var lt := InputEventJoypadMotion.new()
+	lt.axis = JOY_AXIS_TRIGGER_LEFT
+	lt.axis_value = 1.0
+	InputMap.action_add_event("range", lt)
+	for pair in [["move_left", JOY_AXIS_LEFT_X, -1.0], ["move_right", JOY_AXIS_LEFT_X, 1.0], ["move_forward", JOY_AXIS_LEFT_Y, -1.0], ["move_back", JOY_AXIS_LEFT_Y, 1.0]]:
+		var jm := InputEventJoypadMotion.new()
+		jm.axis = pair[1]
+		jm.axis_value = pair[2]
+		InputMap.action_add_event(pair[0], jm)
+
+func _setup_environment() -> void:
+	env = Environment.new()
+	var sh := Shader.new()
+	sh.code = SKY
+	sky_mat = ShaderMaterial.new()
+	sky_mat.shader = sh
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_128 if mobile else Sky.RADIANCE_SIZE_256
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_sky_contribution = 1.0
+	env.ambient_light_energy = 0.55
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX if not mobile else Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 0.9
+	env.tonemap_white = 6.0
+	env.glow_enabled = true
+	env.glow_intensity = 0.55
+	env.glow_bloom = 0.05
+	env.glow_hdr_threshold = 1.1
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 0.88
+	env.adjustment_contrast = 1.06
+	if not mobile:
+		# Forward+ on the Mac: real-time global illumination, volumetric fog, screen-space effects
+		env.sdfgi_enabled = true
+		env.sdfgi_use_occlusion = true
+		env.sdfgi_cascades = 4
+		env.sdfgi_min_cell_size = 0.12
+		env.sdfgi_energy = 1.2
+		env.sdfgi_bounce_feedback = 0.6
+		env.ssao_enabled = true
+		env.ssao_radius = 1.2
+		env.ssao_intensity = 2.2
+		env.ssil_enabled = true
+		env.ssil_intensity = 1.2
+		env.ssr_enabled = true
+		env.ssr_max_steps = 48
+		env.volumetric_fog_enabled = true
+		env.volumetric_fog_density = 0.022
+		env.volumetric_fog_albedo = Color(0.75, 0.72, 0.68)
+		env.volumetric_fog_emission = Color(0.006, 0.005, 0.004)
+		env.volumetric_fog_anisotropy = 0.55
+		env.volumetric_fog_length = 48.0
+		env.volumetric_fog_ambient_inject = 0.15
+		env.volumetric_fog_sky_affect = 0.25
+	else:
+		env.fog_enabled = true
+		env.fog_light_color = Color(0.07, 0.06, 0.06)
+		env.fog_density = 0.025
+		env.fog_sky_affect = 0.3
+		env.ssao_enabled = false
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+
+	moon = DirectionalLight3D.new()
+	moon.rotation_degrees = Vector3(-38, 140, 0)
+	moon.light_color = Color(0.62, 0.72, 1.0)
+	moon.light_energy = 0.32
+	moon.shadow_enabled = true
+	moon.directional_shadow_max_distance = 60.0 if not mobile else 30.0
+	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if mobile else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	moon.light_volumetric_fog_energy = 0.6
+	moon.shadow_blur = 1.5
+	add_child(moon)
+
+	if not mobile:
+		get_viewport().use_taa = true
+		get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+	else:
+		get_viewport().msaa_3d = Viewport.MSAA_2X
+		get_viewport().scaling_3d_scale = 0.8
+
+func _process(dt: float) -> void:
+	if building == null:
+		return
+	var d: float = building.dawn
+	sky_mat.set_shader_parameter("dawn", d)
+	if d > 0.0:
+		moon.light_energy = lerpf(0.32, 1.6, d)
+		moon.light_color = Color(0.62, 0.72, 1.0).lerp(Color(1.0, 0.78, 0.6), d)
+		moon.rotation_degrees.x = lerpf(-38.0, -14.0, d)
+		env.ambient_light_energy = lerpf(0.55, 1.4, d)
+		if not mobile:
+			env.volumetric_fog_density = lerpf(0.022, 0.012, d)
+			env.volumetric_fog_albedo = Color(0.75, 0.72, 0.68).lerp(Color(1.0, 0.85, 0.75), d)

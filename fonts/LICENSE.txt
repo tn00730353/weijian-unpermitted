@@ -1,0 +1,7 @@
+WeijianSans.ttf is a subset of WenQuanYi Zen Hei (文泉驛正黑)
+Copyright (C) 2005-2010 WenQuanYi Project Board of Trustees
+Licensed under the GNU General Public License v2, with the font embedding exception:
+"As a special exception, if you create a document which uses this font, and embed this font
+or unaltered portions of this font into the document, this font does not by itself cause the
+resulting document to be covered by the GNU General Public License."
+Source: http://wenq.org/
