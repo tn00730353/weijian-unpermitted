@@ -1507,10 +1507,12 @@ func build_furniture(f: int, s: int, t: int) -> void:
 	# --- front bedroom ---
 	var xe := 830.0 if t == 2 else 1000.0
 	_bed(s, xe - 205, xe - 12, UW - 105, UW - 12, z0, "Quilt" if s > 0 else "Fabric")
-	if not uprop(vary("Wardrobe", f, s), s, xe - 112, xe - 14, 136, 196, z0, 0, 1, 200):
+	var wr := uprop(vary("Wardrobe", f, s), s, xe - 112, xe - 14, 136, 196, z0, 0, 1, 200)
+	if not wr:
 		ubx("Wood", s, xe - 112, xe - 14, 136, 196, z0, z0 + 200)
 		bx("Black", xe - 63, xe - 61, UY(s, 196.2), UY(s, 196.6), z0 + 10, z0 + 190, 0)
-	uprop("Clock", s, xe - 100, xe - 80, 150, 180, z0 + 200, 0, 1, 14, false, 1.0)
+	if top_of(wr, z0 + 200) > z0 + 150:
+		uprop("Clock", s, xe - 100, xe - 80, 150, 180, top_of(wr, z0 + 200), 0, 1, 14, false, 1.0)
 
 	# --- bathroom ---
 	ubx("White", s, 1020, 1090, 250, UW - 14, z0, z0 + 55)

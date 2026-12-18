@@ -479,12 +479,6 @@
     "painted_wooden_cabinet"
    ]
   },
-  "Drawers2": {
-   "try": [
-    "chinese_commode",
-    "drawer_cabinet"
-   ]
-  },
   "DiningTable2": {
    "try": [
     "dining_table",
