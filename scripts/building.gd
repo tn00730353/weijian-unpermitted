@@ -1351,6 +1351,11 @@ func build_roof() -> void:
 		add_door("Iron", 310, UY(s, -6), rz, 0.0, 80, 208, 4, 85.0 * s, false, -1, false)
 	wall_y("PlasterGreen", 288, 300, -SH - 12, SH + 12, rz - 15, rz + 260, [[-80.0, 80.0, rz + 120, rz + 220]], floors)
 	bars(292, 296, -80, 80, rz + 120, rz + 220, false)
+	# the top flight has no flight above it: a parapet round the stair void, so the roof landing
+	# has an edge you can't step off (the walk test found you could, onto the stairs below)
+	wall_y("Plaster", 400, 410, -SH, -6, rz - 15, rz + 95, [], floors)
+	wall_x("Plaster", -6, 6, 400, 700, rz, rz + 95, [], floors)
+	cy("Wood", 405, -SH + 4, rz + 98, 405, -8, rz + 98, 3.0)
 	wall_y("PlasterGreen", 800, 812, -SH - 12, SH + 12, rz - 15, rz + 260, [], floors)
 	bx("Concrete", 280, 820, -SH - 20, SH + 20, rz + 260, rz + 276)
 	tube(350, 0, rz + 248, 0.4)
