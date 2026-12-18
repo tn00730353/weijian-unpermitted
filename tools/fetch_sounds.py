@@ -96,7 +96,7 @@ COMMONS_SLOTS = {
     "Scooter": (["taiwan scooter", "scooter passing", "moped passing", "motorcycle passing", "機車"],
                 ["scooter", "moped", "motorcycle", "motorbike", "vespa", "機車"], 9, False, -16, False),
 }
-MIN_S = {"Mahjong": 6.0, "Tiles": 1.5, "Suona": 5.0, "Chant": 10.0, "Muyu": 2.0, "Bell": 2.0, "Firecracker": 2.0,
+MIN_S = {"Mahjong": 6.0, "Tiles": 0.7, "Suona": 5.0, "Chant": 10.0, "Muyu": 2.0, "Bell": 2.0, "Firecracker": 2.0,
          "Whisper": 4.0, "Garbage": 10.0, "Stinger": 2.0, "Howl": 1.5, "Scooter": 3.0}
 # Commons files checked by hand and kept for good (search results change from day to day): tried first.
 COMMONS_PIN = {
@@ -117,6 +117,7 @@ BSB_BACKUP = {"Stinger": (["0830", "0135"], False, 6.0, -10, 0.0),
               "Muyu": (["1970", "1588"], False, 4.0, -16, 0.0),
               "Bell": (["0292", "0294", "0293"], False, 6.0, -16, 0.0),   # "Small Bell": a brass hand bell, as 帝鐘
               "Burning": (["0030", "2857"], False, 10.0, -24, 5.0),
+              "Firecracker": (["0919", "1137"], False, 8.0, -14, 0.0),   # a string of firecrackers
               "Garbage": (["3577", "3578"], False, 20.0, -16, 0.0)}
 OK_LICENCES = ("cc0", "public domain", "pd", "cc by", "cc-by", "attribution")
 # every sound the game loads (scripts/building.gd SOUND_KEYS), so --strict can check them all
