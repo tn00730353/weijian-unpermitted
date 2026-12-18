@@ -853,8 +853,7 @@ class TouchPad extends Control:
 			{"id": "range", "label": "測距", "c": Vector2(rx - 3.4 * u, by - 0.9 * u), "r": u * 0.8},
 			{"id": "jump", "label": "跳", "c": Vector2(rx - 0.85 * u, by - 3.35 * u), "r": u * 0.7},
 			{"id": "use", "label": "開門", "c": Vector2(rx - 3.15 * u, by - 3.0 * u), "r": u * 0.7},
-			{"id": "sprint", "label": "衝刺", "c": Vector2(p + 0.65 * u, s.y * 0.5 - 0.2 * u), "r": u * 0.6},
-			{"id": "crouch", "label": "蹲", "c": Vector2(p + 0.65 * u, s.y * 0.5 + 1.25 * u), "r": u * 0.6},
+			{"id": "crouch", "label": "蹲", "c": Vector2(p + 0.65 * u, s.y * 0.5 + 0.5 * u), "r": u * 0.6},
 			{"id": "menu", "label": "暫停", "c": Vector2(rx - 0.5 * u, p * 0.4 + 0.5 * u), "r": u * 0.48},
 			{"id": "plan", "label": "建照圖", "c": Vector2(rx - 1.75 * u, p * 0.4 + 0.5 * u), "r": u * 0.48},
 			{"id": "flash", "label": "手電筒", "c": Vector2(rx - 3.0 * u, p * 0.4 + 0.5 * u), "r": u * 0.48},
@@ -924,15 +923,11 @@ class TouchPad extends Control:
 				if down: p.toggle_flashlight()
 			"plan":
 				if down: hud.toggle_plan()
-			"sprint":
-				if down: Input.action_press("sprint")
-				else: Input.action_release("sprint")
 			"crouch":
 				if down: p.toggle_crouch()
 			"menu":
 				if down:
 					held.clear()
-					Input.action_release("sprint")
 					hud.touch_range = false
 					stick_id = -1
 					look_id = -1

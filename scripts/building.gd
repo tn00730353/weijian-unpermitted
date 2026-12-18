@@ -666,17 +666,19 @@ func scooter(x: float, y: float, dir: float) -> void:
 	var X := func(o: float) -> float: return x + o * dir
 	var side_stand := rng.randf() < 0.55
 	var paint := rng.randi() % 7
-	Scooter.place(self, G(x, y, -0.8 if side_stand else 0.0), dir, paint, side_stand)
+	var node := Scooter.place(self, G(x, y, -0.8 if side_stand else 0.0), dir, paint, side_stand)
 	# something to bump into
 	var a := G(X.call(-106), y - 20, 0)
 	var c := G(X.call(62), y + 20, 95)
 	world.col_box(L_WORLD, Vector3(minf(a.x, c.x), minf(a.y, c.y), minf(a.z, c.z)), Vector3(maxf(a.x, c.x), maxf(a.y, c.y), maxf(a.z, c.z)))
-	# sometimes a helmet hangs off a mirror or sits on the seat
+	# sometimes a 3/4 helmet sits on the seat or hangs off the mirror
 	var r := rng.randf()
+	var hr := RandomNumberGenerator.new()
+	hr.seed = hash(Vector2(x, y))
 	if r < 0.35:
-		sp(["White", "PlasticRed", "Black"][rng.randi() % 3], X.call(-40), y, 92, 13)
+		Scooter.place_helmet(node, hr.randi(), true, hr)
 	elif r < 0.6:
-		sp(["White", "PaintYellow"][rng.randi() % 2], X.call(40), y + 31, 124, 12)
+		Scooter.place_helmet(node, hr.randi(), false, hr)
 
 func _row(face_x: float, dir: float, y0: float, y1: float, salt: int) -> void:
 	var y := y0
