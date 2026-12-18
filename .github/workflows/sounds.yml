@@ -1,0 +1,23 @@
+name: Check recorded sounds
+
+# Pushes to the sound-check branch only: fetch every recording, report what was found.
+on:
+  push:
+    branches: [sound-check]
+
+jobs:
+  sounds:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch real recorded sounds
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          python3 -m pip install --quiet numpy
+          python3 tools/fetch_sounds.py
+          for f in audio/real/*.wav; do printf "%s %s\n" "$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$f")" "$f"; done
+          cat audio/real/credits.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sounds
+          path: audio/real
