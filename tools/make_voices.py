@@ -9,6 +9,7 @@ It writes voice/<line id>.wav for every line in dialogue/lines.json.
 The game plays subtitles alone for any line that has no wav, so a failure here
 never breaks the game.
 """
+import math
 import json
 import os
 import re
@@ -151,6 +152,21 @@ def main():
             print("  %s: no audio, subtitles only" % line["id"])
             continue
         score, spread, ns, nsw, samples, rate = best
+        # a speaker's pitch is changed here, keeping the timing, so a higher or lower voice
+        # still talks at a natural speed (changing the pitch in the game would speed it up too)
+        pitch = float(sp.get("pitch", 1.0))
+        if abs(pitch - 1.0) > 0.005:
+            try:
+                import librosa
+                samples = librosa.effects.pitch_shift(samples.astype(np.float32), sr=rate,
+                                                      n_steps=12.0 * math.log2(pitch), res_type="soxr_hq")
+            except Exception as ex:
+                print("  %s: pitch shift skipped (%s)" % (line["id"], ex))
+        # 8 ms fades so no line starts or stops with a click
+        nf = max(1, int(rate * 0.008))
+        ramp = np.linspace(0.0, 1.0, nf)
+        samples[:nf] *= ramp
+        samples[-nf:] *= ramp[::-1]
         peak = float(np.max(np.abs(samples))) or 1.0
         samples = samples / peak * 0.89
         path = os.path.join(OUT, line["id"] + ".wav")

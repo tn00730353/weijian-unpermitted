@@ -24,18 +24,52 @@ func _init(s: GameSettings, m: Node, touch: bool) -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
+	theme = FolkUI.theme()
+
+## Paused in the game: the building stays behind the menu, out of focus.
+const BLUR := """
+shader_type canvas_item;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+void fragment() {
+	vec2 px = SCREEN_PIXEL_SIZE * 6.0;
+	vec3 c = vec3(0.0);
+	for (int i = -2; i <= 2; i++) {
+		for (int j = -2; j <= 2; j++) {
+			c += textureLod(screen_tex, SCREEN_UV + vec2(float(i), float(j)) * px, 3.0).rgb;
+		}
+	}
+	c /= 25.0;
+	COLOR = vec4(c * 0.42, 1.0);
+}
+"""
+var _bg: ColorRect
+var _blur: ShaderMaterial
 
 func _ready() -> void:
-	var bg := ColorRect.new()
-	bg.color = Color(0.02, 0.02, 0.02, 0.97)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
+	_bg = ColorRect.new()
+	_bg.color = Color(0.02, 0.02, 0.02, 0.97)
+	_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_bg)
+	var sh := Shader.new()
+	sh.code = BLUR
+	_blur = ShaderMaterial.new()
+	_blur.shader = sh
 	var outer := MarginContainer.new()
 	outer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right"]:
 		outer.add_theme_constant_override("margin_" + side, 48 if touch_ui else 120)
 	outer.add_theme_constant_override("margin_top", 28)
 	outer.add_theme_constant_override("margin_bottom", 20)
+	if not touch_ui:
+		# a pair of couplets in the margins, where there is room for them
+		for side in [-1, 1]:
+			var cp := FolkUI.Couplet.new("風調雨順" if side < 0 else "國泰民安", 58, 300)
+			cp.set_anchors_preset(Control.PRESET_CENTER_LEFT if side < 0 else Control.PRESET_CENTER_RIGHT)
+			cp.offset_left = 30 if side < 0 else -88
+			cp.offset_right = cp.offset_left + 58
+			cp.offset_top = -150
+			cp.offset_bottom = 150
+			add_child(cp)
 	add_child(outer)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 12)
@@ -45,9 +79,12 @@ func _ready() -> void:
 	_title = Label.new()
 	_title.text = "設定"
 	_title.add_theme_font_size_override("font_size", _fs + 14)
-	_title.add_theme_color_override("font_color", Color(0.85, 0.12, 0.08))
-	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title.add_theme_color_override("font_color", FolkUI.GOLD_INK)
+	_title.add_theme_stylebox_override("normal", FolkUI.red_paper(Vector4(26, 2, 26, 8)))
 	head.add_child(_title)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(gap)
 	_resume = _button("繼續", _close_pressed)
 	head.add_child(_resume)
 	var scroll := ScrollContainer.new()
@@ -73,10 +110,12 @@ func _section(t: String) -> void:
 	var l := Label.new()
 	l.text = t
 	l.add_theme_font_size_override("font_size", _fs + 2)
-	l.add_theme_color_override("font_color", Color(0.95, 0.85, 0.6))
+	l.add_theme_color_override("font_color", FolkUI.RED_LO)
+	l.add_theme_stylebox_override("normal", FolkUI.gold_paper(Vector4(18, 2, 22, 6)))
+	l.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_list.add_child(l)
 	var line := ColorRect.new()
-	line.color = Color(1, 1, 1, 0.15)
+	line.color = Color(FolkUI.CINNABAR, 0.45)
 	line.custom_minimum_size = Vector2(0, 2)
 	_list.add_child(line)
 
@@ -107,11 +146,6 @@ func _choice(key: String, label: String, names: Array, values: Array, after: Cal
 		var bw := (110 if touch_ui else 96) if names.size() <= 4 else (84 if touch_ui else 74)
 		b.custom_minimum_size = Vector2(bw, 56 if touch_ui else 40)
 		b.button_pressed = settings.v[key] == values[i]
-		var on := StyleBoxFlat.new()
-		on.bg_color = Color(0.55, 0.07, 0.05)
-		on.set_corner_radius_all(6)
-		b.add_theme_stylebox_override("pressed", on)
-		b.add_theme_stylebox_override("hover_pressed", on)
 		var val = values[i]
 		b.pressed.connect(func():
 			settings.v[key] = val
@@ -217,6 +251,8 @@ func _changed() -> void:
 
 func open(game_running: bool) -> void:
 	in_game = game_running
+	if _bg:
+		_bg.material = _blur if game_running else null
 	_title.text = "暫停" if game_running else "設定"
 	_resume.text = "繼續" if game_running else "返回"
 	_refresh()

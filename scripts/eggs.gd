@@ -1,0 +1,2224 @@
+extends Node3D
+## Easter eggs, the four hidden memory fragments, and the five endings.
+##
+##  The tools turn on you:
+##   - the rangefinder reads 0.15 m down an empty corridor, with a breath at your ear
+##   - stay on a floor too long and the permit drawing grows a red figure marked 待拆
+##   - spray 拆 on an altar, a tablet or a family photo and every reflection after that
+##     wears it on its forehead (and the building settles the account on the roof: 《業障》)
+##  The old walk-up:
+##   - a water meter for a flat that was bricked up years ago, spinning; rusty drips make footprints
+##   - the intercom: a polite auntie asking whether the one behind you is from the city too
+##   - the 2F mailbox, stuffed with demolition notices from the 1990s to yesterday
+##  Folk taboo, space out of joint:
+##   - the peephole of a door that won't open: someone looks back, and in their pupil, the back of your head
+##   - incense ash that grows upward until the sticks turn out to be rusty rebar
+##   - go back down from 4F and the landing is 3.5F, papered over with old news
+##   - pause near the effigies or an altar and leave it: something comes closer in the blurred background
+##
+##  Memory fragments (silent flags): mailbox to the last notice / intercom + the meter /
+##  the newspaper at 3.5F / the rebar + 0.15 m on 4F. All four, nothing desecrated, and the roof
+##  goes quiet: the mirror by the water tanks reads 0.15 m, and spraying it ends in 《結案》.
+
+const L_ME := 1 << 19          # the player's own body: only the peephole camera sees it
+const FRAG := ["mail", "intercom", "meter", "newspaper", "rebar", "range"]
+
+var building: Node3D
+var font: Font
+var flags := {"mail": false, "intercom": false, "meter": false, "newspaper": false, "rebar": false, "range": false}
+var cursed := false
+var true_route := false
+var ending := ""               # "", "BE1", "BE2", "BE3", "NE", "TE"
+var numbers: Array = []        # Label3D per floor landing (index = floor)
+var surfaces: Array = []       # reflective surfaces
+var ui: CanvasLayer
+var _t := 0.0
+
+# reflection
+var _refl: MeshInstance3D
+var _refl_mark: MeshInstance3D
+var _refl_mat: ShaderMaterial
+var _mark_mat: ShaderMaterial
+var _sil_tex: ImageTexture
+var _sil_fog: ImageTexture
+var _spray_tex: Texture2D
+
+# player body for the peephole camera
+var _me: Node3D
+var _cull_done := false
+
+# mailbox / paper UI
+var _paper: PanelContainer
+var _paper_label: Label
+var _paper_kind := ""
+var _paper_page := 0
+var _paper_at := Vector3.ZERO
+var _paper_t := 0.0
+var _notices: Array = []
+var _news: Array = []
+
+# intercom
+var _intercom: Node3D
+var _buzz_t := 0.0
+var _buzzing := false
+var _intercom_led: StandardMaterial3D
+var _static_wav: AudioStreamWAV
+var _beep_wav: AudioStreamWAV
+var _tick_wav: AudioStreamWAV
+
+# meters
+var _meters: Node3D
+var _needles: Array = []
+var _meter_on := false
+var _meter_t := 0.0
+var _drops: Array = []         # [mesh, target_y, velocity, foot_index]
+var _feet: Array = []          # placed footprint meshes
+var _foot_mat: StandardMaterial3D
+var _next_drop := 0.0
+var _tick: AudioStreamPlayer3D
+
+# 3.5F
+var _f35: Node3D
+var _f35_normal: Array = []
+var _f35_on := false
+var _f35_read := false
+var _visited_4f := false
+
+# peephole
+var _peep_view: Control
+var _peep_t := -1.0
+var _sub: SubViewport
+var _sub_cam: Camera3D
+var _sub_light: OmniLight3D
+var _peep_door: Node3D
+
+# incense
+var _ash: Array = []           # per shrine: {t, state, nodes}
+
+# rangefinder
+var _was_ranging := false
+var _fake_t := 0.0
+var _fake_floors := {}
+var _beep_t := 0.0
+
+# plan mark
+var _stay := 0.0
+var _stay_floor := -1
+var mark := {}                 # {floor, pos (Vector2, Godot xz), state}
+var _trail: Array = []
+var _trail_t := 0.0
+
+# pause
+var _pause_on := false
+var _pause_t := 0.0
+var _pause_fig: MeshInstance3D = null
+var _pause_armed := false
+var ash_piles := 0
+
+# roof
+var _cav_front: Node3D
+var _cav_body: StaticBody3D
+var _skel: Node3D
+var _cav_light: OmniLight3D
+var _roof_mirror_c := Vector3.ZERO
+
+# ending
+var _end_layer: ColorRect
+var _end_box: VBoxContainer
+var _end_card: Control
+var _end_seal: Control
+var _end_kind: Label
+var _end_title: Label
+var _end_line: Label
+var _end_hint: Label
+var _end_ready := false
+var _ne_flipped := false
+var _ne_t := 0.0
+var _shake := 0.0
+
+func _player() -> Node3D:
+	return building.player if building else null
+
+func G(x: float, y: float, z: float) -> Vector3:
+	return Vector3(y, z, -x) * 0.01
+
+func N(x: float, y: float, z: float) -> Vector3:
+	return Vector3(y, z, -x)
+
+func UY(s: int, off: float) -> float:
+	return s * (building.SH + off)
+
+# ==========================================================================================
+# setup
+# ==========================================================================================
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	if building == null:
+		return
+	font = load("res://fonts/WeijianSans.ttf")
+	_spray_tex = load("res://textures/T_Spray_D.png")
+	_static_wav = _make_static(1.3)
+	_beep_wav = _make_beep()
+	_tick_wav = _make_tick()
+	_build_ui()
+	_build_numbers()
+	_build_mid_mirrors()
+	_build_unit_glass()
+	_build_reflection()
+	_build_me()
+	_build_mailbox()
+	_build_intercom()
+	_build_meters()
+	_build_sealed_door()
+	_build_peephole_door()
+	_build_f35()
+	_build_photos()
+	_build_roof_cavity()
+	_build_city_lights()
+	_notices = _make_notices()
+	_news = _make_news()
+
+func _mat(c: Color, rough: float = 0.9, metal: float = 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = rough
+	m.metallic = metal
+	return m
+
+func _lib(key: String) -> Material:
+	return building.lib.get_mat(key)
+
+func _mi(mesh: Mesh, mat: Material, pos: Vector3, parent: Node3D) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+## Box in plan centimetres.
+func _box(parent: Node3D, mat: Material, x0: float, x1: float, y0: float, y1: float, z0: float, z1: float) -> MeshInstance3D:
+	var a := G(x0, y0, z0)
+	var b := G(x1, y1, z1)
+	var lo := Vector3(minf(a.x, b.x), minf(a.y, b.y), minf(a.z, b.z))
+	var hi := Vector3(maxf(a.x, b.x), maxf(a.y, b.y), maxf(a.z, b.z))
+	var bm := BoxMesh.new()
+	bm.size = (hi - lo).max(Vector3(0.002, 0.002, 0.002))
+	return _mi(bm, mat, (lo + hi) * 0.5, parent)
+
+func _body(parent: Node3D, layer: int, x0: float, x1: float, y0: float, y1: float, z0: float, z1: float, egg: String) -> StaticBody3D:
+	var a := G(x0, y0, z0)
+	var b := G(x1, y1, z1)
+	var lo := Vector3(minf(a.x, b.x), minf(a.y, b.y), minf(a.z, b.z))
+	var hi := Vector3(maxf(a.x, b.x), maxf(a.y, b.y), maxf(a.z, b.z))
+	var sb := StaticBody3D.new()
+	sb.collision_layer = layer
+	sb.collision_mask = 0
+	if egg != "":
+		sb.set_meta("egg", egg)
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = (hi - lo).max(Vector3(0.01, 0.01, 0.01))
+	cs.shape = bs
+	sb.add_child(cs)
+	parent.add_child(sb)
+	sb.position = (lo + hi) * 0.5
+	return sb
+
+static func _face_basis(n: Vector3) -> Basis:
+	if absf(n.y) > 0.9:
+		return Basis.looking_at(-n, Vector3(0, 0, -1))
+	return Basis.looking_at(-n, Vector3.UP)
+
+## Quad at a Godot-space point, facing n.
+func _quad(parent: Node3D, mat: Material, at: Vector3, w: float, h: float, n: Vector3, tilt: float = 0.0) -> MeshInstance3D:
+	var q := QuadMesh.new()
+	q.size = Vector2(w, h)
+	var mi := _mi(q, mat, at, parent)
+	mi.basis = _face_basis(n) * Basis(Vector3(0, 0, 1), tilt)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+func _label(parent: Node3D, text: String, at: Vector3, n: Vector3, size: int, px: float, c: Color) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	l.font = font
+	l.font_size = size
+	l.pixel_size = px
+	l.modulate = c
+	l.outline_size = 0
+	l.double_sided = false
+	l.shaded = true
+	l.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+	parent.add_child(l)
+	l.position = at
+	l.basis = _face_basis(n)
+	return l
+
+func _tex_mat(t: Texture2D, alpha: bool = true, rough: float = 0.95) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = t
+	m.roughness = rough
+	if alpha:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return m
+
+# ---------------- spray-painted floor numbers on every landing ----------------
+
+func _build_numbers() -> void:
+	var red := Color(0.5, 0.05, 0.04)
+	for f in building.floors + 1:
+		var z0: float = f * building.FH
+		var zl := 268.0 if f == 0 else z0 + 262.0
+		if f == building.floors:
+			zl = z0 + 244.0
+		var t := "R" if f == building.floors else "%dF" % (f + 1)
+		var l := _label(self, t, G(300.7, 0, zl), N(1, 0, 0), 200, 0.0013, red)
+		l.rotation.z += randf_range(-0.04, 0.04)
+		numbers.append(l)
+
+# ---------------- gift mirrors on the mid landings, the flats' windows ----------------
+
+var _mid_mirrors := {}
+
+func _build_mid_mirrors() -> void:
+	var gold := _mat(Color(0.85, 0.66, 0.24), 0.4, 0.8)
+	# silvered glass: picks up the flashlight and the dim stairwell, so a dark shape shows in it
+	var glass := _mat(Color(0.46, 0.48, 0.5), 0.07, 0.85)
+	glass.emission_enabled = true
+	glass.emission = Color(0.16, 0.17, 0.19)
+	glass.emission_energy_multiplier = 0.35
+	for f in building.floors:
+		var side := -1 if f % 2 == 0 else 1
+		var z0: float = f * building.FH + 155.0
+		var n: Vector3 = N(0, -side, 0)
+		var wy: float = side * building.SH
+		var node := Node3D.new()
+		node.name = "GiftMirror_%d" % f
+		add_child(node)
+		# 賀匾鏡: a red-lacquered frame, the glass, gold characters painted on it
+		_box(node, _lib("RedWood"), 710, 790, wy - side * 3.0, wy, z0 + 78, z0 + 198)
+		_quad(node, glass, G(750, wy - side * 3.1, z0 + 140), 0.68, 1.04, n)
+		_label(node, "新居誌慶", G(750, wy - side * 3.2, z0 + 182), n, 64, 0.0011, Color(0.95, 0.72, 0.25))
+		_label(node, "鄰長　林○○　敬賀", G(750, wy - side * 3.2, z0 + 96), n, 40, 0.0009, Color(0.95, 0.72, 0.25))
+		var sp := G(750, wy - side * 3.15, z0 + 140)
+		surfaces.append({"c": sp, "n": n, "w": 0.66, "h": 1.0, "fog": false, "node": node})
+		_mid_mirrors[f] = node
+
+func _build_unit_glass() -> void:
+	for f in range(1, building.floors):
+		for s in [-1, 1]:
+			surfaces.append({"c": G(7.3, UY(s, 155), f * building.FH + 160), "n": N(1, 0, 0), "w": 1.46, "h": 1.32, "fog": false, "node": null})
+
+# ---------------- the reflection itself ----------------
+
+const REFL_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+uniform sampler2D tex : source_color, filter_linear;
+uniform vec4 tint : source_color = vec4(1.0);
+uniform vec3 m_c;
+uniform vec3 m_u;
+uniform vec3 m_v;
+uniform vec2 m_half;
+varying vec3 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	vec3 d = wp - m_c;
+	if (abs(dot(d, m_u)) > m_half.x || abs(dot(d, m_v)) > m_half.y) discard;
+	vec4 t = texture(tex, UV) * tint;
+	ALBEDO = t.rgb;
+	ALPHA = t.a;
+}
+"""
+
+func _build_reflection() -> void:
+	_sil_tex = _silhouette(0.05)
+	_sil_fog = _silhouette(0.35)
+	var sh := Shader.new()
+	sh.code = REFL_SHADER
+	_refl_mat = ShaderMaterial.new()
+	_refl_mat.shader = sh
+	_refl_mat.set_shader_parameter("tex", _sil_tex)
+	_refl_mat.set_shader_parameter("tint", Color(1, 1, 1, 0.85))
+	_refl_mat.render_priority = 1
+	_mark_mat = ShaderMaterial.new()
+	_mark_mat.shader = sh
+	_mark_mat.set_shader_parameter("tex", _spray_tex)
+	_mark_mat.set_shader_parameter("tint", Color(0.95, 0.08, 0.05, 0.95))
+	_mark_mat.render_priority = 2
+	var q := QuadMesh.new()
+	q.size = Vector2(0.24, 0.3)
+	_refl = _mi(q, _refl_mat, Vector3.ZERO, self)
+	_refl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_refl.visible = false
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.11, 0.09)
+	_refl_mark = _mi(qm, _mark_mat, Vector3(0, 0.088, 0.001), _refl)
+	_refl_mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_refl_mark.visible = false
+
+## Head and shoulders, from the front, in the dark (eyes at v = 0.31).
+func _silhouette(blur: float) -> ImageTexture:
+	var w := 96
+	var h := 120
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in h:
+		for x in w:
+			var u := (x + 0.5) / w
+			var v := (y + 0.5) / h
+			var dh := Vector2((u - 0.5) / 0.19, (v - 0.3) / 0.23).length() - 1.0
+			var ds := Vector2((u - 0.5) / 0.5, (v - 0.98) / 0.38).length() - 1.0
+			var dn := maxf(absf(u - 0.5) / 0.09, absf(v - 0.55) / 0.12) - 1.0
+			var d := minf(dh, minf(ds, dn))
+			var a := clampf(0.5 - d / maxf(blur, 0.02), 0.0, 1.0)
+			a *= clampf((1.02 - v) / 0.25, 0.0, 1.0)
+			var lum := 0.05
+			if dh < 0.0:
+				lum = 0.07 + 0.06 * clampf(1.0 - absf(u - 0.5) * 5.0, 0.0, 1.0)
+				for ex in [0.43, 0.57]:
+					if Vector2((u - ex) / 0.035, (v - 0.31) / 0.018).length() < 1.0:
+						lum = 0.015
+			img.set_pixel(x, y, Color(lum, lum * 0.95, lum * 0.92, a * 0.9))
+	return ImageTexture.create_from_image(img)
+
+func _update_reflection() -> void:
+	var p := _player()
+	if p == null or not p.cam:
+		return
+	var eye: Vector3 = p.cam.global_position
+	var fwd: Vector3 = -p.cam.global_transform.basis.z
+	var best = null
+	var best_d := 4.0
+	for s in surfaces:
+		if s.node != null and (not is_instance_valid(s.node) or not (s.node as Node3D).is_visible_in_tree()):
+			continue
+		var n: Vector3 = s.n
+		var d: float = (eye - s.c).dot(n)
+		if d < 0.2 or d > best_d:
+			continue
+		if fwd.dot(-n) < 0.2:
+			continue
+		var q: Vector3 = eye - n * d
+		var u := Vector3(-n.z, 0, n.x).normalized()
+		var lu: float = (q - s.c).dot(u)
+		var lv: float = q.y - s.c.y
+		if absf(lu) > s.w * 0.5 - 0.06 or lv > s.h * 0.5 - 0.02 or lv < -s.h * 0.5 + 0.08:
+			continue
+		best = [s, q, u]
+		best_d = d
+	if best == null:
+		_refl.visible = false
+		return
+	var s: Dictionary = best[0]
+	var q2: Vector3 = best[1]
+	var u2: Vector3 = best[2]
+	var n2: Vector3 = s.n
+	_refl.visible = true
+	_refl.global_position = q2 + n2 * 0.006 - Vector3.UP * 0.057
+	_refl.global_basis = _face_basis(n2)
+	for m in [_refl_mat, _mark_mat]:
+		m.set_shader_parameter("m_c", s.c)
+		m.set_shader_parameter("m_u", u2)
+		m.set_shader_parameter("m_v", Vector3.UP)
+		m.set_shader_parameter("m_half", Vector2(s.w * 0.5, s.h * 0.5))
+	_refl_mat.set_shader_parameter("tex", _sil_fog if s.fog else _sil_tex)
+	_refl_mat.set_shader_parameter("tint", Color(0.9, 0.95, 1.0, 0.5) if s.fog else Color(1, 1, 1, 0.85))
+	_refl_mark.visible = cursed
+	if cursed:
+		# the drip runs a little further every time you look
+		_refl_mark.scale = Vector3(1, 1.0 + 0.15 * sin(_t * 0.7), 1)
+
+# ---------------- your own body, for the peephole ----------------
+
+func _vest(parent: Node3D, center: Vector3, w: float, h: float, d: float, layer: int, front: float = -1.0) -> void:
+	# front: the z direction the wearer faces; the big print goes on the back, the small one on the chest
+	var fluo := _mat(Color(0.72, 0.86, 0.08), 0.7)
+	var strip := _mat(Color(0.75, 0.76, 0.78), 0.3, 0.6)
+	for side in [-1.0, 1.0]:
+		var bm := BoxMesh.new()
+		bm.size = Vector3(w, h, 0.012)
+		var m := _mi(bm, fluo, center + Vector3(0, 0, side * d * 0.5), parent)
+		m.layers = layer
+		for k in 2:
+			var sm := BoxMesh.new()
+			sm.size = Vector3(w * 1.01, 0.035, 0.014)
+			var st := _mi(sm, strip, center + Vector3(0, -h * 0.15 - k * h * 0.25, side * d * 0.5), parent)
+			st.layers = layer
+	var lb := _label(parent, "違建稽查", center + Vector3(0, h * 0.25, -front * (d * 0.5 + 0.009)), Vector3(0, 0, -front), 48, 0.0018, Color(0.08, 0.08, 0.08))
+	lb.layers = layer
+	var lf := _label(parent, "市政府", center + Vector3(w * 0.22 * front, h * 0.3, front * (d * 0.5 + 0.009)), Vector3(0, 0, front), 32, 0.0011, Color(0.08, 0.08, 0.08))
+	lf.layers = layer
+
+func _build_me() -> void:
+	_me = Node3D.new()
+	_me.name = "MyBack"
+	add_child(_me)
+	var hair := _mat(Color(0.03, 0.025, 0.02), 0.6)
+	var skin := _mat(Color(0.62, 0.45, 0.36), 0.7)
+	var shirt := _mat(Color(0.18, 0.2, 0.28), 0.9)
+	var hm := SphereMesh.new()
+	hm.radius = 0.1; hm.height = 0.23
+	_mi(hm, skin, Vector3(0, 1.6, 0), _me).layers = L_ME
+	var hh := SphereMesh.new()
+	hh.radius = 0.106; hh.height = 0.2
+	_mi(hh, hair, Vector3(0, 1.63, 0.012), _me).layers = L_ME
+	for s in [-1.0, 1.0]:
+		var e := SphereMesh.new()
+		e.radius = 0.022; e.height = 0.05
+		_mi(e, skin, Vector3(s * 0.098, 1.59, 0.0), _me).layers = L_ME
+	var nk := CylinderMesh.new()
+	nk.top_radius = 0.05; nk.bottom_radius = 0.06; nk.height = 0.14
+	_mi(nk, skin, Vector3(0, 1.45, 0.01), _me).layers = L_ME
+	var tb := BoxMesh.new()
+	tb.size = Vector3(0.42, 0.6, 0.22)
+	_mi(tb, shirt, Vector3(0, 1.1, 0), _me).layers = L_ME
+	_vest(_me, Vector3(0, 1.15, 0), 0.44, 0.5, 0.24, L_ME)
+	for c in _me.get_children():
+		if c is GeometryInstance3D:
+			(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_sub = SubViewport.new()
+	_sub.size = Vector2i(256, 256)
+	_sub.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(_sub)
+	_sub_cam = Camera3D.new()
+	_sub_cam.fov = 48.0
+	_sub_cam.current = true
+	_sub.add_child(_sub_cam)
+	_sub_light = OmniLight3D.new()
+	_sub_light.light_energy = 0.0
+	_sub_light.omni_range = 2.2
+	_sub_light.light_color = Color(1.0, 0.85, 0.7)
+	add_child(_sub_light)
+
+# ---------------- 2F: the rusty mailbox ----------------
+
+func _build_mailbox() -> void:
+	var z0: float = building.FH
+	var n := Node3D.new()
+	n.name = "Mailbox"
+	add_child(n)
+	var rust := _lib("Iron")
+	_box(n, rust, 300, 313, -146, -96, z0 + 104, z0 + 152)
+	for k in 2:
+		var y0 := -146.0 + k * 25.0
+		# each flat has its own little hinged door, with a slot, a name card and a lock
+		_box(n, rust, 313, 314, y0 + 1.5, y0 + 23.5, z0 + 107, z0 + 149)
+		_box(n, _lib("Black"), 314, 314.5, y0 + 4, y0 + 21, z0 + 140, z0 + 142.5)
+		_box(n, _lib("Paper"), 314, 314.3, y0 + 5, y0 + 20, z0 + 126, z0 + 134)
+		_label(n, "二樓之一" if k == 0 else "二　樓", G(314.5, y0 + 12.5, z0 + 130), N(1, 0, 0), 48, 0.0011, Color(0.12, 0.08, 0.05))
+		_box(n, _lib("Steel"), 314, 315, y0 + 18, y0 + 21, z0 + 113, z0 + 119)
+		_box(n, _lib("Black"), 315, 315.2, y0 + 19.2, y0 + 19.8, z0 + 114.5, z0 + 117.5)
+		# yellowed paper jammed in the slot
+		var pm := _lib("Paper")
+		var sheet := _quad(n, pm, G(315, y0 + 12.5, z0 + 150), 0.15, 0.07, N(1, 0, 0.6).normalized(), randf_range(-0.2, 0.2))
+		sheet.position.y += 0.01
+	_body(n, 1, 300, 316, -147, -95, z0 + 103, z0 + 158, "mailbox")
+	building.decal("T_Grime_D.png", 300, -121, z0 + 100, Vector3(1, 0, 0), 60, 50, 0.7)
+
+func _roc(d: Dictionary) -> String:
+	return "民國%d年%d月%d日" % [int(d.year) - 1911, int(d.month), int(d.day)]
+
+func _make_notices() -> Array:
+	var today := Time.get_datetime_dict_from_system()
+	var tu := Time.get_unix_time_from_datetime_dict(today)
+	var yest := Time.get_datetime_dict_from_unix_time(tu - 86400)
+	var rows := [
+		["民國83年3月2日", "二樓之一", "樓梯間增設隔間牆", "陳○○", "限期三十日內自行拆除。"],
+		["民國87年8月14日", "三樓", "後陽台外推加蓋", "林○○", "屋主拒絕簽收。"],
+		["民國91年5月20日", "頂樓", "加蓋鐵皮屋一間", "（字跡被水暈開）", "現場無人應門，已張貼公告。"],
+		["民國96年11月3日", "四樓之一", "走廊封閉改建房間", "黃○○", "屋主表示：那間本來就有。"],
+		["民國101年2月9日", "頂樓", "加蓋鐵皮屋二間", "林○○", "逾期未拆，再行通知。"],
+		["民國105年12月18日", "頂樓", "加蓋房間一間（灰泥牆）", "（空白）", "承辦人會勘後未歸，本案暫停。"],
+		["民國110年6月30日", "二樓", "客廳加設夾層", "許○○", "屋主表示：裡面住的是家裡的人。"],
+		[_roc(yest), "頂樓", "水塔旁畸零牆一面", _roc(today), "屋主不願配合，已就地封牆。"],
+	]
+	var out: Array = []
+	var i := 0
+	for r in rows:
+		i += 1
+		out.append("高雄市違章建築拆除通知單\n\n文號：高市違拆字第 %07d 號\n查報日期：%s\n違建地點：苓雅區永泰街七十七號　%s\n違建情形：%s\n稽查員簽名：%s\n備註：%s\n\n（第 %d／%d 張）" %
+			[830302 + i * 4117, r[0], r[1], r[2], r[3], r[4], i, rows.size()])
+	return out
+
+func _make_news() -> Array:
+	return [
+		"民國一〇五年十二月十九日　地方綜合\n\n永泰街公寓稽查員離奇失蹤　市府：以無故曠職結案\n\n〔本報訊〕市府一名違建稽查員，前晚獨自前往苓雅區永泰街七十七號頂樓會勘後失去聯繫。家屬表示，他當晚傳來最後一則訊息：「頂樓那間量起來怪怪的，差了十五公分。」\n警方調閱巷口監視器，只拍到他走進公寓，沒有拍到他出來。住戶均表示當晚沒有聽到任何聲音。市府表示，該員連續曠職已逾規定日數，依規定以無故曠職結案。\n\n（第 1／2 張）",
+		"民國六十五年九月三日\n\n永泰街新建公寓工地鷹架倒塌　一死二傷\n\n〔本報訊〕苓雅區永泰街一處四層樓公寓工地，昨日下午鷹架突然倒塌，一名綁鋼筋的工人被壓在剛灌好的樓梯間底下，送醫不治，另有兩人輕傷。工地主任表示，事發時正在趕工，預計明年完工交屋。\n\n（第 2／2 張）",
+	]
+
+# ---------------- 3F: the intercom ----------------
+
+func _build_intercom() -> void:
+	var z0: float = 2 * building.FH
+	_intercom = Node3D.new()
+	_intercom.name = "Intercom"
+	add_child(_intercom)
+	var ivory := _mat(Color(0.8, 0.77, 0.66), 0.6)
+	_box(_intercom, ivory, 300, 304.5, 115, 130, z0 + 138, z0 + 164)
+	for k in 5:
+		_box(_intercom, _lib("Black"), 304.5, 305, 118, 127, z0 + 152 + k * 2.0, z0 + 152.8 + k * 2.0)
+	_box(_intercom, _mat(Color(0.92, 0.9, 0.84), 0.5), 304.5, 305.6, 119, 126, z0 + 141, z0 + 146)
+	_label(_intercom, "通話", G(305.8, 122.5, z0 + 143.5), N(1, 0, 0), 20, 0.0007, Color(0.2, 0.2, 0.2))
+	_intercom_led = _mat(Color(0.3, 0.02, 0.02), 0.4)
+	_intercom_led.emission_enabled = true
+	_intercom_led.emission = Color(1, 0.05, 0.02)
+	_intercom_led.emission_energy_multiplier = 0.0
+	var led := SphereMesh.new()
+	led.radius = 0.004; led.height = 0.008
+	_mi(led, _intercom_led, G(305, 128, z0 + 160), _intercom)
+	_body(_intercom, 1, 300, 307, 113, 132, z0 + 136, z0 + 166, "intercom")
+	# its wire, stapled up the wall
+	_box(_intercom, ivory, 300, 300.8, 122, 123, z0 + 164, z0 + 290)
+
+func _buzz() -> void:
+	var at := G(305, 122, 2 * building.FH + 150)
+	_play3d(_static_wav, at, -4.0, 1.0)
+	_intercom_led.emission_energy_multiplier = 4.0
+	get_tree().create_timer(1.3).timeout.connect(func(): _intercom_led.emission_energy_multiplier = 0.0)
+
+func _play3d(stream: AudioStream, at: Vector3, db: float, pitch: float) -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	p.stream = stream
+	p.bus = "SFX"
+	p.volume_db = db
+	p.pitch_scale = pitch
+	p.max_distance = 18.0
+	p.unit_size = 3.0
+	add_child(p)
+	p.global_position = at
+	p.play()
+	p.finished.connect(p.queue_free)
+	return p
+
+func _play2d(stream: AudioStream, db: float, pitch: float = 1.0) -> void:
+	var p := AudioStreamPlayer.new()
+	p.stream = stream
+	p.bus = "SFX"
+	p.volume_db = db
+	p.pitch_scale = pitch
+	add_child(p)
+	p.play()
+	p.finished.connect(p.queue_free)
+
+# ---------------- 3F mid landing: the meters, the bricked-up flat ----------------
+
+func _build_meters() -> void:
+	var z0: float = 2 * building.FH + 155.0
+	_meters = Node3D.new()
+	_meters.name = "WaterMeters"
+	add_child(_meters)
+	var iron := _lib("Iron")
+	var brass := _mat(Color(0.55, 0.42, 0.2), 0.45, 0.8)
+	var dial := _tex_mat(_dial_tex(), true, 0.5)
+	var glass := _mat(Color(0.7, 0.75, 0.75), 0.05, 0.0)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.albedo_color.a = 0.18
+	var red := _mat(Color(0.75, 0.05, 0.03), 0.5)
+	# the manifold along the wall, a riser for each flat
+	_box(_meters, iron, 791, 796, -96, 96, z0 + 72, z0 + 77)
+	var names := ["三　樓", "三樓之一", "四　樓", "四樓之一"]
+	for k in 4:
+		var ly := -66.0 + k * 44.0
+		_box(_meters, iron, 792, 795, ly - 1.5, ly + 1.5, z0 + 58, z0 + 74)
+		var body := CylinderMesh.new()
+		body.top_radius = 0.065; body.bottom_radius = 0.065; body.height = 0.12; body.radial_segments = 16
+		var bmi := _mi(body, brass, G(792, ly, z0 + 46), _meters)
+		bmi.rotation.x = PI * 0.5
+		_quad(_meters, dial, G(785.9, ly, z0 + 46), 0.11, 0.11, N(-1, 0, 0))
+		_quad(_meters, glass, G(785.6, ly, z0 + 46), 0.115, 0.115, N(-1, 0, 0))
+		var pivot := Node3D.new()
+		_meters.add_child(pivot)
+		pivot.position = G(785.75, ly, z0 + 46)
+		var nb := BoxMesh.new()
+		nb.size = Vector3(0.004, 0.042, 0.002)
+		_mi(nb, red, Vector3(0, 0.018, 0), pivot)
+		pivot.rotation.z = randf_range(-PI, PI)
+		_needles.append(pivot)
+		_label(_meters, names[k], G(799.3, ly, z0 + 22), N(-1, 0, 0), 26, 0.0009, Color(0.9, 0.88, 0.8))
+	_body(_meters, 1, 782, 800, -98, 98, z0 + 30, z0 + 80, "meter")
+	_f35_normal.append(_meters)
+	_foot_mat = _tex_mat(_footprint_tex(), true, 0.15)
+	_foot_mat.albedo_color = Color(1, 1, 1, 0.9)
+
+func _build_sealed_door() -> void:
+	var z0: float = 2 * building.FH + 155.0
+	var n := Node3D.new()
+	n.name = "SealedFlat"
+	add_child(n)
+	var wy: float = building.SH
+	var wood := _lib("Wood")
+	# what's left of the door frame, and the cement poured into it
+	_box(n, wood, 708, 714, wy - 4, wy, z0, z0 + 212)
+	_box(n, wood, 786, 792, wy - 4, wy, z0, z0 + 212)
+	_box(n, wood, 708, 792, wy - 4, wy, z0 + 206, z0 + 212)
+	_box(n, _lib("Concrete"), 714, 786, wy - 2.5, wy, z0, z0 + 206)
+	var plate := _mat(Color(0.12, 0.25, 0.55), 0.5)
+	_box(n, plate, 735, 765, wy - 4.5, wy - 2.5, z0 + 178, z0 + 190)
+	_label(n, "永泰街77號3樓之1", G(750, wy - 4.6, z0 + 184), N(0, -1, 0), 22, 0.0008, Color(0.95, 0.95, 0.95))
+	_quad(n, _lib("Couplet"), G(720, wy - 4.2, z0 + 130), 0.1, 0.5, N(0, -1, 0), 0.06)
+	building.decal("T_Grime_D.png", 750, wy, z0 + 90, Vector3(0, -1, 0), 90, 170, 0.8)
+	_f35_normal.append(n)
+
+func _dial_tex() -> ImageTexture:
+	var s := 64
+	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for y in s:
+		for x in s:
+			var d := Vector2(x - 31.5, y - 31.5)
+			var r := d.length()
+			if r < 31.0:
+				var c := Color(0.88, 0.86, 0.78)
+				var a := atan2(d.y, d.x)
+				if r > 24.0 and r < 29.0 and fmod(a + TAU, TAU / 20.0) < 0.06:
+					c = Color(0.1, 0.1, 0.1)
+				if y > 38 and y < 46 and absf(x - 31.5) < 12:
+					c = Color(0.12, 0.12, 0.12) if (x / 4) % 2 == 0 else Color(0.85, 0.82, 0.7)
+				if r > 29.5:
+					c = Color(0.3, 0.25, 0.15)
+				img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
+
+func _footprint_tex() -> ImageTexture:
+	var w := 48
+	var h := 96
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for y in h:
+		for x in w:
+			var u := (x + 0.5) / w
+			var v := (y + 0.5) / h
+			var a := 0.0
+			# ball and heel of a bare foot, joined along the outer edge
+			if Vector2((u - 0.48) / 0.36, (v - 0.36) / 0.2).length() < 1.0: a = 1.0
+			if Vector2((u - 0.52) / 0.27, (v - 0.8) / 0.15).length() < 1.0: a = 1.0
+			if absf(u - 0.62) < 0.14 and v > 0.4 and v < 0.78: a = 1.0
+			var toes := [[0.3, 0.1, 0.1], [0.46, 0.08, 0.08], [0.6, 0.09, 0.07], [0.72, 0.12, 0.06], [0.82, 0.16, 0.055]]
+			for t in toes:
+				if Vector2(u - t[0], (v - t[1]) * 0.6).length() < t[2] * 0.6: a = 1.0
+			if a > 0.0:
+				var nz := 0.85 + 0.15 * sin(x * 1.7 + y * 2.3)
+				img.set_pixel(x, y, Color(0.2 * nz, 0.11 * nz, 0.07 * nz, 0.82))
+	return ImageTexture.create_from_image(img)
+
+const FOOT_PATH := [[752.0, 128.0], [738.0, 98.0], [756.0, 66.0], [741.0, 34.0], [758.0, 2.0], [743.0, -30.0], [760.0, -62.0]]
+
+func _update_meters(p: Node3D, dt: float) -> void:
+	var z0: float = 2 * building.FH + 155.0
+	var board := G(790, 0, z0 + 46)
+	if not _meter_on and not _f35_on and p.global_position.distance_to(board) < 2.4 and _seen_pt(p, board, 0.8):
+		_meter_on = true
+		_next_drop = 1.5
+		_tick = AudioStreamPlayer3D.new()
+		_tick.stream = _tick_wav
+		_tick.bus = "SFX"
+		_tick.volume_db = -8.0
+		_tick.max_distance = 10.0
+		add_child(_tick)
+		_tick.global_position = board
+		_tick.play()
+		building.disturb(board, 5.0, 0.6)
+	if not _meter_on:
+		return
+	(_needles[1] as Node3D).rotation.z -= dt * TAU * 7.0
+	(_needles[0] as Node3D).rotation.z -= dt * 0.02
+	if _tick and not _tick.playing and _feet.size() < FOOT_PATH.size():
+		_tick.play()
+	if p.global_position.distance_to(board) < 4.0:
+		_meter_t += dt
+	# rusty water drips from the landing above and gathers into footprints, one after another
+	_next_drop -= dt
+	var given := _feet.size() + _drops.size()
+	if _next_drop <= 0.0 and given < FOOT_PATH.size():
+		_next_drop = 1.25
+		var fp: Array = FOOT_PATH[given]
+		var dm := SphereMesh.new()
+		dm.radius = 0.008; dm.height = 0.02
+		var wm := _mat(Color(0.35, 0.22, 0.12), 0.1)
+		var drop := _mi(dm, wm, G(fp[0], fp[1], 3 * building.FH + 136.0), self)
+		_drops.append([drop, G(0, 0, z0 + 0.3).y, 0.0, given])
+	for d in _drops.duplicate():
+		var mi: MeshInstance3D = d[0]
+		d[2] += 9.8 * dt
+		mi.position.y -= d[2] * dt
+		if mi.position.y <= d[1]:
+			var fp2: Array = FOOT_PATH[d[3]]
+			building.play_at("Drip", mi.position, -12.0, randf_range(0.9, 1.1))
+			mi.queue_free()
+			_drops.erase(d)
+			var nxt: Array = FOOT_PATH[mini(d[3] + 1, FOOT_PATH.size() - 1)]
+			var prv: Array = FOOT_PATH[maxi(d[3] - 1, 0)]
+			var dir := Vector2(nxt[0] - prv[0], nxt[1] - prv[1])
+			var q := QuadMesh.new()
+			q.size = Vector2(0.11, 0.24)
+			var foot := _mi(q, _foot_mat, G(fp2[0], fp2[1], z0 + 0.35), self)
+			foot.basis = Basis(Vector3.UP, atan2(-dir.y, dir.x)) * Basis(Vector3.RIGHT, -PI * 0.5)
+			foot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_feet.append(foot)
+	if _feet.size() >= FOOT_PATH.size() and not flags.meter and _meter_t > 4.0:
+		flags.meter = true
+		if _tick:
+			_tick.stop()
+		_bump(0.2)
+
+# ---------------- 2F mid landing: the door you can't open ----------------
+
+func _build_peephole_door() -> void:
+	var z0: float = building.FH + 155.0
+	_peep_door = Node3D.new()
+	_peep_door.name = "PeepholeDoor"
+	add_child(_peep_door)
+	var wy: float = -building.SH
+	var door := _mat(Color(0.36, 0.12, 0.1), 0.55, 0.4)
+	var frame := _lib("Iron")
+	_box(_peep_door, frame, 708, 792, wy, wy + 3.5, z0, z0 + 212)
+	_box(_peep_door, door, 712, 788, wy + 3.5, wy + 6.0, z0, z0 + 206)
+	for k in 3:
+		_box(_peep_door, frame, 716, 784, wy + 6.0, wy + 6.6, z0 + 40 + k * 60, z0 + 42 + k * 60)
+	var brass := _mat(Color(0.6, 0.45, 0.2), 0.35, 0.85)
+	var ph := CylinderMesh.new()
+	ph.top_radius = 0.012; ph.bottom_radius = 0.014; ph.height = 0.012
+	var pmi := _mi(ph, brass, G(750, wy + 6.6, z0 + 152), _peep_door)
+	pmi.rotation.z = PI * 0.5
+	var lens := SphereMesh.new()
+	lens.radius = 0.007; lens.height = 0.006
+	_mi(lens, _mat(Color(0.02, 0.02, 0.03), 0.05, 0.3), G(750, wy + 7.2, z0 + 152), _peep_door)
+	_box(_peep_door, _lib("Steel"), 770, 784, wy + 6.0, wy + 9.0, z0 + 96, z0 + 99)
+	_quad(_peep_door, _lib("Doorplate"), G(750, wy + 6.7, z0 + 182), 0.2, 0.1, N(0, 1, 0))
+	_quad(_peep_door, _lib("Couplet"), G(750, wy + 6.8, z0 + 120), 0.22, 0.22, N(0, 1, 0), PI * 0.25)
+	_body(_peep_door, 1, 708, 792, wy, wy + 10, z0, z0 + 212, "peephole")
+
+func _start_peephole() -> void:
+	var p := _player()
+	if p == null or _peep_t >= 0.0 or ending != "":
+		return
+	_peep_t = 0.0
+	p.frozen = true
+	_peep_view.visible = true
+	_peep_view.queue_redraw()
+	building.play_at("Click", _peep_door.global_position + Vector3(0, 1.5, 0), -16.0, 1.6)
+
+func _update_peephole(p: Node3D, dt: float) -> void:
+	if _peep_t < 0.0:
+		return
+	var was := _peep_t
+	_peep_t += dt
+	if was < 3.0 and _peep_t >= 3.0:
+		# your own back, seen from behind you
+		var head: Vector3 = p.global_position + Vector3.UP * 1.6
+		var back: Vector3 = p.global_transform.basis.z
+		_sub_cam.global_position = head + back * 0.75 + Vector3.UP * 0.1
+		_sub_cam.look_at(head, Vector3.UP)
+		_sub_light.global_position = head + back * 0.5 + Vector3.UP * 0.4
+		_sub_light.light_energy = 0.5
+		_sub.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		if building.sounds.has("Breath"):
+			building.play_2d("Breath", -6.0, 0.9)
+		_bump(0.25)
+	if was < 6.4 and _peep_t >= 6.4:
+		_peep_t = -1.0
+		_peep_view.visible = false
+		_sub.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		_sub_light.light_energy = 0.0
+		if ending == "":
+			p.frozen = false
+		building.play_at("Knock", _peep_door.global_position + Vector3(0, 1.2, 0), 0.0, 0.9)
+		building.disturb(_peep_door.global_position, 6.0, 0.8)
+		_say("那隻眼睛的瞳孔裡，映著一個人的後腦勺。\n……是你自己的。", 5.0)
+		return
+	_peep_view.queue_redraw()
+
+class PeepView extends Control:
+	var eggs
+
+	func _draw() -> void:
+		var vs := size
+		draw_rect(Rect2(Vector2.ZERO, vs), Color(0, 0, 0))
+		var t: float = eggs._peep_t
+		var c := vs * 0.5
+		var R := minf(vs.x, vs.y) * 0.34
+		if t < 3.0:
+			# almost nothing: the curve of the lens, and dark
+			draw_arc(c, R, 0, TAU, 64, Color(0.05, 0.05, 0.05), 3.0)
+			return
+		var k := clampf((t - 3.0) / 0.25, 0.0, 1.0)
+		# warm light inside the other flat, then skin around the eye
+		draw_circle(c, R, Color(0.36, 0.26, 0.2) * k)
+		var almond := PackedVector2Array()
+		for i in 41:
+			var a := PI * i / 40.0
+			almond.append(c + Vector2(-cos(a) * R * 0.82, -sin(a) * R * 0.4))
+		for i in 41:
+			var a := PI * i / 40.0
+			almond.append(c + Vector2(cos(a) * R * 0.82, sin(a) * R * 0.33))
+		draw_colored_polygon(almond, Color(0.84, 0.8, 0.74) * k)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7
+		for i in 14:
+			var a := rng.randf_range(-0.6, 0.6) + (PI if i % 2 == 0 else 0.0)
+			var p0 := c + Vector2(cos(a), sin(a) * 0.4) * R * 0.78
+			var p1 := c + Vector2(cos(a), sin(a) * 0.4) * R * rng.randf_range(0.36, 0.55)
+			draw_line(p0, (p0 + p1) * 0.5 + Vector2(rng.randf_range(-6, 6), rng.randf_range(-4, 4)), Color(0.62, 0.12, 0.1, 0.6 * k), 1.5)
+			draw_line((p0 + p1) * 0.5, p1, Color(0.62, 0.12, 0.1, 0.4 * k), 1.0)
+		var ir := R * 0.3
+		draw_circle(c, ir, Color(0.24, 0.14, 0.07) * k)
+		draw_circle(c, ir * 0.82, Color(0.3, 0.18, 0.09) * k)
+		var pr := ir * 0.58
+		draw_circle(c, pr, Color(0.01, 0.01, 0.01))
+		# in the pupil: you, from behind
+		var tex: Texture2D = eggs._sub.get_texture()
+		var pts := PackedVector2Array()
+		var uvs := PackedVector2Array()
+		for i in 32:
+			var a := TAU * i / 32.0
+			var d := Vector2(cos(a), sin(a))
+			pts.append(c + d * pr * 0.92)
+			uvs.append(Vector2(0.5, 0.5) + d * 0.42)
+		draw_colored_polygon(pts, Color(0.55, 0.5, 0.48, k), uvs, tex)
+		draw_circle(c + Vector2(-ir * 0.4, -ir * 0.45), ir * 0.12, Color(1, 1, 1, 0.55 * k))
+		# the upper lid's lashes
+		for i in 18:
+			var a := PI * (i + 1) / 19.0
+			var p0 := c + Vector2(-cos(a) * R * 0.82, -sin(a) * R * 0.4)
+			draw_line(p0, p0 + Vector2(-cos(a) * 6, -10 - sin(a) * 8), Color(0.05, 0.03, 0.02, k), 2.0)
+		# the peephole's own black rim
+		draw_arc(c, R + vs.length() * 0.5, 0, TAU, 96, Color(0, 0, 0), vs.length())
+
+# ---------------- 3.5F ----------------
+
+func _news_tex(variant: int) -> ImageTexture:
+	var w := 128
+	var h := 168
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 35 + variant
+	var paper := Color(0.78, 0.71, 0.52)
+	for y in h:
+		for x in w:
+			var nz := rng.randf_range(-0.03, 0.03)
+			img.set_pixel(x, y, Color(paper.r + nz, paper.g + nz, paper.b + nz * 0.5))
+	# masthead, headline, columns of text, a grey photo
+	for y in range(6, 16):
+		for x in range(8, w - 8):
+			img.set_pixel(x, y, Color(0.15, 0.13, 0.1))
+	for y in range(22, 34):
+		for x in range(10, w - 10 - (variant * 13) % 30):
+			if (x / 9) % 4 != 3:
+				img.set_pixel(x, y, Color(0.18, 0.16, 0.12))
+	var cols := 4
+	for cc in cols:
+		var x0 := 8 + cc * ((w - 16) / cols)
+		var x1 := x0 + (w - 16) / cols - 4
+		var y := 40
+		while y < h - 8:
+			var len_ := x1 - x0 - rng.randi_range(0, 10)
+			for x in range(x0, x0 + len_):
+				if rng.randf() < 0.8:
+					img.set_pixel(x, y, Color(0.32, 0.29, 0.22))
+			y += 4
+	var px0 := 12 + (variant % 2) * 56
+	for y in range(44, 88):
+		for x in range(px0, px0 + 50):
+			var g := 0.35 + 0.25 * sin(x * 0.3) * cos(y * 0.2) + rng.randf_range(-0.05, 0.05)
+			img.set_pixel(x, y, Color(g, g * 0.95, g * 0.85))
+	# water stains
+	for k in 3:
+		var sc := Vector2(rng.randf_range(0, w), rng.randf_range(0, h))
+		var sr := rng.randf_range(10, 28)
+		for y in h:
+			for x in w:
+				var d := Vector2(x, y).distance_to(sc)
+				if d < sr:
+					var cpx := img.get_pixel(x, y)
+					img.set_pixel(x, y, cpx * (0.86 + 0.14 * d / sr))
+	return ImageTexture.create_from_image(img)
+
+func _build_f35() -> void:
+	var z0: float = 2 * building.FH + 155.0
+	_f35 = Node3D.new()
+	_f35.name = "Floor3_5"
+	add_child(_f35)
+	_f35.visible = false
+	var mats: Array = []
+	for v in 3:
+		mats.append(_tex_mat(_news_tex(v), false, 1.0))
+	# a wall where the stairs down should be
+	_box(_f35, _lib("Plaster"), 697, 703, -150, -6, z0 - 2, z0 + 312)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 335
+	var k := 0
+	var cover := func(ax: Vector3, center: Vector3, n: Vector3, w: float, h: float):
+		var u := Vector3(-n.z, 0, n.x).normalized()
+		var nx := int(ceil(w / 0.36))
+		var ny := int(ceil(h / 0.46))
+		for i in nx:
+			for j in ny:
+				var off := u * ((i + 0.5) / nx - 0.5) * w + Vector3.UP * ((j + 0.5) / ny - 0.5) * h
+				var jit := u * rng.randf_range(-0.04, 0.04) + Vector3.UP * rng.randf_range(-0.04, 0.04)
+				_quad(_f35, mats[k % 3], center + off + jit + n * (0.004 + k * 0.0004), 0.42, 0.55, n, rng.randf_range(-0.08, 0.08))
+				k += 1
+	cover.call(Vector3.ZERO, G(703.2, -78, z0 + 150), N(1, 0, 0), 1.44, 3.0)
+	cover.call(Vector3.ZERO, G(799.4, 0, z0 + 45), N(-1, 0, 0), 2.98, 0.9)
+	cover.call(Vector3.ZERO, G(799.4, -125, z0 + 140), N(-1, 0, 0), 0.5, 1.1)
+	cover.call(Vector3.ZERO, G(799.4, 125, z0 + 140), N(-1, 0, 0), 0.5, 1.1)
+	cover.call(Vector3.ZERO, G(752, -149.4, z0 + 140), N(0, 1, 0), 0.94, 2.8)
+	cover.call(Vector3.ZERO, G(752, 149.4, z0 + 140), N(0, -1, 0), 0.94, 2.8)
+	# the two front pages, at eye height on the false wall
+	var ink := Color(0.06, 0.05, 0.04)
+	var big := _mat(Color(0.8, 0.73, 0.55), 1.0)
+	var c1 := G(703.8, -78, z0 + 160)
+	_quad(_f35, big, c1, 1.0, 0.62, N(1, 0, 0), -0.02)
+	_label(_f35, "永泰街公寓稽查員離奇失蹤\n市府：以無故曠職結案", c1 + Vector3(0, 0.12, -0.002), N(1, 0, 0), 56, 0.0012, ink)
+	_label(_f35, "民國一〇五年十二月十九日　地方綜合", c1 + Vector3(0, -0.16, -0.002), N(1, 0, 0), 30, 0.0011, ink)
+	var c2 := G(703.9, -60, z0 + 60)
+	_quad(_f35, big, c2, 0.7, 0.44, N(1, 0, 0), 0.05)
+	_label(_f35, "新建公寓工地鷹架倒塌\n一死二傷", c2 + Vector3(0, 0.06, -0.002), N(1, 0, 0), 44, 0.0011, ink)
+	# 3.5F, sprayed over the papers
+	var red := Color(0.5, 0.05, 0.04)
+	_label(_f35, "3.5F", G(799.0, 0, z0 + 60), N(-1, 0, 0), 200, 0.0013, red)
+	_label(_f35, "3.5F", G(704.0, -78, z0 + 262), N(1, 0, 0), 160, 0.0013, red)
+	var body := _body(_f35, 1, 696, 704, -151, -5, z0, z0 + 312, "newspaper")
+	body.collision_layer = 0
+	_f35.set_meta("body", body)
+	_f35_normal.append(_mid_mirrors.get(2))
+
+func _set_f35(on: bool) -> void:
+	if on == _f35_on:
+		return
+	_f35_on = on
+	_f35.visible = on
+	(numbers[2] as Label3D).text = "3.5F" if on else "3F"
+	(_f35.get_meta("body") as StaticBody3D).collision_layer = 1 if on else 0
+	for n in _f35_normal:
+		if n:
+			(n as Node3D).visible = not on
+	for f in _feet:
+		(f as Node3D).visible = not on
+
+func _update_f35(p: Node3D) -> void:
+	var on_4f: bool = p.current_floor() == 3 and p.global_position.y > (3 * building.FH - 40.0) * 0.01
+	if on_4f:
+		_visited_4f = true
+		if not _f35_read and not _f35_on and ending == "":
+			_set_f35(true)
+		elif _f35_read and _f35_on:
+			_set_f35(false)
+
+# ---------------- family photos in the living rooms ----------------
+
+func _photo_tex(seed_: int) -> ImageTexture:
+	var w := 96
+	var h := 64
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_
+	for y in h:
+		for x in w:
+			var v := 0.55 + 0.15 * (1.0 - float(y) / h) + rng.randf_range(-0.03, 0.03)
+			img.set_pixel(x, y, Color(v * 0.95, v * 0.82, v * 0.6))
+	var count := 5
+	var scratched := rng.randi_range(0, count - 1)
+	for i in count:
+		var cx := 12 + i * 18
+		var tall := rng.randi_range(0, 10)
+		var top := 18 + tall
+		for y in range(top, h):
+			for x in range(cx - 6, cx + 6):
+				if x >= 0 and x < w:
+					img.set_pixel(x, y, Color(0.18, 0.14, 0.1))
+		for y in range(top - 11, top):
+			for x in range(cx - 4, cx + 4):
+				if Vector2(x - cx + 0.5, y - top + 5.5).length() < 4.6:
+					img.set_pixel(x, y, Color(0.72, 0.6, 0.45) if i != scratched else Color(0.95, 0.93, 0.88))
+	for y in h:
+		for x in w:
+			var d := Vector2((x - w * 0.5) / (w * 0.5), (y - h * 0.5) / (h * 0.5)).length()
+			if d > 0.75:
+				img.set_pixel(x, y, img.get_pixel(x, y) * clampf(1.6 - d, 0.4, 1.0))
+	return ImageTexture.create_from_image(img)
+
+func _build_photos() -> void:
+	var frame := _lib("RedWood")
+	for f in range(1, building.floors):
+		for s in [-1, 1]:
+			var z0: float = f * building.FH
+			var wy := UY(s, building.UW - 12)
+			var n := Node3D.new()
+			add_child(n)
+			_box(n, frame, 333, 387, wy - s * 2.0, wy, z0 + 196, z0 + 236)
+			var pm := _tex_mat(_photo_tex(f * 10 + s + 5), false, 0.6)
+			_quad(n, pm, G(360, wy - s * 2.1, z0 + 216), 0.48, 0.32, N(0, -s, 0))
+			var b := _body(n, 1, 333, 387, wy - s * 3.0, wy, z0 + 195, z0 + 237, "photo")
+			b.collision_layer = 1
+
+# ---------------- the roof: the half mirror by the water tanks, and what's behind it ----------------
+
+func _build_roof_cavity() -> void:
+	var rz: float = building.floors * building.FH
+	var conc := _lib("Concrete")
+	var n := Node3D.new()
+	n.name = "RoofCavity"
+	add_child(n)
+	_box(n, conc, 440, 452, 150, 178, rz, rz + 220)
+	_box(n, conc, 568, 580, 150, 178, rz, rz + 220)
+	_box(n, conc, 440, 580, 150, 182, rz + 220, rz + 230)
+	_box(n, _mat(Color(0.2, 0.2, 0.19), 1.0), 452, 568, 150, 151, rz, rz + 220)
+	var sides := _body(n, 1 | 2, 440, 452, 150, 178, rz, rz + 220, "")
+	var sides2 := _body(n, 1 | 2, 568, 580, 150, 178, rz, rz + 220, "")
+	sides.name = "CavitySideA"
+	sides2.name = "CavitySideB"
+	_cav_front = Node3D.new()
+	_cav_front.name = "CavityFront"
+	n.add_child(_cav_front)
+	_box(_cav_front, conc, 452, 568, 165, 178, rz, rz + 220)
+	var rust := _mat(Color(0.32, 0.17, 0.09), 0.85, 0.3)
+	_box(_cav_front, rust, 482, 538, 178, 180.5, rz + 98, rz + 194)
+	var glass := _mat(Color(0.14, 0.15, 0.15), 0.25, 1.0)
+	_roof_mirror_c = G(510, 180.7, rz + 146)
+	_quad(_cav_front, glass, _roof_mirror_c, 0.48, 0.88, N(0, 1, 0))
+	var cracks := _tex_mat(_crack_tex(), true, 0.4)
+	_quad(_cav_front, cracks, _roof_mirror_c + Vector3(0.002, 0, 0), 0.48, 0.88, N(0, 1, 0))
+	_cav_body = _body(_cav_front, 2, 452, 568, 165, 181, rz, rz + 220, "roofmirror")
+	surfaces.append({"c": _roof_mirror_c + Vector3(0.003, 0, 0), "n": N(0, 1, 0), "w": 0.46, "h": 0.86, "fog": true, "node": _cav_front})
+	building.decal("T_Grime_D.png", 510, 178, rz + 60, Vector3(0, 1, 0), 110, 120, 0.8)
+	# it's on the permit drawing: the rangefinder agrees with it, the paint doesn't go there
+	building.add_plan(building.floors, 440, 178, 580, 178)
+	building.add_plan(building.floors, 440, 150, 440, 178)
+	building.add_plan(building.floors, 580, 150, 580, 178)
+	_skel = Node3D.new()
+	_skel.name = "Remains"
+	n.add_child(_skel)
+	_skel.position = G(510, 158, rz)
+	_skel.rotation.y = PI * 0.5
+	_build_skeleton(_skel)
+	_skel.visible = false
+	_cav_light = OmniLight3D.new()
+	_cav_light.light_color = Color(0.75, 0.82, 1.0)
+	_cav_light.light_energy = 0.0
+	_cav_light.omni_range = 2.4
+	n.add_child(_cav_light)
+	_cav_light.position = G(510, 200, rz + 150)
+
+func _crack_tex() -> ImageTexture:
+	var w := 96
+	var h := 176
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 15
+	for y in h:
+		for x in w:
+			# fog and mould creeping in from the edges
+			var e := minf(minf(x, w - x), minf(y, h - y)) / 20.0
+			var fog := clampf(1.0 - e, 0.0, 1.0) * 0.6 + 0.22 + rng.randf_range(-0.04, 0.04)
+			img.set_pixel(x, y, Color(0.72, 0.74, 0.72, fog))
+	var o := Vector2(w * 0.38, h * 0.42)
+	for k in 9:
+		var p := o
+		var a := TAU * k / 9.0 + rng.randf_range(-0.3, 0.3)
+		for s in 40:
+			a += rng.randf_range(-0.35, 0.35)
+			p += Vector2(cos(a), sin(a)) * 2.0
+			if p.x < 0 or p.y < 0 or p.x >= w or p.y >= h:
+				break
+			img.set_pixel(int(p.x), int(p.y), Color(0.05, 0.05, 0.05, 0.95))
+	return ImageTexture.create_from_image(img)
+
+func _bone(parent: Node3D, a: Vector3, b: Vector3, r: float, m: Material) -> void:
+	var d := b - a
+	var cm := CylinderMesh.new()
+	cm.top_radius = r; cm.bottom_radius = r * 1.1; cm.height = d.length(); cm.radial_segments = 6; cm.rings = 1
+	var mi := _mi(cm, m, (a + b) * 0.5, parent)
+	var y := d.normalized()
+	var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
+	mi.basis = Basis(x, y, x.cross(y))
+	for q in [a, b]:
+		var s := SphereMesh.new()
+		s.radius = r * 1.35; s.height = r * 2.7; s.radial_segments = 6; s.rings = 3
+		_mi(s, m, q, parent)
+
+## Slid down against the back wall, head bowed, the rangefinder still in both hands.
+func _build_skeleton(n: Node3D) -> void:
+	var bone := _mat(Color(0.72, 0.68, 0.57), 0.85)
+	var dark := _mat(Color(0.04, 0.035, 0.03), 1.0)
+	# legs
+	for s in [-1.0, 1.0]:
+		var hip := Vector3(s * 0.09, 0.8, -0.01)
+		var knee := Vector3(s * 0.13, 0.43, 0.045)
+		var ankle := Vector3(s * 0.1, 0.07, -0.01)
+		_bone(n, hip, knee, 0.016, bone)
+		_bone(n, knee, ankle, 0.013, bone)
+		var shoe := BoxMesh.new()
+		shoe.size = Vector3(0.09, 0.07, 0.26)
+		_mi(shoe, _mat(Color(0.05, 0.05, 0.05), 0.5), Vector3(s * 0.1, 0.035, 0.02), n)
+		var il := SphereMesh.new()
+		il.radius = 0.065; il.height = 0.11
+		var ilm := _mi(il, bone, Vector3(s * 0.07, 0.86, -0.02), n)
+		ilm.scale = Vector3(1.0, 0.85, 0.45)
+	# spine and ribs
+	for k in 13:
+		var t := k / 12.0
+		var vs := SphereMesh.new()
+		vs.radius = 0.016; vs.height = 0.026; vs.radial_segments = 6; vs.rings = 3
+		_mi(vs, bone, Vector3(0, 0.88 + t * 0.48, -0.045 + sin(t * PI) * 0.01), n)
+	for i in 7:
+		var y := 1.03 + i * 0.036
+		var wdt := 0.12 - absf(i - 3.0) * 0.008
+		for s in [-1.0, 1.0]:
+			var prev := Vector3(s * 0.02, y + 0.02, -0.045)
+			for j in 6:
+				var a := deg_to_rad(-100.0 + j * 34.0)
+				var p := Vector3(s * sin(a + PI * 0.5) * wdt, y - j * 0.008, -cos(a + PI * 0.5) * 0.055)
+				p.x = s * absf(p.x)
+				_bone(n, prev, p, 0.0055, bone)
+				prev = p
+	_bone(n, Vector3(0, 1.26, 0.055), Vector3(0, 1.08, 0.058), 0.012, bone)
+	# shoulders and arms, hands together over the rangefinder
+	for s in [-1.0, 1.0]:
+		var sh := Vector3(s * 0.17, 1.33, -0.01)
+		_bone(n, Vector3(s * 0.03, 1.35, 0.03), sh, 0.009, bone)
+		var el := Vector3(s * 0.2, 1.06, 0.03)
+		_bone(n, sh, el, 0.013, bone)
+		var wr := Vector3(s * 0.05, 0.98, 0.065)
+		_bone(n, el, wr, 0.008, bone)
+		_bone(n, el + Vector3(0, 0, 0.012), wr + Vector3(0, 0.01, 0), 0.006, bone)
+	var rf := BoxMesh.new()
+	rf.size = Vector3(0.05, 0.11, 0.035)
+	_mi(rf, _mat(Color(0.85, 0.68, 0.1), 0.5), Vector3(0, 0.97, 0.075), n)
+	var rl := BoxMesh.new()
+	rl.size = Vector3(0.03, 0.02, 0.036)
+	_mi(rl, dark, Vector3(0, 1.03, 0.075), n)
+	# the skull, bowed onto the chest
+	var head := Node3D.new()
+	head.position = Vector3(0.02, 1.43, 0.02)
+	head.rotation = Vector3(0.55, 0.15, 0.12)
+	n.add_child(head)
+	var sk := SphereMesh.new()
+	sk.radius = 0.085; sk.height = 0.18
+	var skm := _mi(sk, bone, Vector3.ZERO, head)
+	skm.scale = Vector3(0.88, 1.0, 1.08)
+	for s in [-1.0, 1.0]:
+		var e := SphereMesh.new()
+		e.radius = 0.019; e.height = 0.03
+		_mi(e, dark, Vector3(s * 0.03, 0.0, 0.075), head)
+	var nose := BoxMesh.new()
+	nose.size = Vector3(0.016, 0.022, 0.01)
+	_mi(nose, dark, Vector3(0, -0.03, 0.083), head)
+	var jaw := BoxMesh.new()
+	jaw.size = Vector3(0.075, 0.03, 0.06)
+	_mi(jaw, bone, Vector3(0, -0.075, 0.035), head)
+	var teeth := BoxMesh.new()
+	teeth.size = Vector3(0.05, 0.012, 0.008)
+	_mi(teeth, _mat(Color(0.82, 0.78, 0.66), 0.6), Vector3(0, -0.058, 0.07), head)
+	# the same vest as yours, and the permit drawings at its feet
+	_vest(n, Vector3(0, 1.14, 0), 0.38, 0.46, 0.13, 1, 1.0)
+	for k in 3:
+		var pm := _lib("Permit")
+		var sheet := _quad(n, pm, Vector3(-0.25 + k * 0.24, 0.006 + k * 0.001, 0.05 + 0.04 * k), 0.3, 0.22, Vector3.UP, randf_range(-0.6, 0.6))
+		sheet.name = "Plan_%d" % k
+
+# ---------------- city lights far off, for the roof ----------------
+
+func _build_city_lights() -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var q := QuadMesh.new()
+	q.size = Vector2(0.9, 0.9)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_texture = _glow_tex()
+	q.material = m
+	mm.mesh = q
+	var count := 160 if building.mobile else 360
+	mm.instance_count = count
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in count:
+		var a := rng.randf_range(0, TAU)
+		var d := rng.randf_range(90, 260)
+		var y := rng.randf_range(1.0, 26.0) * (1.0 if rng.randf() < 0.85 else 2.2)
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * rng.randf_range(0.6, 2.0)), Vector3(cos(a) * d, y, sin(a) * d - 9.0)))
+		var warm := rng.randf() < 0.6
+		mm.set_instance_color(i, Color(1.0, 0.72, 0.4, 0.8) if warm else Color(0.8, 0.9, 1.0, 0.7))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.name = "CityLights"
+	add_child(mi)
+
+func _glow_tex() -> ImageTexture:
+	var s := 32
+	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
+	for y in s:
+		for x in s:
+			var d := Vector2(x - 15.5, y - 15.5).length() / 15.5
+			img.set_pixel(x, y, Color(1, 1, 1, clampf(1.0 - d, 0.0, 1.0) ** 2))
+	return ImageTexture.create_from_image(img)
+
+# ---------------- UI: the paper you read, the peephole, the ending cards ----------------
+
+func _build_ui() -> void:
+	ui = CanvasLayer.new()
+	ui.layer = 12
+	add_child(ui)
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(root)
+	_paper = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.84, 0.79, 0.64, 0.97)
+	sb.border_color = Color(0.45, 0.36, 0.22)
+	sb.set_border_width_all(2)
+	sb.set_content_margin_all(26)
+	_paper.add_theme_stylebox_override("panel", sb)
+	_paper.set_anchors_preset(Control.PRESET_CENTER)
+	_paper.custom_minimum_size = Vector2(620, 0)
+	_paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_paper.visible = false
+	root.add_child(_paper)
+	_paper_label = Label.new()
+	_paper_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_paper_label.custom_minimum_size = Vector2(560, 0)
+	_paper_label.add_theme_color_override("font_color", Color(0.12, 0.09, 0.06))
+	_paper_label.add_theme_font_size_override("font_size", 22)
+	_paper.add_child(_paper_label)
+	_peep_view = PeepView.new()
+	_peep_view.eggs = self
+	_peep_view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_peep_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_peep_view.visible = false
+	root.add_child(_peep_view)
+	_end_layer = ColorRect.new()
+	_end_layer.color = Color(0, 0, 0, 0)
+	_end_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_end_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_end_layer)
+	# each ending is written on a yellow talisman, with its name stamped in cinnabar
+	_end_card = FolkUI.Talisman.new("敕令")
+	_end_card.set_anchors_preset(Control.PRESET_CENTER)
+	_end_card.offset_left = -270
+	_end_card.offset_right = 270
+	_end_card.offset_top = -340
+	_end_card.offset_bottom = 340
+	_end_card.modulate.a = 0.0
+	_end_layer.add_child(_end_card)
+	_end_box = VBoxContainer.new()
+	_end_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_end_box.offset_left = 44
+	_end_box.offset_right = -44
+	_end_box.offset_top = 170
+	_end_box.offset_bottom = -110
+	_end_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_end_box.add_theme_constant_override("separation", 18)
+	_end_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_end_box.modulate.a = 0.0
+	_end_card.add_child(_end_box)
+	_end_kind = _end_text(24, Color(0.42, 0.24, 0.1))
+	_end_title = _end_text(64, FolkUI.CINNABAR)
+	_end_line = _end_text(26, FolkUI.INK)
+	_end_hint = _end_text(20, Color(0.4, 0.3, 0.18))
+
+func _end_text(sz: int, c: Color) -> Label:
+	var l := Label.new()
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.add_theme_font_size_override("font_size", sz)
+	l.add_theme_color_override("font_color", c)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_end_box.add_child(l)
+	return l
+
+func _show_paper(kind: String, at: Vector3) -> void:
+	var pages: Array = _notices if kind == "mail" else _news
+	if _paper.visible and _paper_kind == kind:
+		_paper_page += 1
+		if _paper_page >= pages.size():
+			_paper.visible = false
+			return
+	else:
+		_paper_kind = kind
+		_paper_page = 0
+	_paper_at = at
+	_paper_t = 0.0
+	var touch: bool = building.player and building.player.hud and building.player.hud.touch_ui
+	_paper_label.text = pages[_paper_page] + ("\n\n（再按一次「開門」翻下一張）" if touch else "\n\n（再按一次 E 翻下一張）")
+	_paper.visible = true
+	_paper.reset_size()
+	_paper.position = (_paper.get_parent_area_size() - _paper.size) * 0.5
+	building.play_2d("Paper" if building.sounds.has("Paper") else "Click", -10.0, randf_range(0.95, 1.1))
+	if kind == "mail" and _paper_page == pages.size() - 1:
+		flags.mail = true
+		_bump(0.15)
+	if kind == "news" and _paper_page == 0:
+		flags.newspaper = true
+		_f35_read = true
+
+func _update_paper(p: Node3D, dt: float) -> void:
+	if not _paper.visible:
+		return
+	_paper_t += dt
+	if _paper_t > 20.0 or p.global_position.distance_to(_paper_at) > 2.6:
+		_paper.visible = false
+
+func _say(t: String, s: float) -> void:
+	building.message.emit(t, s)
+
+func _bump(a: float) -> void:
+	if building.scares:
+		building.scares.unease = clampf(building.scares.unease + a, 0.0, 1.0)
+
+func _seen_pt(p: Node3D, at: Vector3, cone: float) -> bool:
+	var cam: Camera3D = p.cam
+	var to := at - cam.global_position
+	if to.normalized().dot(-cam.global_transform.basis.z) < cone:
+		return false
+	var q := PhysicsRayQueryParameters3D.create(cam.global_position, at, 2)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.is_empty() or hit.position.distance_to(at) < 0.3
+
+# ==========================================================================================
+# hooks from the building, the player and the HUD
+# ==========================================================================================
+
+## The player pressed use on one of our things.
+func use(what: String, body: Node) -> String:
+	if ending != "":
+		return ""
+	match what:
+		"mailbox":
+			_show_paper("mail", (body as Node3D).global_position)
+			return ""
+		"newspaper":
+			_show_paper("news", (body as Node3D).global_position)
+			return ""
+		"intercom":
+			if flags.intercom:
+				return "對講機那頭，只剩下沙沙的雜音。"
+			if not _buzzing:
+				return "牆上一台老舊的白色對講機。按了，沒有反應。"
+			_buzzing = false
+			flags.intercom = true
+			_play3d(_static_wav, (body as Node3D).global_position, -10.0, 0.8)
+			get_tree().create_timer(0.6).timeout.connect(func(): building.story.emit("intercom"))
+			get_tree().create_timer(7.5).timeout.connect(_intercom_hangup)
+			return "（滋——）"
+		"meter":
+			return "一排生鏽的老水表。\n「三樓之一」那一戶，門早就被水泥封死，斷水斷電。"
+		"peephole":
+			_start_peephole()
+			return ""
+		"photo":
+			return "一張發黃的全家福。最旁邊那個人的臉，被刮掉了。"
+		"tablet":
+			return "神主牌上寫著「歷代祖先」。下面的名字，一個一個被磨平了。"
+		"roofmirror":
+			return "一面生鏽的半身鏡，鏡面上全是水氣和裂痕。" if true_route else "一面生鏽的半身鏡，靠在水塔旁的水泥牆上。"
+	return ""
+
+func _intercom_hangup() -> void:
+	var p := _player()
+	building.play_at("Click", G(305, 122, 2 * building.FH + 150), -2.0, 0.7)
+	if p:
+		# one step on the stairs behind you; when you turn, there's nobody
+		var back: Vector3 = p.global_transform.basis.z
+		var at: Vector3 = p.global_position + back * 2.2
+		get_tree().create_timer(1.2).timeout.connect(func(): building.play_at(building.step_key(at), at, -10.0, 0.9))
+	_bump(0.2)
+
+## Is this something you must not paint on?
+func is_sacred(body: Object) -> bool:
+	if body == null:
+		return false
+	if body.has_meta("scare") and body.get_meta("scare") == "shrine":
+		return true
+	return body.has_meta("egg") and body.get_meta("egg") in ["photo", "tablet"]
+
+func desecrate(body: Object) -> String:
+	cursed = true
+	_bump(0.1)
+	var what := "全家福" if body.has_meta("egg") and body.get_meta("egg") == "photo" else ("祖先牌位" if body.has_meta("egg") else "神桌")
+	return "你在%s上噴了一個「拆」。\n……什麼事都沒有發生。" % what
+
+## Spraying the mirror on the roof.
+func spray_mirror() -> String:
+	if true_route and ending == "":
+		_truth()
+		return ""
+	return "噴錯了，這面牆在建照圖上。"
+
+## Spraying the newest room on the roof, when the drawing says it's legal.
+func final_is_legal() -> bool:
+	return true_route
+
+## The rangefinder: returns a fake reading in metres, or -1.
+func range_hook(hit: Dictionary, measured: float, f: int, dt: float) -> float:
+	var rising := not _was_ranging
+	_was_ranging = true
+	var col: Object = hit.get("collider")
+	if col and col.has_meta("egg") and col.get_meta("egg") == "roofmirror" and true_route:
+		_beep_t -= dt
+		if _beep_t <= 0.0:
+			_beep_t = 0.26
+			_play2d(_beep_wav, -6.0)
+		return 0.15
+	if _fake_t > 0.0:
+		_fake_t -= dt
+		return 0.15
+	if not rising or ending != "" or building.cleared_count < 1 or f < 1 or f >= building.floors:
+		return -1.0
+	if measured < 6.0 or _fake_floors.has(f):
+		return -1.0
+	# never hide a real clue: the false reading only comes on a wall that is on the drawing
+	if col and col.has_meta("anomaly"):
+		return -1.0
+	var chance := 1.0 if f == 3 else 0.35
+	_fake_floors[f] = true
+	if randf() > chance:
+		return -1.0
+	_fake_t = 1.3
+	if building.sounds.has("Breath"):
+		building.play_2d("Breath", -8.0, 1.1)
+	else:
+		building.play_2d("Whisper", -10.0, 1.3)
+	_bump(0.15)
+	if f == 3:
+		flags.range = true
+	return 0.15
+
+## What the HUD calls the floor you're on, when it isn't what it should be.
+func floor_text(y_m: float) -> String:
+	var y := y_m * 100.0
+	if _f35_on and y > 2 * building.FH + 100.0 and y < 3 * building.FH - 60.0:
+		return "3.5 樓"
+	if _ne_flipped and y < building.floors * building.FH - 40.0:
+		return "2 樓"
+	return ""
+
+func objective_text() -> String:
+	if ending == "NE":
+		return "稽查完畢。下樓，收工。"
+	if ending != "":
+		return " "
+	if true_route and _player() and _player().current_floor() >= building.floors:
+		return "頂樓好安靜。水塔旁邊那面牆，量量看。"
+	return ""
+
+func range_released() -> void:
+	_was_ranging = false
+	_fake_t = 0.0
+
+## What the permit drawing should show in red on floor f: {pos: Vector2, label: String} or {}.
+func plan_mark_for(f: int) -> Dictionary:
+	if mark.is_empty() or mark.floor != f or mark.state == "gone":
+		return {}
+	return {"pos": mark.pos, "label": "待拆"}
+
+func on_pause(open: bool) -> void:
+	var p := _player()
+	if open:
+		_pause_on = true
+		_pause_t = 0.0
+		_pause_armed = false
+		if p and ending == "" and p.current_floor() == 3:
+			for e in building.scares.effigies:
+				if (e[0] as Node3D).global_position.distance_to(p.global_position) < 4.5:
+					_pause_armed = true
+			for s in building.shrines:
+				var h: Node3D = s.host
+				if h.is_visible_in_tree() and _uncovered(s) and h.to_global(s.burner).distance_to(p.global_position) < 4.0:
+					_pause_armed = true
+		return
+	_pause_on = false
+	if _pause_fig:
+		_pause_fig.queue_free()
+		_pause_fig = null
+		if p:
+			_ash_pile(p.global_position + (-p.global_transform.basis.z) * 0.35)
+			building.play_at("Paper" if building.sounds.has("Paper") else "Whisper", p.global_position, -14.0, 0.8)
+			_bump(0.25)
+
+func _update_pause(dt: float) -> void:
+	var p := _player()
+	if not _pause_on or not _pause_armed or p == null:
+		return
+	_pause_t += dt
+	if _pause_t < 30.0:
+		return
+	var cam: Camera3D = p.cam
+	var fwd := -cam.global_transform.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	if _pause_fig == null:
+		var q := QuadMesh.new()
+		q.size = Vector2(0.75, 1.75)
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+		m.albedo_texture = _sil_fog
+		m.albedo_color = Color(0.0, 0.0, 0.0, 0.95)
+		_pause_fig = MeshInstance3D.new()
+		_pause_fig.mesh = q
+		_pause_fig.material_override = m
+		_pause_fig.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_pause_fig)
+		var from := p.global_position + Vector3.UP * 1.0
+		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + fwd * 7.0, 1 | 2))
+		var d := 7.0 if hit.is_empty() else clampf(from.distance_to(hit.position) - 0.4, 1.6, 7.0)
+		_pause_fig.global_position = p.global_position + fwd * d + Vector3.UP * 0.87
+	var to: Vector3 = p.global_position + Vector3.UP * 0.87 - _pause_fig.global_position
+	to.y = 0.0
+	if to.length() > 0.9:
+		_pause_fig.global_position += to.normalized() * dt * 0.12
+
+func _ash_pile(at: Vector3) -> void:
+	ash_piles += 1
+	var y := at.y
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at - Vector3.UP * 2.0, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		y = hit.position.y
+	var pile := Node3D.new()
+	add_child(pile)
+	pile.global_position = Vector3(at.x, y, at.z)
+	var sm := SphereMesh.new()
+	sm.radius = 0.09; sm.height = 0.06; sm.is_hemisphere = true
+	_mi(sm, _mat(Color(0.12, 0.11, 0.1), 1.0), Vector3.ZERO, pile).scale = Vector3(1, 0.5, 1)
+	for k in 6:
+		var b := BoxMesh.new()
+		b.size = Vector3(0.04, 0.002, 0.03)
+		var pm := _mat(Color(0.5, 0.36, 0.12), 1.0)
+		var bm := _mi(b, pm, Vector3(randf_range(-0.14, 0.14), 0.004, randf_range(-0.14, 0.14)), pile)
+		bm.rotation.y = randf_range(-PI, PI)
+	var ember := _mat(Color(0.2, 0.05, 0.0), 1.0)
+	ember.emission_enabled = true
+	ember.emission = Color(1.0, 0.35, 0.05)
+	ember.emission_energy_multiplier = 2.0
+	for k in 4:
+		var e := SphereMesh.new()
+		e.radius = 0.006; e.height = 0.01
+		_mi(e, ember, Vector3(randf_range(-0.05, 0.05), 0.02, randf_range(-0.05, 0.05)), pile)
+	var smoke := CPUParticles3D.new()
+	pile.add_child(smoke)
+	var sq := QuadMesh.new()
+	sq.size = Vector2(0.12, 0.12)
+	var smm := StandardMaterial3D.new()
+	smm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	smm.albedo_texture = _glow_tex()
+	smm.albedo_color = Color(0.5, 0.5, 0.5, 0.25)
+	sq.material = smm
+	smoke.mesh = sq
+	smoke.amount = 10
+	smoke.lifetime = 3.0
+	smoke.direction = Vector3.UP
+	smoke.spread = 12.0
+	smoke.gravity = Vector3(0, 0.12, 0)
+	smoke.initial_velocity_min = 0.05
+	smoke.initial_velocity_max = 0.12
+	smoke.scale_amount_min = 0.6
+	smoke.scale_amount_max = 1.6
+	smoke.emitting = true
+	get_tree().create_timer(14.0).timeout.connect(func(): if is_instance_valid(smoke): smoke.emitting = false)
+
+# ==========================================================================================
+# per frame
+# ==========================================================================================
+
+func _process(dt: float) -> void:
+	var p := _player()
+	if p == null or building == null:
+		return
+	if not _cull_done and p.cam:
+		_cull_done = true
+		p.cam.cull_mask = p.cam.cull_mask & ~L_ME
+	if get_tree().paused:
+		_update_pause(dt)
+		return
+	_t += dt
+	_me.global_position = p.global_position
+	_me.rotation.y = p.yaw
+	_update_reflection()
+	_update_peephole(p, dt)
+	_update_endings(p, dt)
+	if p.frozen or ending != "":
+		return
+	_update_paper(p, dt)
+	_update_f35(p)
+	_update_intercom(p, dt)
+	_update_meters(p, dt)
+	_update_ash(p, dt)
+	_update_mark(p, dt)
+	_update_route(p)
+
+func _update_intercom(p: Node3D, dt: float) -> void:
+	if flags.intercom:
+		return
+	if building.scares and building.scares.done.has("blackout") and p.current_floor() == 2:
+		_buzzing = true
+		_buzz_t -= dt
+		if _buzz_t <= 0.0:
+			_buzz_t = 7.0
+			_buzz()
+
+# ---------------- incense ash that grows upward ----------------
+
+func _update_ash(p: Node3D, dt: float) -> void:
+	if _ash.size() < building.shrines.size():
+		for i in range(_ash.size(), building.shrines.size()):
+			_ash.append({"t": 0.0, "away": 0.0, "state": 0, "g": 0.0, "nodes": []})
+	for i in building.shrines.size():
+		var s: Dictionary = building.shrines[i]
+		var a: Dictionary = _ash[i]
+		var host: Node3D = s.host
+		if a.state == 3 or not host.is_visible_in_tree() or not _uncovered(s):
+			continue
+		var burner: Vector3 = host.to_global(s.burner)
+		if a.state == 0:
+			var near: bool = p.global_position.distance_to(burner) < 2.8 and _seen_burner(p, burner)
+			if near:
+				a.t += dt
+				a.away = 0.0
+			else:
+				a.away += dt
+				if a.away > 1.0:
+					a.t = 0.0
+			if a.t >= 10.0:
+				a.state = 1
+				_start_ash(s, a, burner)
+		elif a.state == 1:
+			a.g = minf(1.0, a.g + dt / 6.0)
+			for n in a.nodes:
+				var col: Node3D = n
+				col.scale.y = maxf(a.g, 0.01)
+			if a.g >= 1.0:
+				a.state = 2
+				_rebar(s, a, burner)
+
+func _seen_burner(p: Node3D, at: Vector3) -> bool:
+	var cam: Camera3D = p.cam
+	var to := at - cam.global_position
+	if to.normalized().dot(-cam.global_transform.basis.z) < 0.94:
+		return false
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(cam.global_position, at, 2))
+	return hit.is_empty()
+
+## An altar you can stand in front of: its wall has come down (or it was never behind one).
+func _uncovered(s: Dictionary) -> bool:
+	var i: int = s.idx
+	return i < 0 or i >= building.anomalies.size() or building.anomalies[i].cleared
+
+func _start_ash(s: Dictionary, a: Dictionary, burner: Vector3) -> void:
+	var host: Node3D = s.host
+	var right: Vector3 = s.right
+	var top := burner + Vector3.UP * 0.24
+	var q := PhysicsRayQueryParameters3D.create(top + Vector3.UP * 0.05, top + Vector3.UP * 3.0, 1 | 2)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var ceil_y: float = (top.y + 1.6) if hit.is_empty() else hit.position.y
+	var h := maxf(0.3, ceil_y - top.y)
+	var ash := _mat(Color(0.55, 0.53, 0.5), 1.0)
+	for k in 3:
+		var pivot := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.004; cm.bottom_radius = 0.0035; cm.height = h; cm.radial_segments = 5; cm.rings = 4
+		pivot.mesh = cm
+		pivot.material_override = ash
+		add_child(pivot)
+		var base: Vector3 = top + right * ((k - 1) * 0.02)
+		# a mesh grows from its centre; offset so it grows from the stick's tip
+		var holder := Node3D.new()
+		add_child(holder)
+		holder.global_position = base
+		pivot.reparent(holder, false)
+		pivot.position = Vector3(0, h * 0.5, 0)
+		holder.scale = Vector3(1, 0.01, 1)
+		holder.rotation.z = randf_range(-0.02, 0.02)
+		a.nodes.append(holder)
+	building.play_at("Whisper", top, -14.0, 0.7)
+	_bump(0.15)
+
+func _rebar(s: Dictionary, a: Dictionary, burner: Vector3) -> void:
+	var right: Vector3 = s.right
+	for n in a.nodes:
+		(n as Node3D).queue_free()
+	a.nodes.clear()
+	var rust := _mat(Color(0.35, 0.16, 0.07), 0.9, 0.3)
+	for k in 3:
+		var base: Vector3 = burner + Vector3.UP * 0.07 + right * ((k - 1) * 0.02)
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.0045; cm.bottom_radius = 0.0045; cm.height = 0.34; cm.radial_segments = 6
+		var bar := _mi(cm, rust, base + Vector3.UP * 0.17, self)
+		bar.rotation.z = (k - 1) * 0.06
+		for r in 6:
+			var tm := TorusMesh.new()
+			tm.inner_radius = 0.0042; tm.outer_radius = 0.0062; tm.rings = 6; tm.ring_segments = 4
+			_mi(tm, rust, Vector3(0, -0.14 + r * 0.055, 0), bar)
+	var ash_fall := CPUParticles3D.new()
+	add_child(ash_fall)
+	ash_fall.global_position = burner + Vector3.UP * 1.0
+	var bq := BoxMesh.new()
+	bq.size = Vector3(0.008, 0.008, 0.008)
+	bq.material = _mat(Color(0.55, 0.53, 0.5), 1.0)
+	ash_fall.mesh = bq
+	ash_fall.amount = 40
+	ash_fall.one_shot = true
+	ash_fall.explosiveness = 0.7
+	ash_fall.lifetime = 1.6
+	ash_fall.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	ash_fall.emission_box_extents = Vector3(0.03, 0.8, 0.03)
+	ash_fall.gravity = Vector3(0, -9.8, 0)
+	ash_fall.emitting = true
+	building.play_at("Debris1" if building.sounds.has("Debris1") else "Knock", burner, -12.0, 1.4)
+	var f: int = building.floor_at(burner.y + 0.3)
+	if f == 3:
+		flags.rebar = true
+	a.state = 3
+	_bump(0.2)
+	_say("香灰沒有往下掉，一路往上長，頂到了天花板。\n……香爐裡插的不是香，是三根生鏽的鋼筋。", 6.0)
+
+# ---------------- the red figure on the permit drawing ----------------
+
+func _update_mark(p: Node3D, dt: float) -> void:
+	var f: int = p.current_floor()
+	if f != _stay_floor:
+		_stay_floor = f
+		_stay = 0.0
+	_stay += dt
+	if mark.is_empty() and f >= 1 and f < building.floors and _stay > 100.0 and building.cleared_count >= 1:
+		mark = {"floor": f, "pos": Vector2(-1.42, -3.08), "state": "wait"}
+	if mark.is_empty() or mark.state == "gone" or mark.state == "fixed":
+		return
+	var me2 := Vector2(p.global_position.x, p.global_position.z)
+	if mark.state == "wait":
+		if f == mark.floor and me2.distance_to(mark.pos) < 0.9:
+			mark.state = "follow"
+			_trail.clear()
+		return
+	# it goes where you were standing a few seconds ago
+	_trail_t -= dt
+	if _trail_t <= 0.0:
+		_trail_t = 0.25
+		if f == mark.floor:
+			_trail.append(me2)
+			if _trail.size() > 16:
+				_trail.pop_front()
+	if _trail.size() >= 12:
+		var goal: Vector2 = _trail[0]
+		mark.pos = (mark.pos as Vector2).move_toward(goal, dt * 0.45)
+	if f == mark.floor and me2.distance_to(mark.pos) < 0.45:
+		mark.state = "gone"
+		building.play_2d("Breath" if building.sounds.has("Breath") else "Whisper", -8.0, 0.95)
+		_bump(0.25)
+
+# ---------------- the roof ----------------
+
+func fragments() -> int:
+	var n := 0
+	if flags.mail: n += 1
+	if flags.intercom and flags.meter: n += 1
+	if flags.newspaper: n += 1
+	if flags.rebar and flags.range: n += 1
+	return n
+
+func _update_route(p: Node3D) -> void:
+	if true_route or cursed or p.current_floor() < building.floors:
+		return
+	if fragments() < 4:
+		return
+	true_route = true
+	if building.scares and building.scares.has_method("silence"):
+		building.scares.silence()
+	# only the wind is left
+	for n in building.find_children("*", "AudioStreamPlayer3D", true, false):
+		var ap: AudioStreamPlayer3D = n
+		if ap.stream != building.sounds.get("Wind"):
+			ap.stop()
+	for n in building.get_children():
+		if n is AudioStreamPlayer and (n as AudioStreamPlayer).stream == building.sounds.get("Ambience"):
+			(n as AudioStreamPlayer).volume_db = -20.0
+	# the rooftop rooms are drawn on the permit: the newest one included
+	for r in building.growth_rects:
+		var x0: float = r[0]; var x1: float = r[1]; var o0: float = r[2]; var o1: float = r[3]; var s: int = r[4]
+		building.add_plan(building.floors, x0, UY(s, o0), x1, UY(s, o0))
+		building.add_plan(building.floors, x0, UY(s, o1), x1, UY(s, o1))
+		building.add_plan(building.floors, x0, UY(s, o0), x0, UY(s, o1))
+		building.add_plan(building.floors, x1, UY(s, o0), x1, UY(s, o1))
+	mark = {"floor": building.floors, "pos": Vector2(_roof_mirror_c.x, _roof_mirror_c.z), "state": "fixed"}
+
+# ==========================================================================================
+# the endings
+# ==========================================================================================
+
+func _record(id: String) -> int:
+	var cf := ConfigFile.new()
+	cf.load("user://endings.cfg")
+	cf.set_value("endings", id, true)
+	cf.save("user://endings.cfg")
+	return cf.get_section_keys("endings").size()
+
+func _begin(id: String) -> void:
+	ending = id
+	var p := _player()
+	if p and p.hud:
+		p.hud.begin_ending()
+	_paper.visible = false
+
+## Fade to black and show which ending this was.
+func _card(kind: String, title: String, line: String, fade: float = 1.2) -> void:
+	var got := _record(ending)
+	_end_kind.text = kind
+	_end_title.text = title
+	_end_line.text = line
+	var touch: bool = building.player and building.player.hud and building.player.hud.touch_ui
+	_end_hint.text = "已達成結局 %d／5\n\n%s" % [got, "點一下畫面回到標題" if touch else "按任意鍵回到標題"]
+	if _end_seal:
+		_end_seal.queue_free()
+	_end_seal = FolkUI.Seal.new(title.replace("《", "").replace("》", "").left(4), 84, 0.1)
+	_end_seal.position = Vector2(540 - 84 - 40, 680 - 84 - 30)
+	_end_card.add_child(_end_seal)
+	var tw := create_tween()
+	tw.tween_property(_end_layer, "color:a", 1.0, fade)
+	tw.tween_interval(0.8)
+	tw.tween_property(_end_card, "modulate:a", 1.0, 1.0)
+	tw.tween_property(_end_box, "modulate:a", 1.0, 1.6)
+	tw.tween_interval(2.0)
+	tw.tween_callback(func():
+		_end_ready = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE)
+
+func _input(e: InputEvent) -> void:
+	if not _end_ready:
+		return
+	var go: bool = (e is InputEventKey and e.pressed and not e.echo) or (e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed) or (e is InputEventJoypadButton and e.pressed)
+	if go:
+		_end_ready = false
+		get_tree().paused = false
+		get_tree().reload_current_scene()
+
+## BE-1 《入贅》: you picked up the red envelope.
+func bad_envelope() -> void:
+	if ending != "":
+		return
+	_begin("BE1")
+	var p := _player()
+	building.story.emit("bride")
+	p.frozen = true
+	var fwd: Vector3 = -p.global_transform.basis.z
+	fwd.y = 0.0
+	var sl: Node3D = building.scares.slippers
+	if sl == null:
+		sl = building.scares._make_slippers()
+		building.scares.slippers = sl
+	var at: Vector3 = p.global_position + fwd.normalized() * 0.45
+	at.y = building.scares._ground(at)
+	sl.global_position = at
+	sl.look_at(Vector3(p.global_position.x, at.y, p.global_position.z), Vector3.UP)
+	sl.visible = true
+	var tw := create_tween()
+	tw.tween_interval(1.2)
+	tw.tween_method(func(v: float):
+		p.pitch = v
+		p._apply_look(), p.pitch, -1.05, 2.2).set_trans(Tween.TRANS_SINE)
+	tw.tween_interval(3.0)
+	tw.tween_callback(func(): _card("壞結局", "《入贅》", "你答應了。\n從今晚起，你是這棟樓的新住戶。", 2.5))
+
+## BE-3 《大凶》: the third 陰筊 in a row.
+func bad_blocks(at: Vector3) -> void:
+	if ending != "":
+		return
+	_begin("BE3")
+	var p := _player()
+	p.frozen = true
+	var f: int = building.floor_at(at.y + 0.3)
+	for fl in building.flickers:
+		var l: Light3D = fl.light
+		if is_instance_valid(l) and building.floor_at(l.global_position.y) == f:
+			fl.base = 0.0
+			fl.chaos = 0.0
+			fl.boost = 0.0
+			l.light_energy = 0.0
+			l.visible = false
+			if fl.glow:
+				fl.glow.emission_energy_multiplier = 0.0
+				fl.glow_base = 0.0
+	for a in building.anomalies:
+		if a.has("lamp") and a.lamp and is_instance_valid(a.lamp):
+			(a.lamp as Light3D).visible = false
+	building.play_2d("Click", 2.0, 0.55)
+	p.flash_out(60.0)
+	# silence: every sound in the building stops
+	for n in building.find_children("*", "AudioStreamPlayer3D", true, false):
+		(n as AudioStreamPlayer3D).stop()
+	for n in building.get_children():
+		if n is AudioStreamPlayer:
+			(n as AudioStreamPlayer).stop()
+	if p.heart:
+		p.heart.stop()
+	var back: Vector3 = p.global_transform.basis.z
+	for k in 7:
+		var d := 7.0 - k
+		var spot: Vector3 = p.global_position + back * d + Vector3.UP * 1.0 + p.global_transform.basis.x * sin(k * 1.3) * 0.6
+		get_tree().create_timer(3.0 + k * 0.85).timeout.connect(func():
+			building.play_at("Paper" if building.sounds.has("Paper") and k % 2 == 0 else "Creak", spot, -6.0 + k, randf_range(0.6, 0.75)))
+	get_tree().create_timer(3.0 + 7 * 0.85 + 0.3).timeout.connect(func():
+		_end_layer.color.a = 1.0
+		building.play_2d("DoorSlam" if building.sounds.has("DoorSlam") else "Gate", 6.0, 0.8))
+	get_tree().create_timer(3.0 + 7 * 0.85 + 2.0).timeout.connect(func():
+		_card("壞結局", "《大凶》", "三次陰筊，神明說了三次不准。\n黑暗裡，紙紮人的關節一節一節地響，越來越近。", 0.1))
+
+## The newest room on the roof came down. NE, BE-2 (TE never gets here).
+func final_cleared() -> void:
+	if ending != "":
+		return
+	_begin("BE2" if cursed else "NE")
+	if ending == "BE2":
+		get_tree().create_timer(4.0).timeout.connect(func(): _say("稽查完畢。收工。", 3.0))
+		get_tree().create_timer(7.0).timeout.connect(_be2_shake)
+	else:
+		get_tree().create_timer(4.5).timeout.connect(func(): _say("稽查完畢。\n下樓，收工。", 5.0))
+		_ne_t = 0.0
+
+func _be2_shake() -> void:
+	var p := _player()
+	p.frozen = true
+	_shake = 2.8
+	building.play_2d("Collapse", 4.0, 0.6)
+	building.play_2d("Thud", 4.0, 0.5)
+	# the last thing painted with 拆 is you
+	var tr := TextureRect.new()
+	tr.texture = _spray_tex
+	tr.modulate = Color(0.85, 0.05, 0.03, 0.0)
+	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_end_layer.get_parent().add_child(tr)
+	_end_layer.get_parent().move_child(tr, _end_layer.get_index())
+	var tw := create_tween()
+	tw.tween_property(tr, "modulate:a", 0.95, 1.4)
+	tw.tween_interval(1.4)
+	tw.tween_callback(func(): _card("壞結局", "《業障》", "最後一面牆拆完了。\n名單上還剩一個：你。", 0.4))
+
+func _update_endings(p: Node3D, dt: float) -> void:
+	if _shake > 0.0:
+		_shake -= dt
+		var k := clampf(_shake, 0.0, 1.0)
+		p.head.position = Vector3(randf_range(-0.06, 0.06) * k, p.EYE + randf_range(-0.08, 0.08) * k, 0)
+		p.roll = randf_range(-0.12, 0.12) * k
+	if ending == "NE" and not _ne_flipped:
+		_ne_t += dt
+		var rz: float = building.floors * building.FH
+		var on_mid: bool = p.global_position.y < (rz - 60.0) * 0.01 and p.global_position.y > (rz - 200.0) * 0.01 and -p.global_position.z * 100.0 > 690.0
+		if on_mid or _ne_t > 90.0:
+			# round the corner: the number on the wall says 2F again
+			_ne_flipped = true
+			(numbers[building.floors - 1] as Label3D).text = "2F"
+			get_tree().create_timer(6.0 if on_mid else 0.5).timeout.connect(func():
+				_card("普通結局", "《拆除完畢》", "稽查完畢。\n下樓的時候，樓梯間的牆上又寫著「2F」。", 2.5))
+
+## TE 《結案》: the mirror on the roof, sprayed.
+func _truth() -> void:
+	_begin("TE")
+	var p := _player()
+	building.finished = true
+	building.dawn_hold = true
+	var c: Vector3 = _roof_mirror_c
+	get_tree().create_timer(1.6).timeout.connect(func():
+		_cav_front.visible = false
+		_cav_body.collision_layer = 0
+		_skel.visible = true
+		_cav_light.light_energy = 0.35
+		building._spawn_debris(c + Vector3(0.3, -0.6, 0))
+		building.play_at("Collapse", c, 2.0)
+		_dust(c))
+	get_tree().create_timer(6.0).timeout.connect(func():
+		# the night gives way: a garbage truck, scooters, the police radio
+		for n in building.find_children("*", "AudioStreamPlayer3D", true, false):
+			var ap: AudioStreamPlayer3D = n
+			create_tween().tween_property(ap, "volume_db", -60.0, 4.0)
+		building.dawn_hold = false
+		building.dawn_rate = 1.0 / 10.0
+		if building.sounds.has("Garbage"):
+			building.play_2d("Garbage", -6.0)
+		building.story.emit("truth"))
+	for k in 4:
+		get_tree().create_timer(8.0 + k * 3.4).timeout.connect(func():
+			building.play_at("Scooter", G(-560, randf_range(-900, 900), 90), -2.0, randf_range(0.9, 1.15)))
+	get_tree().create_timer(22.0).timeout.connect(func():
+		p.frozen = true
+		var tw := create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(p.head, "position:y", 0.22, 3.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_property(p, "roll", 1.3, 3.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_method(func(v: float):
+			p.pitch = v
+			p._apply_look(), p.pitch, 0.15, 3.6))
+	get_tree().create_timer(25.8).timeout.connect(func():
+		_end_layer.color.a = 1.0
+		building.play_2d("Thud", 0.0, 0.6))
+	get_tree().create_timer(27.5).timeout.connect(_news_card)
+
+func _dust(at: Vector3) -> void:
+	var d := CPUParticles3D.new()
+	add_child(d)
+	d.global_position = at + Vector3(0.2, -0.4, 0)
+	var q := QuadMesh.new()
+	q.size = Vector2(0.6, 0.6)
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.albedo_texture = _glow_tex()
+	m.albedo_color = Color(0.62, 0.6, 0.56, 0.35)
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	q.material = m
+	d.mesh = q
+	d.amount = 40
+	d.lifetime = 5.0
+	d.one_shot = true
+	d.explosiveness = 0.8
+	d.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	d.emission_box_extents = Vector3(0.3, 1.0, 0.6)
+	d.direction = Vector3(1, 0.3, 0)
+	d.spread = 60.0
+	d.gravity = Vector3(0, -0.05, 0)
+	d.initial_velocity_min = 0.3
+	d.initial_velocity_max = 1.0
+	d.damping_min = 0.4
+	d.damping_max = 0.8
+	d.scale_amount_min = 0.8
+	d.scale_amount_max = 2.2
+	d.emitting = true
+
+func _news_card() -> void:
+	var today := Time.get_datetime_dict_from_system()
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.96, 0.95, 0.93)
+	sb.set_content_margin_all(0)
+	panel.add_theme_stylebox_override("panel", sb)
+	panel.custom_minimum_size = Vector2(700, 0)
+	panel.modulate.a = 0.0
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 0)
+	panel.add_child(col)
+	var bar := PanelContainer.new()
+	var bsb := StyleBoxFlat.new()
+	bsb.bg_color = Color(0.72, 0.06, 0.05)
+	bsb.set_content_margin_all(16)
+	bar.add_theme_stylebox_override("panel", bsb)
+	col.add_child(bar)
+	var head := Label.new()
+	head.text = "地方新聞快訊"
+	head.add_theme_font_size_override("font_size", 30)
+	head.add_theme_color_override("font_color", Color(1, 1, 1))
+	bar.add_child(head)
+	var body_m := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		body_m.add_theme_constant_override("margin_" + side, 26)
+	col.add_child(body_m)
+	var body_col := VBoxContainer.new()
+	body_col.add_theme_constant_override("separation", 14)
+	body_m.add_child(body_col)
+	var date := Label.new()
+	date.text = "%s　上午 07:42" % _roc(today)
+	date.add_theme_font_size_override("font_size", 18)
+	date.add_theme_color_override("font_color", Color(0.4, 0.4, 0.4))
+	body_col.add_child(date)
+	var title := Label.new()
+	title.text = "老公寓頂樓夾層驚見白骨　十年前失蹤稽查員尋獲"
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.custom_minimum_size = Vector2(640, 0)
+	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_color_override("font_color", Color(0.08, 0.08, 0.08))
+	body_col.add_child(title)
+	var txt := Label.new()
+	txt.text = "高雄某 40 年老公寓昨日進行頂樓違建拆除作業，怪手敲開水塔旁夾層時，驚見一具白骨，經比對證件確認為十年前失蹤的市府違建稽查員。警方目前已朝他殺方向偵辦，本案正式結案。"
+	txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	txt.custom_minimum_size = Vector2(640, 0)
+	txt.add_theme_font_size_override("font_size", 22)
+	txt.add_theme_color_override("font_color", Color(0.15, 0.15, 0.15))
+	body_col.add_child(txt)
+	_end_layer.add_child(panel)
+	# anchored at the centre and growing both ways, so it stays centred however the text wraps
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	panel.offset_left = 0
+	panel.offset_right = 0
+	panel.offset_top = 0
+	panel.offset_bottom = 0
+	var tw := create_tween()
+	tw.tween_property(panel, "modulate:a", 1.0, 1.5)
+	tw.tween_interval(11.0)
+	tw.tween_property(panel, "modulate:a", 0.0, 1.2)
+	tw.tween_callback(func():
+		panel.queue_free()
+		_card("隱藏真結局", "《結案》", "十年前走上頂樓的那個稽查員，\n終於下班了。", 0.1))
+
+# ==========================================================================================
+# sounds made on the spot
+# ==========================================================================================
+
+func _wav(samples: PackedFloat32Array, rate: int, loop: bool) -> AudioStreamWAV:
+	var data := PackedByteArray()
+	data.resize(samples.size() * 2)
+	for i in samples.size():
+		data.encode_s16(i * 2, int(clampf(samples[i], -1.0, 1.0) * 32000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = rate
+	w.stereo = false
+	w.data = data
+	if loop:
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_end = samples.size()
+	return w
+
+## 滋——: an old intercom line opening.
+func _make_static(sec: float) -> AudioStreamWAV:
+	var rate := 22050
+	var n := int(sec * rate)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / rate
+		var env := clampf(t / 0.03, 0.0, 1.0) * clampf((sec - t) / 0.15, 0.0, 1.0)
+		var noise := randf_range(-1.0, 1.0)
+		lp = lp * 0.55 + noise * 0.45
+		var hum := sin(TAU * 100.0 * t) * 0.25 + sin(TAU * 300.0 * t) * 0.1
+		var crackle := 0.8 if randf() < 0.002 else 0.0
+		s[i] = (lp * 0.45 + hum + crackle) * env * 0.7
+	return _wav(s, rate, false)
+
+func _make_beep() -> AudioStreamWAV:
+	var rate := 22050
+	var n := int(0.09 * rate)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	for i in n:
+		var t := float(i) / rate
+		s[i] = (1.0 if sin(TAU * 2700.0 * t) > 0.0 else -1.0) * 0.25 * clampf((0.09 - t) / 0.01, 0.0, 1.0)
+	return _wav(s, rate, false)
+
+## A water meter's mechanism running much too fast.
+func _make_tick() -> AudioStreamWAV:
+	var rate := 22050
+	var n := int(0.5 * rate)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	for i in n:
+		var t := float(i) / rate
+		var ph := fmod(t * 28.0, 1.0)
+		var click := exp(-ph * 60.0) * sin(TAU * 2200.0 * t)
+		var whirr := sin(TAU * 180.0 * t + sin(TAU * 7.0 * t) * 2.0) * 0.08
+		s[i] = click * 0.5 + whirr
+	return _wav(s, rate, true)

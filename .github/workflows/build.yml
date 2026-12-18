@@ -101,6 +101,13 @@ jobs:
         continue-on-error: true
         run: python3 tools/fetch_assets.py --tex 2k --model 1k
 
+      - name: Fetch real recorded sounds (Kenney CC0 and Wikimedia Commons)
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          python3 tools/fetch_sounds.py
+          ls audio/real | head -80
+
       - name: Import project
         run: |
           ~/godot/godot --headless --path . --import || true
@@ -109,9 +116,17 @@ jobs:
       - name: Smoke test (build the level and play it through)
         run: |
           ~/godot/godot --headless --path . --script res://tests/smoke.gd
+          ~/godot/godot --headless --path . --script res://tests/layout_test.gd
           ~/godot/godot --headless --path . --script res://tests/ui_test.gd
           ~/godot/godot --headless --path . --script res://tests/touch_test.gd -- --touch
           ~/godot/godot --headless --path . --script res://tests/screens_test.gd -- --touch
+
+      - name: Play every ending through (easter eggs, 3 bad endings, the normal and the true ending)
+        run: |
+          for r in be1 be2 be3 ne te; do
+            echo "== route $r"
+            timeout 600 ~/godot/godot --headless --path . --script res://tests/eggs_test.gd -- --route $r
+          done
 
       - name: Export Android APK
         env:
@@ -165,7 +180,8 @@ jobs:
           TAG="build-${GITHUB_RUN_NUMBER}"
           ASSETS="build/Weijian.apk build/Weijian-macOS.zip"
           [ -f build/shots.zip ] && ASSETS="$ASSETS build/shots.zip"
+          [ -f audio/real/credits.txt ] && cp audio/real/credits.txt build/sound-credits.txt && ASSETS="$ASSETS build/sound-credits.txt"
           gh release create "$TAG" $ASSETS \
             --title "違建 第 ${GITHUB_RUN_NUMBER} 版" \
-            --notes "自動打包：Android APK（arm64）和 Mac 版（Apple Silicon 與 Intel）。對話語音由聯發科創新基地 Breeze2-VITS 產生；場景材質與家具模型來自 Poly Haven（CC0）。安裝方式見 README。" \
+            --notes "自動打包：Android APK（arm64）和 Mac 版（Apple Silicon 與 Intel）。對話語音由聯發科創新基地 Breeze2-VITS 產生；場景材質與家具模型來自 Poly Haven（CC0）；真實錄音音效來自 Kenney（CC0）與維基共享資源，作者與授權見 sound-credits.txt。安裝方式見 README。" \
             --latest

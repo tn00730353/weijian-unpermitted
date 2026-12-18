@@ -1,244 +1,342 @@
 {
-  "speakers": {
-    "主任": {
-      "sid": 0,
-      "speed": 0.95,
-      "bus": "Radio",
-      "pitch": 1.0
-    },
-    "住戶": {
-      "sid": 1,
-      "speed": 0.82,
-      "bus": "Ghost",
-      "pitch": 0.86
-    },
-    "旁白": {
-      "sid": 0,
-      "speed": 0.88,
-      "bus": "Voice",
-      "pitch": 1.0
-    }
+ "speakers": {
+  "主任": {
+   "sid": 0,
+   "speed": 0.95,
+   "bus": "Radio",
+   "pitch": 1.0
   },
-  "lines": [
-    {
-      "id": "n_intro1",
-      "event": "intro",
-      "speaker": "旁白",
-      "text": "民國一一五年，十二月十八日，凌晨一點。"
-    },
-    {
-      "id": "n_intro2",
-      "event": "intro",
-      "speaker": "旁白",
-      "text": "這棟四層樓的公寓，是民國六十六年蓋的。\n下個月都更，明天一早，拆除隊就要進場。"
-    },
-    {
-      "id": "n_intro3",
-      "event": "intro",
-      "speaker": "旁白",
-      "text": "這四十幾年來，每一戶都在偷偷加蓋。\n陽台變成房間，樓梯間多了一道牆，\n頂樓長出一層又一層的鐵皮。"
-    },
-    {
-      "id": "n_intro4",
-      "event": "intro",
-      "speaker": "旁白",
-      "text": "你是市府委託的測量員。\n今晚，你要拿著測距儀和建照圖，\n把圖上沒有的牆一面一面找出來，噴上「拆」。"
-    },
-    {
-      "id": "n_intro5",
-      "event": "intro",
-      "speaker": "旁白",
-      "text": "住戶都搬走了。"
-    },
-    {
-      "id": "n_intro6",
-      "event": "intro",
-      "speaker": "旁白",
-      "text": "應該，都搬走了。"
-    },
-    {
-      "id": "r_start1",
-      "event": "start",
-      "speaker": "主任",
-      "text": "阿測，聽得到嗎？永泰街七十七號，今晚要量完，明天一早拆除隊就進場了。"
-    },
-    {
-      "id": "r_start2",
-      "event": "start",
-      "speaker": "主任",
-      "text": "建照圖是民國六十六年的版本。多出來的牆，一律噴拆。不要跟住戶講話。"
-    },
-    {
-      "id": "r_2f",
-      "event": "floor_1",
-      "speaker": "主任",
-      "text": "二樓開始。雷射對著牆，數字跟圖不一樣，就是違建。"
-    },
-    {
-      "id": "r_mismatch",
-      "event": "mismatch",
-      "speaker": "主任",
-      "text": "差那麼多？那面牆後面一定還有空間。噴下去。"
-    },
-    {
-      "id": "r_clear1",
-      "event": "clear_1",
-      "speaker": "主任",
-      "text": "好，一間。奇怪，頂樓好像有人在敲東西，你有聽到嗎？"
-    },
-    {
-      "id": "g_resident1",
-      "event": "resident",
-      "speaker": "住戶",
-      "text": "這是我家。你們都沒有問過我。"
-    },
-    {
-      "id": "r_resident",
-      "event": "resident",
-      "speaker": "主任",
-      "text": "你那邊有人？那棟早就沒人住了。手電筒關掉，不要讓它看到光。"
-    },
-    {
-      "id": "r_clear3",
-      "event": "clear_3",
-      "speaker": "主任",
-      "text": "這棟每拆一間，頂樓就多一間。我做二十年，沒看過這種的。"
-    },
-    {
-      "id": "g_caught",
-      "event": "caught",
-      "speaker": "住戶",
-      "text": "登記好了。你以後，就住這裡。"
-    },
-    {
-      "id": "r_respawn",
-      "event": "respawn",
-      "speaker": "主任",
-      "text": "阿測？阿測！你剛剛斷訊快一分鐘。你還在樓梯間嗎？"
-    },
-    {
-      "id": "r_final",
-      "event": "final",
-      "speaker": "主任",
-      "text": "最後一間在頂樓加蓋。量完就下來，天快亮了。"
-    },
-    {
-      "id": "g_final",
-      "event": "final",
-      "speaker": "住戶",
-      "text": "上面還有位子。一直都有位子。"
-    },
-    {
-      "id": "r_idle",
-      "event": "idle",
-      "speaker": "主任",
-      "text": "量到哪了？記得，每一間都要對建照圖。",
-      "repeat": true
-    },
-    {
-      "id": "r_idle2",
-      "event": "idle",
-      "speaker": "主任",
-      "text": "拆除隊說他們四點就到，你動作快一點。"
-    },
-    {
-      "id": "r_idle3",
-      "event": "idle",
-      "speaker": "主任",
-      "text": "你那邊訊號一直斷斷續續，是不是又走進加蓋的地方了？"
-    },
-    {
-      "id": "g_whisper1",
-      "event": "near",
-      "speaker": "住戶",
-      "text": "拖鞋不要亂放。",
-      "repeat": true
-    },
-    {
-      "id": "g_whisper2",
-      "event": "near",
-      "speaker": "住戶",
-      "text": "阿嬤還在睡，你小聲一點。",
-      "repeat": true
-    },
-    {
-      "id": "g_whisper3",
-      "event": "near",
-      "speaker": "住戶",
-      "text": "門口那個拆字，是誰寫的？",
-      "repeat": true
-    },
-    {
-      "id": "g_whisper4",
-      "event": "near",
-      "speaker": "住戶",
-      "text": "鞋子脫在外面。"
-    },
-    {
-      "id": "g_whisper5",
-      "event": "near",
-      "speaker": "住戶",
-      "text": "我們繳了四十年的房屋稅。"
-    },
-    {
-      "id": "g_whisper6",
-      "event": "near",
-      "speaker": "住戶",
-      "text": "那面牆，是我先生一塊磚一塊磚砌的。"
-    },
-    {
-      "id": "r_3f",
-      "event": "floor_2",
-      "speaker": "主任",
-      "text": "三樓了。聽說這層有一戶，一家人在裡面打了三十年麻將。"
-    },
-    {
-      "id": "r_4f",
-      "event": "floor_3",
-      "speaker": "主任",
-      "text": "四樓的鐵窗都往外推了五十公分，那也算違建，量一下。"
-    },
-    {
-      "id": "r_roof",
-      "event": "floor_4",
-      "speaker": "主任",
-      "text": "頂樓是重點。鐵皮屋一間連一間，你自己小心，不要踩到浪板。"
-    },
-    {
-      "id": "r_clear2",
-      "event": "clear_2",
-      "speaker": "主任",
-      "text": "第二間。你有沒有覺得，樓梯好像比剛剛多了一階？"
-    },
-    {
-      "id": "r_clear4",
-      "event": "clear_4",
-      "speaker": "主任",
-      "text": "剩沒幾間了。頂樓那邊的燈，剛剛自己亮了。"
-    },
-    {
-      "id": "g_mahjong",
-      "event": "mahjong",
-      "speaker": "住戶",
-      "text": "三缺一。你要不要坐下來？"
-    },
-    {
-      "id": "r_mahjong",
-      "event": "mahjong",
-      "speaker": "主任",
-      "text": "什麼聲音？那層的住戶，十年前就搬走了。"
-    },
-    {
-      "id": "g_tv",
-      "event": "tv",
-      "speaker": "住戶",
-      "text": "八點檔還沒演完，不要關。"
-    },
-    {
-      "id": "r_end",
-      "event": "ending",
-      "speaker": "主任",
-      "text": "阿測，拆除隊說，名單上多了一戶。戶長的名字，是你。"
-    }
-  ]
+  "住戶": {
+   "sid": 1,
+   "speed": 0.82,
+   "bus": "Ghost",
+   "pitch": 0.86
+  },
+  "旁白": {
+   "sid": 0,
+   "speed": 0.88,
+   "bus": "Voice",
+   "pitch": 1.0
+  },
+  "歐巴桑": {
+   "sid": 1,
+   "speed": 1.0,
+   "bus": "Radio",
+   "pitch": 1.06,
+   "label": "對講機"
+  },
+  "新娘": {
+   "sid": 1,
+   "speed": 0.8,
+   "bus": "Ghost",
+   "pitch": 1.1
+  },
+  "無線電": {
+   "sid": 0,
+   "speed": 1.05,
+   "bus": "Radio",
+   "pitch": 0.9,
+   "label": "無線電"
+  }
+ },
+ "lines": [
+  {
+   "id": "n_intro1",
+   "event": "intro",
+   "speaker": "旁白",
+   "text": "民國一一五年，十二月十八日，凌晨一點。"
+  },
+  {
+   "id": "n_intro2",
+   "event": "intro",
+   "speaker": "旁白",
+   "text": "這棟四層樓的公寓，是民國六十六年蓋的。\n下個月都更，明天一早，拆除隊就要進場。"
+  },
+  {
+   "id": "n_intro3",
+   "event": "intro",
+   "speaker": "旁白",
+   "text": "這四十幾年來，每一戶都在偷偷加蓋。\n陽台變成房間，樓梯間多了一道牆，\n頂樓長出一層又一層的鐵皮。"
+  },
+  {
+   "id": "n_intro4",
+   "event": "intro",
+   "speaker": "旁白",
+   "text": "你是市府委託的測量員。\n今晚，你要拿著測距儀和建照圖，\n把圖上沒有的牆一面一面找出來，噴上「拆」。"
+  },
+  {
+   "id": "n_intro5",
+   "event": "intro",
+   "speaker": "旁白",
+   "text": "住戶都搬走了。"
+  },
+  {
+   "id": "n_intro6",
+   "event": "intro",
+   "speaker": "旁白",
+   "text": "應該，都搬走了。"
+  },
+  {
+   "id": "r_start1",
+   "event": "start",
+   "speaker": "主任",
+   "text": "阿測，聽得到嗎？永泰街七十七號，今晚要量完，明天一早拆除隊就進場了。"
+  },
+  {
+   "id": "r_start2",
+   "event": "start",
+   "speaker": "主任",
+   "text": "建照圖是民國六十六年的版本。多出來的牆，一律噴拆。不要跟住戶講話。"
+  },
+  {
+   "id": "r_2f",
+   "event": "floor_1",
+   "speaker": "主任",
+   "text": "二樓開始。雷射對著牆，數字跟圖不一樣，就是違建。"
+  },
+  {
+   "id": "r_mismatch",
+   "event": "mismatch",
+   "speaker": "主任",
+   "text": "差那麼多？那面牆後面一定還有空間。噴下去。"
+  },
+  {
+   "id": "r_clear1",
+   "event": "clear_1",
+   "speaker": "主任",
+   "text": "好，一間。奇怪，頂樓好像有人在敲東西，你有聽到嗎？"
+  },
+  {
+   "id": "g_resident1",
+   "event": "clear_1",
+   "speaker": "住戶",
+   "text": "這是我家。你們都沒有問過我。"
+  },
+  {
+   "id": "r_resident",
+   "event": "clear_1",
+   "speaker": "主任",
+   "text": "你那邊什麼聲音？那棟早就沒人住了。聽到有人叫你，不要回頭。"
+  },
+  {
+   "id": "r_clear3",
+   "event": "clear_3",
+   "speaker": "主任",
+   "text": "這棟每拆一間，頂樓就多一間。我做二十年，沒看過這種的。"
+  },
+  {
+   "id": "g_caught",
+   "event": "caught",
+   "speaker": "住戶",
+   "text": "登記好了。你以後，就住這裡。"
+  },
+  {
+   "id": "r_respawn",
+   "event": "respawn",
+   "speaker": "主任",
+   "text": "阿測？阿測！你剛剛斷訊快一分鐘。你還在樓梯間嗎？"
+  },
+  {
+   "id": "r_final",
+   "event": "final",
+   "speaker": "主任",
+   "text": "最後一間在頂樓加蓋。量完就下來，天快亮了。"
+  },
+  {
+   "id": "g_final",
+   "event": "final",
+   "speaker": "住戶",
+   "text": "上面還有位子。一直都有位子。"
+  },
+  {
+   "id": "r_idle",
+   "event": "idle",
+   "speaker": "主任",
+   "text": "量到哪了？記得，每一間都要對建照圖。",
+   "repeat": true
+  },
+  {
+   "id": "r_idle2",
+   "event": "idle",
+   "speaker": "主任",
+   "text": "拆除隊說他們四點就到，你動作快一點。"
+  },
+  {
+   "id": "r_idle3",
+   "event": "idle",
+   "speaker": "主任",
+   "text": "你那邊訊號一直斷斷續續，是不是又走進加蓋的地方了？"
+  },
+  {
+   "id": "g_whisper1",
+   "event": "near",
+   "speaker": "住戶",
+   "text": "拖鞋不要亂放。",
+   "repeat": true
+  },
+  {
+   "id": "g_whisper2",
+   "event": "near",
+   "speaker": "住戶",
+   "text": "阿嬤還在睡，你小聲一點。",
+   "repeat": true
+  },
+  {
+   "id": "g_whisper3",
+   "event": "near",
+   "speaker": "住戶",
+   "text": "門口那個拆字，是誰寫的？",
+   "repeat": true
+  },
+  {
+   "id": "g_whisper4",
+   "event": "near",
+   "speaker": "住戶",
+   "text": "鞋子脫在外面。"
+  },
+  {
+   "id": "g_whisper5",
+   "event": "near",
+   "speaker": "住戶",
+   "text": "我們繳了四十年的房屋稅。"
+  },
+  {
+   "id": "g_whisper6",
+   "event": "near",
+   "speaker": "住戶",
+   "text": "那面牆，是我先生一塊磚一塊磚砌的。"
+  },
+  {
+   "id": "r_3f",
+   "event": "floor_2",
+   "speaker": "主任",
+   "text": "三樓了。聽說這層有一戶，一家人在裡面打了三十年麻將。"
+  },
+  {
+   "id": "r_4f",
+   "event": "floor_3",
+   "speaker": "主任",
+   "text": "四樓的鐵窗都往外推了五十公分，那也算違建，量一下。"
+  },
+  {
+   "id": "r_roof",
+   "event": "floor_4",
+   "speaker": "主任",
+   "text": "頂樓是重點。鐵皮屋一間連一間，你自己小心，不要踩到浪板。"
+  },
+  {
+   "id": "r_clear2",
+   "event": "clear_2",
+   "speaker": "主任",
+   "text": "第二間。你有沒有覺得，樓梯好像比剛剛多了一階？"
+  },
+  {
+   "id": "r_clear4",
+   "event": "clear_4",
+   "speaker": "主任",
+   "text": "剩沒幾間了。頂樓那邊的燈，剛剛自己亮了。"
+  },
+  {
+   "id": "g_mahjong",
+   "event": "mahjong",
+   "speaker": "住戶",
+   "text": "三缺一。你要不要坐下來？"
+  },
+  {
+   "id": "r_mahjong",
+   "event": "mahjong",
+   "speaker": "主任",
+   "text": "什麼聲音？那層的住戶，十年前就搬走了。"
+  },
+  {
+   "id": "g_tv",
+   "event": "tv",
+   "speaker": "住戶",
+   "text": "八點檔還沒演完，不要關。"
+  },
+  {
+   "id": "r_end",
+   "event": "ending",
+   "speaker": "主任",
+   "text": "阿測，辛苦了。報告明天再交，下樓收工吧。"
+  },
+  {
+   "id": "g_slam",
+   "event": "slam",
+   "speaker": "住戶",
+   "text": "出去的時候，門要關。"
+  },
+  {
+   "id": "r_blackout",
+   "event": "blackout",
+   "speaker": "主任",
+   "text": "那層的電我們上禮拜就斷了。誰把燈打開的？"
+  },
+  {
+   "id": "g_blackout",
+   "event": "blackout",
+   "speaker": "住戶",
+   "text": "噓，在念經了，你不要出聲。"
+  },
+  {
+   "id": "g_phone",
+   "event": "phone",
+   "speaker": "住戶",
+   "text": "你在我家做什麼？"
+  },
+  {
+   "id": "g_envelope",
+   "event": "envelope",
+   "speaker": "住戶",
+   "text": "收了，你就是我們家的人了。"
+  },
+  {
+   "id": "r_envelope",
+   "event": "envelope",
+   "speaker": "主任",
+   "text": "你撿了什麼？地上的東西不要亂撿，放回去。"
+  },
+  {
+   "id": "g_yinjiao",
+   "event": "yinjiao",
+   "speaker": "住戶",
+   "text": "神明都說不行了，你還要拆？"
+  },
+  {
+   "id": "o_intercom",
+   "event": "intercom",
+   "speaker": "歐巴桑",
+   "text": "不好意思喔，我剛看你上來，你後面跟著的那位也是市政府的嗎？"
+  },
+  {
+   "id": "b_bride",
+   "event": "bride",
+   "speaker": "新娘",
+   "text": "謝謝你答應。"
+  },
+  {
+   "id": "b_bride2",
+   "event": "bride",
+   "speaker": "新娘",
+   "text": "嘻嘻……以後就是一家人了。"
+  },
+  {
+   "id": "r_be2",
+   "event": "be2",
+   "speaker": "主任",
+   "text": "阿測，拆除隊說，名單上多了一戶。戶長的名字，是你。"
+  },
+  {
+   "id": "t_truth1",
+   "event": "truth",
+   "speaker": "無線電",
+   "text": "指揮中心呼叫，永泰街七十七號頂樓夾層發現白骨，請鑑識組到場。"
+  },
+  {
+   "id": "t_truth2",
+   "event": "truth",
+   "speaker": "無線電",
+   "text": "收到。救護車不用了，通知市府那邊派人來認。"
+  }
+ ]
 }

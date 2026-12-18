@@ -34,11 +34,13 @@ var flashlight_on := true
 var ranging := false
 var range_info := {}               # what the rangefinder is reading this frame
 var fear := 0.0
+var roll := 0.0                  # the camera tips over (the true ending)
 var frozen := true                 # until the title screen is dismissed
 var _step_t := 0.0
 var _bob := 0.0
 var _grace := 0.0
 var _flash_flicker := 0.0
+var _flash_out := 0.0             # the torch dies for a moment (scares.gd)
 var _last_floor := 0
 
 func _ready() -> void:
@@ -138,7 +140,7 @@ func _apply_look() -> void:
 func _sync_cam(interpolated: bool = true) -> void:
 	var t := get_global_transform_interpolated() if interpolated and is_inside_tree() else global_transform
 	var yb := Basis(Vector3.UP, yaw)
-	cam.global_transform = Transform3D(yb * Basis(Vector3.RIGHT, pitch), t.origin + yb * head.position)
+	cam.global_transform = Transform3D(yb * Basis(Vector3.RIGHT, pitch) * Basis(Vector3.BACK, roll), t.origin + yb * head.position)
 
 func _process(_dt: float) -> void:
 	# touch look every rendered frame, not every physics tick
@@ -180,6 +182,11 @@ func use() -> void:
 		return
 	if ranging:
 		var hit := _ray(2.6, 2)
+		# an altar, a tablet, a family photo: in front of the wall, and the paint goes on them
+		var h1 := _ray(2.6, 1)
+		if not h1.is_empty() and h1.collider and (h1.collider.has_meta("egg") or h1.collider.has_meta("scare")):
+			if hit.is_empty() or cam.global_position.distance_to(h1.position) < cam.global_position.distance_to(hit.position):
+				hit = h1
 		if hit.is_empty():
 			_say("太遠了，走近一點再噴。", 1.6)
 			return
@@ -239,7 +246,7 @@ func _physics_process(dt: float) -> void:
 		if _step_t <= 0.0:
 			_step_t = 1.25 if not sprint else 1.5
 			if building:
-				building.play_at("Footstep", global_position, -10.0 if not crouching else -20.0, randf_range(0.85, 1.1))
+				building.play_at(building.step_key(global_position), global_position, (-4.0 if sprint else -9.0) if not crouching else -19.0, randf_range(0.92, 1.06))
 	else:
 		_bob = lerpf(_bob, roundf(_bob / PI) * PI, dt * 6.0)
 	head.position.y = lerpf(head.position.y, eye + sin(_bob * 2.0) * 0.03 * minf(hv / 2.0, 1.0), dt * 10.0)
@@ -275,11 +282,16 @@ func _update_tools(dt: float) -> void:
 			flash.set_meta("dim", randf() < fear * 0.6)
 		if flash.get_meta("dim", false):
 			e *= randf_range(0.0, 0.25)
+	if _flash_out > 0.0:
+		_flash_out -= dt
+		e *= randf_range(0.0, 0.08) if _flash_out > 0.15 else 0.5
 	flash.light_energy = lerpf(flash.light_energy, e, minf(1.0, dt * 30.0))
 	flash.visible = flash.light_energy > 0.02
 
 	ranging = Input.is_action_pressed("range") or (hud != null and hud.touch_range)
 	range_info = {}
+	if not ranging and building and building.eggs:
+		building.eggs.range_released()
 	if not ranging or building == null:
 		laser.visible = false
 		laser_dot.visible = false
@@ -298,6 +310,13 @@ func _update_tools(dt: float) -> void:
 	_draw_laser(emit, p, true)
 	var measured := Vector2(p.x - from.x, p.z - from.z).length()
 	var info := {"ok": true, "measured": measured, "plan": -1.0, "diff": 0.0, "mismatch": false, "ghost": false, "steep": false}
+	if building.eggs:
+		var fake: float = building.eggs.range_hook(hit, measured, current_floor(), dt)
+		if fake >= 0.0:
+			info.fake = true
+			info.measured = fake
+			range_info = info
+			return
 	if hit.collider is Area3D:
 		info.ghost = true
 		range_info = info
@@ -361,11 +380,10 @@ func _plan_distance(o: Vector2, d: Vector2, f: int) -> float:
 # ------------------------------------------------------------------------------------------
 
 func _update_fear(dt: float) -> void:
+	# nothing hunts you here: the building's unease (scares.gd) sets the heartbeat
 	var target := 0.0
-	if building and building.resident and is_instance_valid(building.resident):
-		var r: Node3D = building.resident
-		var d := r.global_position.distance_to(global_position + Vector3.UP)
-		target = clampf(1.0 - (d - 1.2) / 9.0, 0.0, 1.0)
+	if building and building.scares:
+		target = building.scares.unease
 	fear = move_toward(fear, target, dt * (0.8 if target > fear else 0.25))
 	if heart:
 		heart.volume_db = lerpf(-40.0, 2.0, fear) if fear > 0.05 else -60.0
@@ -384,6 +402,10 @@ func caught() -> void:
 	if building:
 		building.play_2d("Stinger", 0.0)
 	caught_by_resident.emit()
+
+## Torch dies for a few seconds, then stutters back.
+func flash_out(seconds: float) -> void:
+	_flash_out = maxf(_flash_out, seconds)
 
 ## After the "you're now a resident" screen: back to the stair landing of this floor.
 func respawn() -> void:

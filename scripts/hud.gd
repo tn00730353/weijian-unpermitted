@@ -54,6 +54,13 @@ var safe_margins := Vector4.ZERO      # left, top, right, bottom in canvas units
 var safe_override := Vector4(-1, -1, -1, -1)   # tests set this to fake a notch
 var _obj_t := 0.0
 var _ending := false
+# how-to-play cards: each stays up until you've done what it asks
+var tut_panel: Control
+var tut_label: Label
+var tut_step := -1
+var _tut_t := 0.0
+var _tut_seen_mismatch := false
+var _tut_plan_opened := false
 
 const VIGNETTE := """
 shader_type canvas_item;
@@ -76,6 +83,7 @@ func _ready() -> void:
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = FolkUI.theme()
 	add_child(root)
 
 	vignette = ColorRect.new()
@@ -94,10 +102,15 @@ func _ready() -> void:
 	crosshair.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_offsets(crosshair, Vector2(-20, -24), Vector2(40, 40))
 
-	floor_label = _label("", 22, Color(0.95, 0.9, 0.75, 0.9))
-	floor_label.position = Vector2(28, 22)
-	objective = _label("", 19, Color(0.92, 0.92, 0.88, 0.85))
-	objective.position = Vector2(28, 54)
+	# the floor number sits on a scrap of red paper, like the numbers painted on stair landings
+	floor_label = _label("", 26, FolkUI.GOLD_INK)
+	floor_label.add_theme_stylebox_override("normal", FolkUI.red_paper(Vector4(22, 6, 22, 8)))
+	floor_label.position = Vector2(22, 16)
+	objective = _label("", 19, Color(0.94, 0.92, 0.86, 0.92))
+	objective.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+	objective.add_theme_constant_override("shadow_offset_x", 1)
+	objective.add_theme_constant_override("shadow_offset_y", 1)
+	objective.position = Vector2(28, 72)
 	objective.size = Vector2(720, 80)
 	objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
@@ -118,6 +131,23 @@ func _ready() -> void:
 	msg_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 	msg_label.add_theme_constant_override("shadow_offset_x", 2)
 	msg_label.add_theme_constant_override("shadow_offset_y", 2)
+
+	# how-to-play cards: dark lacquer so the words stay readable, with a red talisman tab 須知
+	var tp := Panel.new()
+	tp.add_theme_stylebox_override("panel", FolkUI.lacquer())
+	tut_panel = tp
+	tut_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tut_panel.position = Vector2(20, 150)
+	tut_panel.size = Vector2(640, 160)
+	tut_panel.visible = false
+	root.add_child(tut_panel)
+	var tab := FolkUI.Couplet.new("須知", 38, 160)
+	tab.position = Vector2(0, 0)
+	tut_panel.add_child(tab)
+	tut_label = _label("", 18, Color(0.97, 0.95, 0.88), tut_panel)
+	tut_label.position = Vector2(52, 12)
+	tut_label.size = Vector2(576, 136)
+	tut_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 	plan_view = PlanView.new()
 	plan_view.hud = self
@@ -181,6 +211,7 @@ func _ready() -> void:
 	if building:
 		building.message.connect(show_message)
 		building.ending_started.connect(_on_ending)
+		building.story.connect(_on_story)
 	if player:
 		player.caught_by_resident.connect(_on_caught)
 
@@ -245,8 +276,25 @@ func _build_title() -> void:
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 14)
 	title_layer.add_child(box)
+	# a door couplet on either side, and the cross banner above, as on any old flat's door
+	for side in [-1, 1]:
+		var cp := FolkUI.Couplet.new("此屋有主莫擅入" if side > 0 else "違者必拆不留情", 76, 500)
+		cp.set_anchors_preset(Control.PRESET_CENTER_RIGHT if side > 0 else Control.PRESET_CENTER_LEFT)
+		_offsets(cp, Vector2(-132 if side > 0 else 56, -250), Vector2(76, 500))
+		cp.rotation = 0.012 * side
+		title_layer.add_child(cp)
+	var banner := _label("百　無　禁　忌", 26, FolkUI.GOLD_INK, box)
+	banner.add_theme_stylebox_override("normal", FolkUI.red_paper(Vector4(40, 6, 40, 10)))
+	banner.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var t := _label("違　建", 96, Color(0.82, 0.08, 0.06), box)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_color_override("font_shadow_color", Color(0.3, 0.0, 0.0, 0.8))
+	t.add_theme_constant_override("shadow_offset_x", 3)
+	t.add_theme_constant_override("shadow_offset_y", 3)
+	var seal := FolkUI.Seal.new("違建查報", 70, -0.12)
+	seal.position = Vector2(640, 10)
+	t.add_child(seal)
 	var t2 := _label("UNPERMITTED", 22, Color(0.8, 0.78, 0.72), box)
 	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var story := _label("一棟會自己長出房間的老公寓", 24, Color(0.9, 0.88, 0.82), box)
@@ -254,9 +302,9 @@ func _build_title() -> void:
 	story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var ctl := ""
 	if touch_ui:
-		ctl = "左邊拖動：走路　右邊拖動：看\n按住「測距」對牆，數字跟建照圖不一樣就按「噴漆」\n手電筒會讓它找到你"
+		ctl = "左邊拖動：走路　右邊拖動：看\n按住「測距」對牆，數字跟建照圖不一樣就按「噴漆」\n地上的紅包不要撿"
 	else:
-		ctl = "WASD 移動　滑鼠 看　Shift 跑　Ctrl 蹲　空白鍵 跳\n按住右鍵 測距　E 噴漆 / 開門　F 手電筒　Tab 建照圖\n手電筒會讓它找到你"
+		ctl = "WASD 移動　滑鼠 看　Shift 跑　Ctrl 蹲　空白鍵 跳\n按住右鍵 測距　E 噴漆 / 開門　F 手電筒　Tab 建照圖\n地上的紅包不要撿"
 	var c := _label(ctl, 18, Color(0.7, 0.7, 0.66), box)
 	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var row := HBoxContainer.new()
@@ -405,6 +453,8 @@ func open_pause() -> void:
 	if menu and not menu.visible and not _ending:
 		touch_hidden(true)
 		menu.open(true)
+		if building and building.eggs:
+			building.eggs.on_pause(true)
 
 func touch_hidden(h: bool) -> void:
 	if touch:
@@ -412,6 +462,8 @@ func touch_hidden(h: bool) -> void:
 
 func _on_menu_closed() -> void:
 	touch_hidden(false)
+	if building and building.eggs and started:
+		building.eggs.on_pause(false)
 
 func _unhandled_input(e: InputEvent) -> void:
 	# a tap or click on the title screen (outside the buttons) starts the game
@@ -471,6 +523,8 @@ func floor_changed(f: int) -> void:
 
 func toggle_plan() -> void:
 	plan_view.visible = not plan_view.visible
+	if plan_view.visible:
+		_tut_plan_opened = true
 	if building:
 		building.play_2d("Click", -14.0, 1.4)
 	plan_view.queue_redraw()
@@ -494,14 +548,85 @@ func _process(dt: float) -> void:
 		var f: int = player.current_floor()
 		floor_label.text = "頂樓" if f >= building.floors else "%d 樓" % (f + 1)
 		objective.text = building.objective(f)
+		if building.eggs:
+			var ft: String = building.eggs.floor_text(player.global_position.y)
+			if ft != "":
+				floor_label.text = ft
+			var ob: String = building.eggs.objective_text()
+			if ob != "":
+				objective.text = ob
 	if plan_view.visible:
 		plan_view.queue_redraw()
 	_update_range()
+	_update_tutorial(dt)
 	crosshair.visible = started and not _ending
+	floor_label.visible = started
+	objective.visible = started
 	if _intro_i >= 0 and not _intro_voice.playing:
 		_intro_t -= dt
 		if _intro_t <= 0.0:
 			_next_card()
+
+func _on_story(ev: String) -> void:
+	if ev == "mismatch":
+		_tut_seen_mismatch = true
+
+## What each card says, with the keys or buttons for this device.
+func _tut_text(i: int) -> String:
+	var k := func(keys: String, btn: String) -> String: return "「%s」" % btn if touch_ui else keys
+	match i:
+		0:
+			return "怎麼玩 1/6\n你是市府的違建稽查員。這棟樓的住戶早就遷走，可是房間還在自己長出來。\n先爬樓梯上到二樓。"
+		1:
+			return "怎麼玩 2/6\n打開建照圖（%s）。圖上畫的是合法的牆，圖上沒有的就是違建。" % k.call("Tab", "建照圖")
+		2:
+			return "怎麼玩 3/6\n按住測距（%s）對著牆。量到的距離比建照圖短，代表中間多了一面牆，畫面下方會變紅。" % k.call("按住右鍵", "測距")
+		3:
+			return "怎麼玩 4/6\n走到那面多出來的牆前面，噴上「拆」（%s）。" % k.call("E 或左鍵", "噴漆")
+		4:
+			return "怎麼玩 5/6\n牆一拆，這棟樓就開始不對勁。沒有東西會追你，但東西會在你轉身時移動。\n地上的紅包不要撿。拆出來的神桌可以擲筊問神（%s）。" % k.call("E", "噴漆／開門")
+		5:
+			return "怎麼玩 6/6\n一層清完，往上的鐵門就會打開。一路清到頂樓，那裡還有一間建照圖上沒有的房間。"
+	return ""
+
+func _update_tutorial(dt: float) -> void:
+	if not started or _ending or building == null or player == null:
+		tut_panel.visible = false
+		return
+	var f: int = player.current_floor()
+	if tut_step < 0:
+		tut_step = 0
+	var done := false
+	match tut_step:
+		0:
+			done = f >= 1
+		1:
+			done = _tut_plan_opened
+		2:
+			done = _tut_seen_mismatch or building.cleared_count > 0
+		3:
+			done = building.cleared_count > 0
+		4:
+			_tut_t += dt
+			done = _tut_t > 16.0
+		5:
+			_tut_t += dt
+			done = _tut_t > 12.0 or f >= 2
+		_:
+			tut_panel.visible = false
+			return
+	if done:
+		tut_step += 1
+		_tut_t = 0.0
+		if tut_step <= 5:
+			building.play_2d("Click", -16.0, 1.6)
+	if tut_step > 5:
+		tut_panel.visible = false
+		return
+	var t := _tut_text(tut_step)
+	if tut_label.text != t:
+		tut_label.text = t
+	tut_panel.visible = not plan_view.visible
 
 func _update_range() -> void:
 	if player == null or not player.ranging or _ending:
@@ -517,6 +642,12 @@ func _update_range() -> void:
 		hint_label.text = ""
 		return
 	var m: float = r.measured
+	if r.get("fake", false):
+		# 0.15 m: something is standing right in front of the laser
+		range_label.text = "測距 %.2f m" % m
+		range_label.add_theme_color_override("font_color", red)
+		hint_label.text = ""
+		return
 	if r.ghost:
 		range_label.text = "測距 %.2f m　｜　那裡什麼都沒有" % m
 		range_label.add_theme_color_override("font_color", red)
@@ -546,6 +677,7 @@ func _on_caught() -> void:
 	var f: int = player.current_floor() if player else 0
 	caught_label.text = "你已被登記為本戶住戶\n\n高雄市苓雅區永泰街七十七號%s" % ("頂樓" if f >= building.floors else "%d樓" % (f + 1))
 	var tw := create_tween()
+	tw.tween_interval(0.7)    # its face first (scares.gd), then the dark
 	tw.tween_property(caught_layer, "color:a", 1.0, 0.35)
 	tw.parallel().tween_property(caught_label, "modulate:a", 1.0, 0.8)
 	tw.tween_interval(2.8)
@@ -554,27 +686,18 @@ func _on_caught() -> void:
 	tw.parallel().tween_property(caught_layer, "color:a", 0.0, 1.4)
 
 func _on_ending() -> void:
+	begin_ending()
+
+## An ending has started (eggs.gd draws the rest): the controls go away.
+func begin_ending() -> void:
 	_ending = true
 	if touch:
 		touch.visible = false
-	var lines := [
-		"天亮了。",
-		"巷口傳來垃圾車的〈給愛麗絲〉。",
-		"頂樓的加蓋一間一間塌下去，\n像從來沒有蓋過。",
-		"測量報告送出去了。\n本棟違建：全數查報。",
-		"……但測量報告上，四樓多了一戶：\n你的名字。",
-	]
-	var tw := create_tween()
-	tw.tween_interval(6.0)
-	tw.tween_property(end_layer, "color:a", 0.9, 5.0)
-	for l in lines:
-		tw.tween_callback(func(): end_label.text = l)
-		tw.tween_property(end_label, "modulate:a", 1.0, 1.2)
-		tw.tween_interval(3.2)
-		tw.tween_property(end_label, "modulate:a", 0.0, 1.0)
-	tw.tween_callback(_final_card)
-	tw.tween_property(end_label, "modulate:a", 1.0, 2.0)
-	tw.tween_callback(func(): Input.mouse_mode = Input.MOUSE_MODE_VISIBLE)
+	plan_view.visible = false
+	if tut_panel:
+		tut_panel.visible = false
+	range_label.text = ""
+	hint_label.text = ""
 
 
 func _final_card() -> void:
@@ -588,6 +711,21 @@ func _final_card() -> void:
 
 class PlanView extends Control:
 	var hud
+
+	## A hand-drawn red person, the way an inspector marks something to come down.
+	func _red_figure(c: Vector2, s: float) -> void:
+		var red := Color(0.8, 0.05, 0.04, 0.9)
+		var h := s * 1.1
+		var w := 2.2
+		var j := func(v: Vector2) -> Vector2:
+			return v + Vector2(sin(v.y * 0.7) * 1.2, cos(v.x * 0.9) * 1.0)
+		draw_arc(c + Vector2(0, -h * 0.42), h * 0.13, 0.2, TAU + 0.1, 18, red, w)
+		draw_line(j.call(c + Vector2(0, -h * 0.29)), j.call(c + Vector2(0.5, h * 0.12)), red, w)
+		draw_line(j.call(c + Vector2(0, -h * 0.2)), j.call(c + Vector2(-h * 0.22, -h * 0.02)), red, w)
+		draw_line(j.call(c + Vector2(0, -h * 0.2)), j.call(c + Vector2(h * 0.22, h * 0.0)), red, w)
+		draw_line(j.call(c + Vector2(0.5, h * 0.12)), j.call(c + Vector2(-h * 0.16, h * 0.46)), red, w)
+		draw_line(j.call(c + Vector2(0.5, h * 0.12)), j.call(c + Vector2(h * 0.15, h * 0.47)), red, w)
+		draw_string(get_theme_default_font(), c + Vector2(h * 0.24, -h * 0.25), "待拆", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, red)
 
 	func _draw() -> void:
 		if hud == null or hud.building == null or hud.player == null:
@@ -626,6 +764,11 @@ class PlanView extends Control:
 				var q: Vector2 = to_screen.call(Vector2(c.x, c.z))
 				draw_line(q + Vector2(-7, -7), q + Vector2(7, 7), Color(0.85, 0.05, 0.05), 3.0)
 				draw_line(q + Vector2(-7, 7), q + Vector2(7, -7), Color(0.85, 0.05, 0.05), 3.0)
+		# someone drew a figure on the drawing, in red: 待拆
+		if b.eggs:
+			var mk: Dictionary = b.eggs.plan_mark_for(f)
+			if not mk.is_empty():
+				_red_figure(to_screen.call(mk.pos), s)
 		# you
 		var pp: Vector3 = p.global_position
 		var me: Vector2 = to_screen.call(Vector2(pp.x, pp.z))

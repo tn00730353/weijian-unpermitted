@@ -76,7 +76,8 @@ func _say(l: Dictionary) -> void:
 	var secs: float = 1.6 + l.text.length() * 0.2
 	if stream:
 		secs = stream.get_length() + 0.7
-		var pitch: float = sp.get("pitch", 1.0)
+		# the speaker's pitch is already in the recording (tools/make_voices.py keeps the timing)
+		var pitch := 1.0
 		if sp.get("bus", "") == "Radio":
 			if building:
 				building.play_2d("Click", -12.0, 1.8)
@@ -95,7 +96,7 @@ func _say(l: Dictionary) -> void:
 				_ghost2d.pitch_scale = pitch
 				_ghost2d.play()
 	if hud:
-		var who: String = l.speaker
+		var who: String = sp.get("label", l.speaker)
 		if who == "主任":
 			who = "主任（無線電）"
 		hud.subtitle(who, l.text, secs)

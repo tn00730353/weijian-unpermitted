@@ -6,3 +6,4 @@ voice/*.wav
 voice/*.wav.import
 hd/
 __pycache__/
+audio/real/

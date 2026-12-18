@@ -38,6 +38,12 @@ var dawn := 0.0
 var resident: Node3D = null
 var player: Node3D = null
 var sounds := {}
+var scares: Node = null
+var eggs: Node = null              # easter eggs, memory fragments and the five endings (eggs.gd)
+var shrines: Array = []            # {host, burner, right, fwd, idx}: burner in host space
+var growth_rects: Array = []       # [x0, x1, o0, o1, side] per rooftop module
+var dawn_hold := false
+var dawn_rate := 1.0 / 14.0
 var debris: Array = []
 var _shadow_budget := 18
 var _spray_tex: Texture2D = null
@@ -134,6 +140,7 @@ func urbox(key: String, side: int, x0: float, x1: float, o0: float, o1: float, z
 ## face is the plan direction (x = depth, y = across) its front looks to. Returns false when
 ## this build has no such model, so the caller can build its own furniture instead.
 var props_placed := 0
+var placed_props: Array = []    # {name, bb} for every imported prop (tests/layout_test.gd checks them)
 func prop(name: String, x0: float, x1: float, y0: float, y1: float, z0: float, face: Vector2,
 		h: float = 0.0, collide: bool = true, grow: float = 1.15) -> Node3D:
 	var ps := lib.hd_scene(name)
@@ -163,6 +170,7 @@ func prop(name: String, x0: float, x1: float, y0: float, y1: float, z0: float, f
 	if collide and bb.size.y > 0.25:
 		world.col_box(L_WORLD, bb.position + Vector3(0.02, 0.0, 0.02), bb.end - Vector3(0.02, 0.0, 0.02))
 	inst.set_meta("top", bb.end.y * 100.0)
+	placed_props.append({"name": name, "bb": bb, "node": inst})
 	var small := bb.size.length() < 0.8
 	for mi in inst.find_children("*", "GeometryInstance3D", true, false):
 		var g := mi as GeometryInstance3D
@@ -408,12 +416,52 @@ func play_2d(key: String, db: float = 0.0, pitch: float = 1.0) -> void:
 	p.play()
 	p.finished.connect(p.queue_free)
 
+const Scooter := preload("res://scripts/scooter.gd")
+
+const SOUND_KEYS := ["Ambience", "Fluorescent", "Heartbeat", "Footstep", "Spray", "Collapse", "Stinger", "Whisper", "Gate",
+	"Click", "Creak", "Garbage", "Drip", "FanHum", "TVStatic", "Mahjong", "Tiles", "Pump", "Wind", "Scooter", "Dog", "Knock",
+	"Knock2", "DoorSlam", "Thud", "Debris1", "Debris2", "Debris3", "Footsteps_Run", "Scream", "Breath", "PowerDown", "Phone", "Chant", "Suona", "Paper", "WoodDrop",
+	"Step_Concrete_0", "Step_Concrete_1", "Step_Concrete_2", "Step_Concrete_3", "Step_Concrete_4",
+	"Step_Wood_0", "Step_Wood_1", "Step_Wood_2", "Step_Wood_3", "Step_Wood_4"]
+## When a recorded sound couldn't be fetched, which synthesised one stands in.
+const SOUND_FALLBACK := {"DoorSlam": "Gate", "Scream": "Stinger", "PowerDown": "Click", "Knock2": "Knock", "Thud": "Knock",
+	"Breath": "Whisper", "Chant": "Whisper", "WoodDrop": "Knock", "Phone": "", "Suona": "", "Paper": "", "Footsteps_Run": "", "Debris1": "", "Debris2": "", "Debris3": ""}
+var real_sounds := 0
+var step_variants := {"Concrete": 0, "Wood": 0}
+
+## Recorded sounds (audio/real, fetched at build time) win over the synthesised ones in audio/.
 func _load_sounds() -> void:
-	for n in ["Ambience", "Fluorescent", "Heartbeat", "Footstep", "Spray", "Collapse", "Stinger", "Whisper", "Gate", "Click", "Creak", "Garbage",
-			"Drip", "FanHum", "TVStatic", "Mahjong", "Tiles", "Pump", "Wind", "Scooter", "Dog", "Knock"]:
-		var path := "res://audio/S_%s.wav" % n
-		if ResourceLoader.exists(path):
-			sounds[n] = load(path)
+	for n in SOUND_KEYS:
+		var real := "res://audio/real/S_%s.wav" % n
+		var synth := "res://audio/S_%s.wav" % n
+		if ResourceLoader.exists(real):
+			sounds[n] = load(real)
+			real_sounds += 1
+		elif ResourceLoader.exists(synth):
+			sounds[n] = load(synth)
+	for n in SOUND_FALLBACK:
+		var alt: String = SOUND_FALLBACK[n]
+		if not sounds.has(n) and alt != "" and sounds.has(alt):
+			sounds[n] = sounds[alt]
+	for kind in step_variants:
+		var k := 0
+		while sounds.has("Step_%s_%d" % [kind, k]):
+			k += 1
+		step_variants[kind] = k
+
+## Footstep for where you're standing: wood inside the flats, concrete on the stairs, street and roof.
+func step_key(pos: Vector3) -> String:
+	var lat := absf(pos.x * 100.0)
+	var depth := -pos.z * 100.0
+	var f := floor_at(pos.y + 0.3)
+	var kind := "Wood" if (f >= 1 and f < floors and lat > SH + 10.0 and depth > 0.0 and depth < DEPTH) else "Concrete"
+	var n: int = step_variants[kind]
+	if n == 0:
+		kind = "Concrete" if kind == "Wood" else "Wood"
+		n = step_variants[kind]
+	if n == 0:
+		return "Footstep"
+	return "Step_%s_%d" % [kind, rng.randi() % n]
 
 # ------------------------------------------------------------------------------------------
 # doors
@@ -470,7 +518,14 @@ func build(is_mobile: bool) -> void:
 	build_roof()
 	world.finalize(self)
 	sound_2d_loop("Ambience", -6.0)
-	print("違建: building ready, %d anomalies, %d plan lines, %d HD props, %d HD assets" % [anomalies.size(), plan.size(), props_placed, lib.hd_count()])
+	scares = preload("res://scripts/scares.gd").new()
+	scares.building = self
+	add_child(scares)
+	eggs = preload("res://scripts/eggs.gd").new()
+	eggs.name = "Eggs"
+	eggs.building = self
+	add_child(eggs)
+	print("違建: building ready, %d anomalies, %d plan lines, %d HD props, %d HD assets, %d recorded sounds" % [anomalies.size(), plan.size(), props_placed, lib.hd_count(), real_sounds])
 
 func sound_2d_loop(key: String, db: float) -> void:
 	if not sounds.has(key):
@@ -579,44 +634,20 @@ func wire(a: Vector3, b: Vector3, sag: float) -> void:
 		prev = p
 
 func scooter(x: float, y: float, dir: float) -> void:
-	var col: String = ["PlasticRed", "White", "PlasticBlue", "Black", "PaintYellow"][rng.randi() % 5]
 	var X := func(o: float) -> float: return x + o * dir
-	# wheels with hubs
-	for wx in [X.call(-58), X.call(60)]:
-		cy("Rubber", wx, y - 5, 19, wx, y + 5, 19, 19, 0, null, 16)
-		cy("Steel", wx, y - 6, 19, wx, y + 6, 19, 8, 0, null, 10)
-	# floorboard and the rounded rear body (a capsule) with the seat on top
-	bx("Black", X.call(-22), X.call(30), y - 15, y + 15, 22, 28, L_WORLD)
-	cy(col, X.call(-70), y, 50, X.call(-12), y, 54, 18, L_WORLD, null, 14)
-	sp(col, X.call(-70), y, 50, 18)
-	sp(col, X.call(-12), y, 54, 18)
-	cy("Black", X.call(-66), y, 71, X.call(-14), y, 74, 8.5, 0, null, 10)
-	sp("Black", X.call(-66), y, 71, 8.5)
-	sp("Black", X.call(-14), y, 74, 8.5)
-	# leg shield and front apron up to the handlebar
-	cy(col, X.call(34), y, 26, X.call(46), y, 96, 15, L_WORLD, null, 14)
-	sp(col, X.call(46), y, 96, 15)
-	cy(col, X.call(30), y, 26, X.call(34), y, 26, 15, 0, null, 14)
-	# fork, front mudguard, headlight, handlebar, mirrors
-	cy("Steel", X.call(50), y, 92, X.call(60), y, 20, 2.4)
-	sp(col, X.call(60), y, 34, 11)
-	sp("White", X.call(56), y, 100, 6)
-	cy("Black", X.call(44), y - 34, 108, X.call(44), y + 34, 108, 1.6)
-	for side in [-1.0, 1.0]:
-		cy("Rubber", X.call(44), y + side * 34, 108, X.call(44), y + side * 26, 108, 2.4)
-		cy("Steel", X.call(44), y + side * 27, 108, X.call(40), y + side * 32, 132, 0.8)
-		cy("Black", X.call(40), y + side * 32, 131, X.call(40), y + side * 32, 140, 5, 0, null, 10)
-	# exhaust, tail light, plate, kickstand
-	cy("Steel", X.call(-80), y + 15, 24, X.call(-34), y + 15, 26, 5, 0, null, 10)
-	bx("PlasticRed", X.call(-90), X.call(-86), y - 8, y + 8, 52, 58, 0)
-	bx("White", X.call(-92), X.call(-90), y - 11, y + 11, 30, 42, 0)
-	cy("Steel", X.call(-20), y - 15, 22, X.call(-30), y - 24, 0, 1.2)
+	var side_stand := rng.randf() < 0.55
+	var paint := rng.randi() % 7
+	Scooter.place(self, G(x, y, -0.8 if side_stand else 0.0), dir, paint, side_stand)
+	# something to bump into
+	var a := G(X.call(-106), y - 20, 0)
+	var c := G(X.call(62), y + 20, 95)
+	world.col_box(L_WORLD, Vector3(minf(a.x, c.x), minf(a.y, c.y), minf(a.z, c.z)), Vector3(maxf(a.x, c.x), maxf(a.y, c.y), maxf(a.z, c.z)))
 	# sometimes a helmet hangs off a mirror or sits on the seat
 	var r := rng.randf()
 	if r < 0.35:
-		sp(["White", "PlasticRed", "Black"][rng.randi() % 3], X.call(-40), y, 88, 13)
+		sp(["White", "PlasticRed", "Black"][rng.randi() % 3], X.call(-40), y, 92, 13)
 	elif r < 0.6:
-		sp(["White", "PaintYellow"][rng.randi() % 2], X.call(40), y + 36, 122, 12)
+		sp(["White", "PaintYellow"][rng.randi() % 2], X.call(40), y + 31, 124, 12)
 
 func _row(face_x: float, dir: float, y0: float, y1: float, salt: int) -> void:
 	var y := y0
@@ -666,15 +697,12 @@ func build_neighbour(face_x: float, dir: float, y0: float, y1: float, nf: int, v
 			var r := rng.randf()
 			var key := "WindowWarm" if r < 0.22 else ("WindowCool" if r < 0.3 else ("WindowDim" if r < 0.38 else "Glass"))
 			var zc := f * FH + 155.0
-			if key == "Glass":
-				world.quad("Black", G(xf + dir * 0.5, wy, zc), 1.5, 1.2, yaw_dir(facing))
-			else:
-				world.quad(key, G(xf + dir * 0.5, wy, zc), 1.5, 1.2, yaw_dir(facing))
-			bx("Steel", xf, xf + dir * 3, wy - 78, wy + 78, zc - 64, zc - 58)
-			if rng.randf() < 0.55:
+			var caged := rng.randf() < 0.55
+			facade_window(xf, dir, wy, zc, 150.0, 120.0, key, not caged)
+			if caged:
 				build_cage(xf, dir, wy - 85, wy + 85, f * FH + 85, 150)
-			elif rng.randf() < 0.5:
-				bx("White", xf, xf + dir * 30, wy + 90, wy + 160, f * FH + 70, f * FH + 125)
+			if rng.randf() < 0.5:
+				window_ac(xf, dir, wy + (125.0 if rng.randf() < 0.5 else -125.0), f * FH + 70.0)
 			wy += rng.randf_range(260.0, 340.0)
 		bx("Concrete", xf + dir * 8, xf, ya, yb, (f + 1) * FH - 20, (f + 1) * FH + 4)
 	# parapet, water tanks and the odd rooftop addition
@@ -693,6 +721,55 @@ func build_neighbour(face_x: float, dir: float, y0: float, y1: float, nf: int, v
 		var sy := yb - 60.0
 		bx("Black", xf + dir * 120, xf, sy - 6, sy + 6, FH + 40, FH + 360)
 		world.quad("WindowCool" if variant % 2 == 0 else "WindowWarm", G(xf + dir * 60, sy - 7, FH + 200), 1.0, 3.0, Vector3(0, 0, 0) + yaw_dir(-90.0))
+
+## A real window on a neighbour's tiled face: aluminium sliding frame with a centre mullion,
+## glass (lit or dark), half-drawn curtains when lit, a concrete sill, and the small cast
+## rain hood (雨遮) over it, stained where the water runs off.
+func facade_window(xf: float, dir: float, wy: float, zc: float, w: float, h: float, key: String, hood: bool) -> void:
+	var facing := 180.0 if dir < 0 else 0.0
+	var n := yaw_dir(facing)
+	var hw := w * 0.5
+	var hh := h * 0.5
+	# glass or the lit room behind it
+	world.quad("Black" if key == "Glass" else key, G(xf + dir * 0.6, wy, zc), w * 0.01, h * 0.01, n)
+	if key != "Glass":
+		# curtains part-drawn from both sides
+		var cl := rng.randf_range(0.15, 0.4) * w
+		var cr := rng.randf_range(0.1, 0.35) * w
+		var ck: String = ["Quilt", "Fabric", "PaintWhite", "PlasticBlue"][rng.randi() % 4]
+		world.quad(ck, G(xf + dir * 1.0, wy - hw + cl * 0.5, zc), cl * 0.01, h * 0.01, n)
+		world.quad(ck, G(xf + dir * 1.0, wy + hw - cr * 0.5, zc), cr * 0.01, h * 0.01, n)
+	# aluminium frame: outer frame, mullion, the two sashes overlapping
+	var al := "Steel"
+	bx(al, xf, xf + dir * 5, wy - hw - 4, wy - hw, zc - hh - 4, zc + hh + 4, 0)
+	bx(al, xf, xf + dir * 5, wy + hw, wy + hw + 4, zc - hh - 4, zc + hh + 4, 0)
+	bx(al, xf, xf + dir * 5, wy - hw - 4, wy + hw + 4, zc + hh, zc + hh + 4, 0)
+	bx(al, xf, xf + dir * 5, wy - hw - 4, wy + hw + 4, zc - hh - 4, zc - hh, 0)
+	bx(al, xf, xf + dir * 3, wy - 2, wy + 2, zc - hh, zc + hh, 0)
+	bx(al, xf + dir * 2, xf + dir * 4, wy - 4, wy - 1, zc - hh, zc + hh, 0)
+	# sill
+	bx("Concrete", xf, xf + dir * 9, wy - hw - 10, wy + hw + 10, zc - hh - 10, zc - hh - 4, 0)
+	if hood:
+		# 雨遮: a thin slab sloping out, with a drip edge, and a rust-dark streak under each end
+		slope_prism("Concrete", minf(xf, xf + dir * 42), maxf(xf, xf + dir * 42), wy - hw - 18, wy + hw + 18,
+			zc + hh + 12, zc + hh + 12, (zc + hh + 22) if dir > 0 else (zc + hh + 17), (zc + hh + 17) if dir > 0 else (zc + hh + 22))
+		bx("Concrete", xf + dir * 38, xf + dir * 42, wy - hw - 18, wy + hw + 18, zc + hh + 7, zc + hh + 12, 0)
+		if rng.randf() < 0.35:
+			decal("T_Grime_D.png", xf, wy + (hw + 8) * (1.0 if rng.randf() < 0.5 else -1.0), zc - 30, Vector3(dir, 0, 0), 40, h + 60, 0.75)
+
+## 窗型冷氣: a window air conditioner on an angle-iron bracket, louvred grille, drip line below.
+func window_ac(xf: float, dir: float, wy: float, z0: float) -> void:
+	var out := dir * 46.0
+	bx("PaintWhite", xf, xf + out, wy - 33, wy + 33, z0, z0 + 42, 0)
+	for k in 6:
+		var zz := z0 + 6 + k * 6
+		bx("Iron", xf + out, xf + out + dir * 1.2, wy - 28, wy + 28, zz, zz + 2.5, 0)
+	# bracket and the rusty drip stain on the wall under it
+	for e in [-1.0, 1.0]:
+		bx("Iron", xf, xf + out, wy + e * 28 - 1.5, wy + e * 28 + 1.5, z0 - 4, z0, 0)
+		cy("Iron", xf, wy + e * 28, z0 - 40, xf + out * 0.9, wy + e * 28, z0 - 2, 1.0)
+	if rng.randf() < 0.4:
+		decal("T_Mould_D.png", xf, wy + 20, z0 - 50, Vector3(dir, 0, 0), 30, 90, 0.7)
 
 func build_cage(face_x: float, dir: float, y0: float, y1: float, z0: float, h: float, b: MeshBuilder = null) -> void:
 	var out := face_x + dir * 45.0
@@ -1024,6 +1101,30 @@ func build_shrine(idx: int, center: Vector3, facing: float, with_bed: bool, bed_
 		_obox(b, "White", bc + Vector3.UP * 0.45 - fwd * 0.75, fwd, right, 30, 60, 12, 0)
 		_obox(b, "PlasticRed", bc + Vector3.UP * 0.02 + right * 0.6 - fwd * 0.4, fwd, right, 26, 10, 3, 0)
 	b.finalize(host)
+	# press use at the altar to throw the moon blocks (scares.gd)
+	var ask := StaticBody3D.new()
+	ask.collision_layer = L_WORLD
+	ask.set_meta("scare", "shrine")
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(absf(right.x) * 1.0 + absf(fwd.x) * 0.06, 0.5, absf(right.z) * 1.0 + absf(fwd.z) * 0.06)
+	cs.shape = bs
+	ask.add_child(cs)
+	host.add_child(ask)
+	ask.position = P.call(27, 0, 70)
+	ask.set_meta("drop_local", P.call(70, 0, 0.5))
+	shrines.append({"host": host, "burner": P.call(8, 0, 100), "right": right, "fwd": fwd, "idx": idx})
+	# the ancestor tablet and the portrait on the shelf: things you must not paint on
+	var tab := StaticBody3D.new()
+	tab.collision_layer = L_WORLD
+	tab.set_meta("egg", "tablet")
+	var tcs := CollisionShape3D.new()
+	var tbs := BoxShape3D.new()
+	tbs.size = Vector3(absf(right.x) * 0.5 + absf(fwd.x) * 0.06, 0.6, absf(right.z) * 0.5 + absf(fwd.z) * 0.06)
+	tcs.shape = tbs
+	tab.add_child(tcs)
+	host.add_child(tab)
+	tab.position = P.call(-21, 0, 160)
 	if idx >= 0 and idx < anomalies.size():
 		anomalies[idx]["lamp"] = lamp
 	if not mobile:
@@ -1301,6 +1402,7 @@ func build_roof() -> void:
 		var o1 := 290.0
 		var h := 228.0 + m * 7.0
 		var last := m == n - 1
+		growth_rects.append([x0, x1, o0, o1, ya])
 		var skin := "Plaster" if last else ("TinBlue" if m % 2 == 0 else "TinGreen")
 		ubx("Concrete", ya, x0, x1, o0, o1, rz, rz + 6, L_WORLD, b)
 		wall_y(skin, x0, x0 + 5, UY(ya, o0), UY(ya, o1), rz, rz + h, [], -1, L_WORLD, b)
@@ -1429,6 +1531,10 @@ func objective(pf: int) -> String:
 
 ## Door or gate interaction. Returns a message ("" if fine), or null when the body isn't a door.
 func interact(body: Object) -> Variant:
+	if body != null and body.has_meta("egg") and eggs:
+		return eggs.use(body.get_meta("egg"), body)
+	if body != null and body.has_meta("scare") and scares:
+		return scares.use(body.get_meta("scare"), body)
 	if body == null or not body.has_meta("door"):
 		return null
 	var d: Dictionary = doors[body.get_meta("door")]
@@ -1450,6 +1556,11 @@ func anomaly_of(body: Object) -> int:
 ## Spray 拆 on a wall. Returns the message for the player.
 func spray(hit_pos: Vector3, normal: Vector3, body: Object) -> String:
 	var idx := anomaly_of(body)
+	if eggs and eggs.ending != "":
+		return ""
+	if eggs and idx >= 0 and anomalies[idx].final and eggs.final_is_legal():
+		play_at("Click", hit_pos, -10.0, 1.4)
+		return "對照建照圖……這面牆畫在圖上。是合法的。\n不對的，是別的東西。"
 	var decal := Decal.new()
 	if _spray_tex == null:
 		_spray_tex = load("res://textures/T_Spray_D.png")
@@ -1471,6 +1582,13 @@ func spray(hit_pos: Vector3, normal: Vector3, body: Object) -> String:
 	var fwd := side.cross(up).normalized()
 	decal.global_transform.basis = Basis(side, up, fwd)
 	play_at("Spray", hit_pos, 0.0)
+	if eggs and body and body.has_meta("egg") and body.get_meta("egg") == "roofmirror":
+		var mm: String = eggs.spray_mirror()
+		if mm != "":
+			disturb(hit_pos, 15.0, 0.9)
+		return mm
+	if eggs and eggs.is_sacred(body):
+		return eggs.desecrate(body)
 	if idx < 0:
 		if resident and resident.has_method("provoke"):
 			resident.provoke(hit_pos)
@@ -1494,10 +1612,17 @@ func _clear(idx: int) -> void:
 	for b in a.bodies:
 		b.collision_layer = 0
 	play_at("Collapse", c, 2.0)
+	for k in 3:
+		var key := "Debris%d" % (k + 1)
+		if sounds.has(key):
+			get_tree().create_timer(0.15 + k * 0.35 + rng.randf() * 0.2).timeout.connect(
+				func(): play_at(key, c + Vector3(rng.randf_range(-0.8, 0.8), -0.6, rng.randf_range(-0.8, 0.8)), 0.0, rng.randf_range(0.8, 1.0)))
 	if a.has("lamp") and a.lamp:
 		get_tree().create_timer(8.0).timeout.connect(_lamp_out.bind(a.lamp))
 	if a.final:
 		_start_ending()
+		if eggs:
+			eggs.final_cleared()
 		return
 	cleared_count += 1
 	_reveal_growth(cleared_count)
@@ -1507,12 +1632,14 @@ func _clear(idx: int) -> void:
 	var roof := G(900, -380, floors * FH + 120)
 	for k in 3:
 		get_tree().create_timer(3.0 + k * 0.7).timeout.connect(func(): play_at("Gate", roof, 2.0, 0.45))
-	if resident == null:
-		message.emit("牆後面原本有人住。\n你聽見它從床上坐起來。\n——手電筒的光會讓它找到你。", 7.0)
-		get_tree().create_timer(0.1).timeout.connect(func(): _spawn_resident(a))
+	if cleared_count == 1:
+		message.emit("牆後面原本有人住。\n床還是溫的，神桌上的香還在燒。\n——這棟樓，開始不對勁了。", 7.0)
+		if scares:
+			scares.wake()
 	else:
-		resident.provoke(c)
 		get_tree().create_timer(2.2).timeout.connect(func(): message.emit(a.note, 5.0))
+	if scares:
+		scares.unease = minf(1.0, scares.unease + 0.2)
 	if remaining_on(a.floor) == 0:
 		for d in doors:
 			if d.gate and d.lock == a.floor:
@@ -1532,16 +1659,6 @@ func _lamp_out(lamp: OmniLight3D) -> void:
 			if fl.glow:
 				fl.glow.emission_energy_multiplier = 0.0
 				fl.glow_base = 0.0
-
-func _spawn_resident(a: Dictionary) -> void:
-	var r: Node3D = preload("res://scripts/resident.gd").new()
-	r.building = self
-	r.player = player
-	add_child(r)
-	var far_side := -1 if rng.randf() < 0.5 else 1
-	r.global_position = G(DEPTH - 100, UY(far_side, 300), a.floor * FH + 110)
-	resident = r
-	get_tree().create_timer(6.0).timeout.connect(func(): story.emit("resident"))
 
 func _spawn_debris(c: Vector3) -> void:
 	for i in (10 if mobile else 22):
@@ -1573,7 +1690,7 @@ func _reveal_growth(count: int) -> void:
 	growth_shown = maxi(growth_shown, mini(count, growth.size()))
 
 func _start_ending() -> void:
-	get_tree().create_timer(4.0).timeout.connect(func(): story.emit("ending"))
+	get_tree().create_timer(4.0).timeout.connect(func(): story.emit("be2" if eggs and eggs.cursed else "ending"))
 	finished = true
 	if resident and resident.has_method("banish"):
 		resident.banish()
@@ -1624,8 +1741,8 @@ func _process(dt: float) -> void:
 		l.light_energy = fl.base * k
 		if fl.glow:
 			fl.glow.emission_energy_multiplier = fl.glow_base * k
-	if finished and dawn < 1.0:
-		dawn = minf(1.0, dawn + dt / 14.0)
+	if finished and dawn < 1.0 and not dawn_hold:
+		dawn = minf(1.0, dawn + dt * dawn_rate)
 	_ambient_events(dt)
 
 ## Now and then: a scooter down 永泰街, a dog streets away, a knock from inside the wall.
@@ -1654,7 +1771,7 @@ func _ambient_events(dt: float) -> void:
 		var back: Vector3 = player.global_transform.basis.z
 		play_at("Knock", pp + back * 1.6 + Vector3(0, 1.3, 0), -6.0, rng.randf_range(0.9, 1.05))
 
-## How dark it is around a point (0 = lit, 1 = dark). Used by the resident to decide whether to show itself.
+## How dark it is around a point (0 = lit, 1 = dark).
 func flickering_near(pos: Vector3, radius: float) -> bool:
 	for fl in flickers:
 		var l: Light3D = fl.light
