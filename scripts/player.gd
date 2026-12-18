@@ -30,6 +30,8 @@ var invert_y := false
 var touch_move := Vector2.ZERO     # set by the HUD joystick
 var touch_look := Vector2.ZERO     # accumulated by the HUD look pad
 var crouching := false
+var crouch_toggled := false        # phones: 蹲 is a tap to toggle
+var want_jump := false             # phones: 跳 sets this, the next physics tick jumps
 var flashlight_on := true
 var ranging := false
 var range_info := {}               # what the rangefinder is reading this frame
@@ -165,8 +167,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		_apply_look()
 	elif e.is_action_pressed("flashlight"):
 		toggle_flashlight()
+	elif e.is_action_pressed("spray"):
+		spray()
 	elif e.is_action_pressed("interact"):
-		use()
+		open()
 	elif e.is_action_pressed("plan"):
 		if hud:
 			hud.toggle_plan()
@@ -176,23 +180,33 @@ func toggle_flashlight() -> void:
 	if building:
 		building.play_2d("Click", -8.0, 1.0 if flashlight_on else 0.85)
 
-## E / tap: spray when the rangefinder is up, otherwise open doors.
+## Old single button: spray when the rangefinder is up, otherwise open doors (tests, gamepads).
 func use() -> void:
+	if ranging:
+		spray()
+	else:
+		open()
+
+## 噴漆: spray 拆 on what is in front of you. The rangefinder does not have to be up.
+func spray() -> void:
 	if frozen or building == null:
 		return
-	if ranging:
-		var hit := _ray(2.6, 2)
-		# an altar, a tablet, a family photo: in front of the wall, and the paint goes on them
-		var h1 := _ray(2.6, 1)
-		if not h1.is_empty() and h1.collider and (h1.collider.has_meta("egg") or h1.collider.has_meta("scare")):
-			if hit.is_empty() or cam.global_position.distance_to(h1.position) < cam.global_position.distance_to(hit.position):
-				hit = h1
-		if hit.is_empty():
-			_say("太遠了，走近一點再噴。", 1.6)
-			return
-		var msg: String = building.spray(hit.position, hit.normal, hit.collider)
-		if msg != "":
-			_say(msg, 3.5)
+	var hit := _ray(2.6, 2)
+	# an altar, a tablet, a family photo: in front of the wall, and the paint goes on them
+	var h1 := _ray(2.6, 1)
+	if not h1.is_empty() and h1.collider and (h1.collider.has_meta("egg") or h1.collider.has_meta("scare")):
+		if hit.is_empty() or cam.global_position.distance_to(h1.position) < cam.global_position.distance_to(hit.position):
+			hit = h1
+	if hit.is_empty():
+		_say("太遠了，走近一點再噴。", 1.6)
+		return
+	var msg: String = building.spray(hit.position, hit.normal, hit.collider)
+	if msg != "":
+		_say(msg, 3.5)
+
+## 開門: doors, gates, the things you can pick up or ask.
+func open() -> void:
+	if frozen or building == null:
 		return
 	var h := _ray(2.2, 1 | 2)
 	if h.is_empty():
@@ -200,6 +214,14 @@ func use() -> void:
 	var r = building.interact(h.collider)
 	if r is String and r != "":
 		_say(r, 2.5)
+
+## 蹲 on phones: one tap down, one tap up.
+func toggle_crouch() -> void:
+	crouch_toggled = not crouch_toggled
+
+## 跳 on phones.
+func jump() -> void:
+	want_jump = true
 
 func _say(t: String, s: float) -> void:
 	if hud:
@@ -221,7 +243,7 @@ func _physics_process(dt: float) -> void:
 	var inp := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	if touch_move.length() > 0.05:
 		inp = touch_move.limit_length(1.0)
-	crouching = Input.is_action_pressed("crouch")
+	crouching = Input.is_action_pressed("crouch") or crouch_toggled
 	var sprint := Input.is_action_pressed("sprint") and not crouching
 	var spd := CROUCH if crouching else (RUN if sprint else WALK)
 	if ranging:
@@ -230,8 +252,11 @@ func _physics_process(dt: float) -> void:
 	dir.y = 0.0
 	if not is_on_floor():
 		velocity.y -= 9.8 * dt
-	elif Input.is_action_just_pressed("jump") and not crouching:
+	elif (Input.is_action_just_pressed("jump") or want_jump) and not crouching:
 		velocity.y = JUMP
+	if want_jump and crouch_toggled:
+		crouch_toggled = false     # 跳 while crouched: stand up first
+	want_jump = false
 	var target := dir * spd
 	var acc := 10.0 if is_on_floor() else 2.0
 	velocity.x = move_toward(velocity.x, target.x, acc * spd * dt)

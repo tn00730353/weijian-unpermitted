@@ -225,12 +225,28 @@ func update_safe_area() -> void:
 		var win := Vector2(DisplayServer.window_get_size())
 		var wpos := Vector2(DisplayServer.window_get_position())
 		var safe := Rect2(DisplayServer.get_display_safe_area())
+		var k := get_viewport().get_visible_rect().size / win if win.x > 0.0 and win.y > 0.0 else Vector2.ONE
 		if win.x > 0.0 and win.y > 0.0 and safe.size.x > 0.0:
-			var k := get_viewport().get_visible_rect().size / win
 			m = Vector4(maxf(safe.position.x - wpos.x, 0.0) * k.x, maxf(safe.position.y - wpos.y, 0.0) * k.y,
 				maxf(wpos.x + win.x - safe.end.x, 0.0) * k.x, maxf(wpos.y + win.y - safe.end.y, 0.0) * k.y)
-		# a little room for rounded corners even where the system reports none
-		m = Vector4(maxf(m.x, 24.0), maxf(m.y, 8.0), maxf(m.z, 24.0), maxf(m.w, 8.0))
+		# the camera hole itself, wherever the phone says it is (some phones leave it out of the safe area)
+		for cut in DisplayServer.get_display_cutouts():
+			var r := Rect2(cut)
+			r.position -= wpos
+			var pad := 12.0
+			if r.get_center().x < win.x * 0.5 and r.size.y < win.y * 0.8:
+				m.x = maxf(m.x, (r.end.x + pad) * k.x)
+			elif r.get_center().x >= win.x * 0.5 and r.size.y < win.y * 0.8:
+				m.z = maxf(m.z, (win.x - r.position.x + pad) * k.x)
+			if r.get_center().y < win.y * 0.5 and r.size.x < win.x * 0.8 and r.size.y < win.y * 0.3:
+				m.y = maxf(m.y, (r.end.y + pad) * k.y)
+		# Turning the phone round moves the hole to the other side; and some phones report nothing.
+		# Keep the same room on both long edges, at least as much as a typical punch-hole camera needs.
+		var vw := get_viewport().get_visible_rect().size.x
+		var side := maxf(maxf(m.x, m.z), vw * 0.045)
+		m = Vector4(side, maxf(m.y, 8.0), side, maxf(m.w, 10.0))
+	if m == safe_margins and root.offset_left == m.x:
+		return
 	safe_margins = m
 	root.offset_left = m.x
 	root.offset_top = m.y
@@ -302,9 +318,9 @@ func _build_title() -> void:
 	story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var ctl := ""
 	if touch_ui:
-		ctl = "左邊拖動：走路　右邊拖動：看\n按住「測距」對牆，數字跟建照圖不一樣就按「噴漆」\n地上的紅包不要撿"
+		ctl = "左邊拖動：走路　右邊拖動：看　「跳」「蹲」在旁邊\n按住「測距」對牆，數字跟建照圖不一樣就按「噴漆」；門和神桌按「開門」\n地上的紅包不要撿"
 	else:
-		ctl = "WASD 移動　滑鼠 看　Shift 跑　Ctrl 蹲　空白鍵 跳\n按住右鍵 測距　E 噴漆 / 開門　F 手電筒　Tab 建照圖\n地上的紅包不要撿"
+		ctl = "WASD 移動　滑鼠 看　Shift 跑　Ctrl 蹲　空白鍵 跳\n按住右鍵 測距　左鍵或 Q 噴漆　E 開門　F 手電筒　Tab 建照圖\n地上的紅包不要撿"
 	var c := _label(ctl, 18, Color(0.7, 0.7, 0.66), box)
 	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var row := HBoxContainer.new()
@@ -318,7 +334,7 @@ func _build_title() -> void:
 		b.custom_minimum_size = Vector2(200, 72)
 		b.pressed.connect(pair[1])
 		row.add_child(b)
-	var go := _label("點「開始」，或點畫面任何地方" if touch_ui else "按任意鍵開始", 20, Color(1, 1, 1), box)
+	var go := _label("點「開始」，或點畫面任何地方" if touch_ui else "點滑鼠或按空白鍵開始", 20, Color(1, 1, 1), box)
 	go.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var tw := create_tween().set_loops()
 	tw.tween_property(go, "modulate:a", 0.25, 0.9)
@@ -472,23 +488,41 @@ func _unhandled_input(e: InputEvent) -> void:
 			_start_intro()
 			get_viewport().set_input_as_handled()
 
+## Keys that must never start the game or turn a page: volume, media, the power and home keys.
+static func _is_system_key(e: InputEventKey) -> bool:
+	var k: int = e.keycode if e.keycode != KEY_NONE else e.physical_keycode
+	return k in [KEY_VOLUMEUP, KEY_VOLUMEDOWN, KEY_VOLUMEMUTE, KEY_MEDIAPLAY, KEY_MEDIASTOP, KEY_MEDIAPREVIOUS,
+		KEY_MEDIANEXT, KEY_MEDIARECORD, KEY_STANDBY, KEY_HOMEPAGE, KEY_MENU, KEY_UNKNOWN, KEY_NONE]
+
+## On the title and the story, which keys count as "next": only a deliberate one on a keyboard
+## (Space, Enter) or a pad button. On phones nothing but a tap on the screen does.
+func _is_next_key(e: InputEvent) -> bool:
+	if touch_ui:
+		return false
+	if e is InputEventKey and e.pressed and not e.echo and not _is_system_key(e):
+		return e.physical_keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]
+	if e is InputEventJoypadButton and e.pressed:
+		return e.button_index in [JOY_BUTTON_A, JOY_BUTTON_START]
+	return false
+
 func _input(e: InputEvent) -> void:
 	if menu and menu.visible:
 		return
 	if _intro_i >= 0:
-		if (e is InputEventKey and e.pressed and not e.echo) or (e is InputEventJoypadButton and e.pressed):
-			if e is InputEventKey and (e.physical_keycode == KEY_ESCAPE or e.keycode == KEY_BACK):
-				_end_intro()
-			else:
-				_next_card()
+		if e is InputEventKey and e.pressed and not e.echo and not touch_ui and e.physical_keycode == KEY_ESCAPE:
+			_end_intro()
 			get_viewport().set_input_as_handled()
+		elif _is_next_key(e):
+			_next_card()
+			get_viewport().set_input_as_handled()
+		elif e is InputEventKey or e is InputEventJoypadButton:
+			get_viewport().set_input_as_handled()   # volume keys and the like: swallowed, nothing happens
 		return
 	if not started:
-		if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode != KEY_ESCAPE and e.keycode != KEY_BACK:
+		if _is_next_key(e):
 			_start_intro()
 			get_viewport().set_input_as_handled()
-		elif e is InputEventJoypadButton and e.pressed:
-			_start_intro()
+		elif e is InputEventKey and not e.is_action("pause"):
 			get_viewport().set_input_as_handled()
 		return
 	if e.is_action_pressed("pause") or (e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_START):
@@ -532,7 +566,14 @@ func toggle_plan() -> void:
 func set_fear(f: float) -> void:
 	vig_mat.set_shader_parameter("fear", f)
 
+var _safe_poll := 0.0
+
 func _process(dt: float) -> void:
+	if touch_ui and safe_override.x < 0.0:
+		_safe_poll -= dt
+		if _safe_poll <= 0.0:
+			_safe_poll = 0.5
+			update_safe_area()
 	if building:
 		vig_mat.set_shader_parameter("dawn", building.dawn)
 	if _msg_t > 0.0:
@@ -562,10 +603,7 @@ func _process(dt: float) -> void:
 	crosshair.visible = started and not _ending
 	floor_label.visible = started
 	objective.visible = started
-	if _intro_i >= 0 and not _intro_voice.playing:
-		_intro_t -= dt
-		if _intro_t <= 0.0:
-			_next_card()
+	# the story waits on each card until you tap: it never turns the page by itself
 
 func _on_story(ev: String) -> void:
 	if ev == "mismatch":
@@ -582,9 +620,9 @@ func _tut_text(i: int) -> String:
 		2:
 			return "怎麼玩 3/6\n按住測距（%s）對著牆。量到的距離比建照圖短，代表中間多了一面牆，畫面下方會變紅。" % k.call("按住右鍵", "測距")
 		3:
-			return "怎麼玩 4/6\n走到那面多出來的牆前面，噴上「拆」（%s）。" % k.call("E 或左鍵", "噴漆")
+			return "怎麼玩 4/6\n走到那面多出來的牆前面，噴上「拆」（%s）。" % k.call("左鍵或 Q", "噴漆")
 		4:
-			return "怎麼玩 5/6\n牆一拆，這棟樓就開始不對勁。沒有東西會追你，但東西會在你轉身時移動。\n地上的紅包不要撿。拆出來的神桌可以擲筊問神（%s）。" % k.call("E", "噴漆／開門")
+			return "怎麼玩 5/6\n牆一拆，這棟樓就開始不對勁。沒有東西會追你，但東西會在你轉身時移動。\n地上的紅包不要撿。拆出來的神桌可以擲筊問神（%s）。" % k.call("E", "開門")
 		5:
 			return "怎麼玩 6/6\n一層清完，往上的鐵門就會打開。一路清到頂樓，那裡還有一間建照圖上沒有的房間。"
 	return ""
@@ -666,7 +704,7 @@ func _update_range() -> void:
 		if building:
 			building.story.emit("mismatch")
 		range_label.add_theme_color_override("font_color", red)
-		hint_label.text = ("與建照圖不符。" + ("點「噴漆」噴上拆" if touch_ui else "按 E 噴上「拆」")) if m < 2.6 else "與建照圖不符。走近一點。"
+		hint_label.text = ("與建照圖不符。" + ("點「噴漆」噴上拆" if touch_ui else "按左鍵噴上「拆」")) if m < 2.6 else "與建照圖不符。走近一點。"
 	else:
 		range_label.add_theme_color_override("font_color", ok)
 		hint_label.text = "符合建照圖"
@@ -787,6 +825,8 @@ class PlanView extends Control:
 # ==========================================================================================
 
 class TouchPad extends Control:
+	## Flat, quiet buttons: a dark disc, a thin ring, one word. Laid out from the safe area's
+	## own size, so they keep their places on every screen shape and stay off the camera hole.
 	var hud
 	var stick_id := -1
 	var stick_origin := Vector2.ZERO
@@ -794,28 +834,41 @@ class TouchPad extends Control:
 	var look_id := -1
 	var look_last := Vector2.ZERO
 	var held := {}         # touch index -> button id
-	const R := 90.0
+	var _flash := {}       # button id -> seconds left of the tap highlight
+
+	func unit() -> float:
+		return clampf(minf(size.y / 8.0, size.x / 13.0), 48.0, 140.0)
+
+	func stick_radius() -> float:
+		return unit() * 0.85
 
 	func _buttons() -> Array:
 		var s := size
-		var u := minf(s.x, s.y) / 9.0
-		var x := s.x - u * 1.4
-		var y := s.y - u * 1.4
+		var u := unit()
+		var p := u * 0.3
+		var rx := s.x - p
+		var by := s.y - p
 		return [
-			{"id": "range", "label": "測距", "c": Vector2(x - u * 2.3, y), "r": u * 0.95},
-			{"id": "use", "label": "噴漆\n開門", "c": Vector2(x, y - u * 1.1), "r": u * 0.8},
-			{"id": "flash", "label": "手電筒", "c": Vector2(x, y - u * 3.0), "r": u * 0.7},
-			{"id": "plan", "label": "建照圖", "c": Vector2(x - u * 2.0, y - u * 2.6), "r": u * 0.62},
-			{"id": "sprint", "label": "衝刺", "c": Vector2(u * 1.2, s.y - u * 3.6), "r": u * 0.6},
-			{"id": "crouch", "label": "蹲", "c": Vector2(u * 2.6, s.y - u * 4.3), "r": u * 0.55},
-			{"id": "menu", "label": "暫停", "c": Vector2(s.x - u * 0.9, u * 0.9), "r": u * 0.5},
+			{"id": "spray", "label": "噴漆", "c": Vector2(rx - 1.05 * u, by - 1.05 * u), "r": u * 0.95},
+			{"id": "range", "label": "測距", "c": Vector2(rx - 3.4 * u, by - 0.9 * u), "r": u * 0.8},
+			{"id": "jump", "label": "跳", "c": Vector2(rx - 0.85 * u, by - 3.35 * u), "r": u * 0.7},
+			{"id": "use", "label": "開門", "c": Vector2(rx - 3.15 * u, by - 3.0 * u), "r": u * 0.7},
+			{"id": "sprint", "label": "衝刺", "c": Vector2(p + 0.65 * u, s.y * 0.5 - 0.2 * u), "r": u * 0.6},
+			{"id": "crouch", "label": "蹲", "c": Vector2(p + 0.65 * u, s.y * 0.5 + 1.25 * u), "r": u * 0.6},
+			{"id": "menu", "label": "暫停", "c": Vector2(rx - 0.5 * u, p * 0.4 + 0.5 * u), "r": u * 0.48},
+			{"id": "plan", "label": "建照圖", "c": Vector2(rx - 1.75 * u, p * 0.4 + 0.5 * u), "r": u * 0.48},
+			{"id": "flash", "label": "手電筒", "c": Vector2(rx - 3.0 * u, p * 0.4 + 0.5 * u), "r": u * 0.48},
 		]
 
 	func _hit(p: Vector2) -> String:
+		var best := ""
+		var bd := INF
 		for b in _buttons():
-			if p.distance_to(b.c) < b.r * 1.15:
-				return b.id
-		return ""
+			var d: float = p.distance_to(b.c) / b.r
+			if d < 1.12 and d < bd:
+				bd = d
+				best = b.id
+		return best
 
 	func _input(ev: InputEvent) -> void:
 		if not visible:
@@ -847,7 +900,7 @@ class TouchPad extends Control:
 		elif e is InputEventScreenDrag:
 			if e.index == stick_id:
 				stick_pos = e.position
-				var v: Vector2 = (stick_pos - stick_origin) / R
+				var v: Vector2 = (stick_pos - stick_origin) / stick_radius()
 				hud.player.touch_move = v.limit_length(1.0)
 				queue_redraw()
 			elif e.index == look_id:
@@ -856,11 +909,17 @@ class TouchPad extends Control:
 
 	func _press(id: String, down: bool) -> void:
 		var p = hud.player
+		if down:
+			_flash[id] = 0.18
 		match id:
 			"range":
 				hud.touch_range = down
+			"spray":
+				if down: p.spray()
 			"use":
-				if down: p.use()
+				if down: p.open()
+			"jump":
+				if down: p.jump()
 			"flash":
 				if down: p.toggle_flashlight()
 			"plan":
@@ -869,38 +928,50 @@ class TouchPad extends Control:
 				if down: Input.action_press("sprint")
 				else: Input.action_release("sprint")
 			"crouch":
-				if down: Input.action_press("crouch")
-				else: Input.action_release("crouch")
+				if down: p.toggle_crouch()
 			"menu":
 				if down:
 					held.clear()
 					Input.action_release("sprint")
-					Input.action_release("crouch")
 					hud.touch_range = false
 					stick_id = -1
 					look_id = -1
 					hud.player.touch_move = Vector2.ZERO
 					hud.open_pause()
 
+	func _is_on(id: String) -> bool:
+		var p = hud.player
+		match id:
+			"flash": return p.flashlight_on
+			"range": return hud.touch_range
+			"crouch": return p.crouch_toggled
+			"plan": return hud.plan_view.visible
+		return false
+
 	func _draw() -> void:
 		var font := get_theme_default_font()
 		for b in _buttons():
-			var on: bool = b.id in held.values() or (b.id == "flash" and hud.player.flashlight_on) or (b.id == "range" and hud.touch_range)
-			draw_circle(b.c, b.r, Color(1, 1, 1, 0.22 if on else 0.1))
-			draw_arc(b.c, b.r, 0, TAU, 40, Color(1, 1, 1, 0.45), 2.0)
-			var lines: PackedStringArray = String(b.label).split("\n")
-			var fs := int(b.r * 0.36)
-			for i in lines.size():
-				var w := font.get_string_size(lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-				var yy: float = b.c.y + fs * 0.35 + (i - (lines.size() - 1) * 0.5) * fs * 1.1
-				draw_string(font, Vector2(b.c.x - w * 0.5, yy), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.85))
+			var down: bool = b.id in held.values() or _flash.get(b.id, 0.0) > 0.0
+			var on := _is_on(b.id)
+			var fill := Color(1, 1, 1, 0.34) if down else (Color(0.86, 0.2, 0.14, 0.42) if on else Color(0.04, 0.04, 0.05, 0.36))
+			draw_circle(b.c, b.r, fill)
+			draw_arc(b.c, b.r - 0.75, 0, TAU, 48, Color(1, 1, 1, 0.75 if on or down else 0.42), 1.5, true)
+			var text: String = b.label
+			var fs := int(clampf(b.r * (0.42 if text.length() <= 2 else 0.36), 14.0, 40.0))
+			var sz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+			draw_string(font, b.c + Vector2(-sz.x * 0.5, fs * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.92))
+		var R := stick_radius()
 		if stick_id >= 0:
-			draw_circle(stick_origin, R, Color(1, 1, 1, 0.08))
-			draw_arc(stick_origin, R, 0, TAU, 40, Color(1, 1, 1, 0.35), 2.0)
-			draw_circle(stick_origin + (stick_pos - stick_origin).limit_length(R), 34, Color(1, 1, 1, 0.3))
+			draw_circle(stick_origin, R, Color(0.04, 0.04, 0.05, 0.25))
+			draw_arc(stick_origin, R, 0, TAU, 48, Color(1, 1, 1, 0.4), 1.5, true)
+			draw_circle(stick_origin + (stick_pos - stick_origin).limit_length(R), R * 0.38, Color(1, 1, 1, 0.32))
 		else:
-			var c := Vector2(size.x * 0.16, size.y * 0.78)
-			draw_arc(c, R, 0, TAU, 40, Color(1, 1, 1, 0.18), 2.0)
+			var c := Vector2(maxf(size.x * 0.17, unit() * 2.6), size.y - R - unit() * 0.45)
+			draw_arc(c, R, 0, TAU, 48, Color(1, 1, 1, 0.2), 1.5, true)
 
-	func _process(_dt: float) -> void:
+	func _process(dt: float) -> void:
+		for k in _flash.keys():
+			_flash[k] -= dt
+			if _flash[k] <= 0.0:
+				_flash.erase(k)
 		queue_redraw()

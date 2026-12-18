@@ -97,7 +97,7 @@ func _setup_input(touch_ui: bool) -> void:
 		"move_forward": [KEY_W, KEY_UP], "move_back": [KEY_S, KEY_DOWN],
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"jump": [KEY_SPACE], "sprint": [KEY_SHIFT], "crouch": [KEY_CTRL, KEY_C],
-		"flashlight": [KEY_F], "interact": [KEY_E], "plan": [KEY_TAB, KEY_M],
+		"flashlight": [KEY_F], "interact": [KEY_E], "spray": [KEY_Q], "plan": [KEY_TAB, KEY_M],
 		"pause": [KEY_ESCAPE], "range": [KEY_R],
 	}
 	for a in keys:
@@ -119,9 +119,9 @@ func _setup_input(touch_ui: bool) -> void:
 		InputMap.action_add_event("range", rmb)
 		var lmb := InputEventMouseButton.new()
 		lmb.button_index = MOUSE_BUTTON_LEFT
-		InputMap.action_add_event("interact", lmb)
+		InputMap.action_add_event("spray", lmb)
 	# gamepad, for the Mac
-	for pair in [["jump", JOY_BUTTON_A], ["interact", JOY_BUTTON_X], ["flashlight", JOY_BUTTON_Y], ["plan", JOY_BUTTON_BACK], ["sprint", JOY_BUTTON_LEFT_STICK], ["crouch", JOY_BUTTON_B]]:
+	for pair in [["jump", JOY_BUTTON_A], ["interact", JOY_BUTTON_X], ["spray", JOY_BUTTON_RIGHT_SHOULDER], ["flashlight", JOY_BUTTON_Y], ["plan", JOY_BUTTON_BACK], ["sprint", JOY_BUTTON_LEFT_STICK], ["crouch", JOY_BUTTON_B]]:
 		var jb := InputEventJoypadButton.new()
 		jb.button_index = pair[1]
 		InputMap.action_add_event(pair[0], jb)

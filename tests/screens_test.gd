@@ -64,6 +64,13 @@ func _initialize() -> void:
 					var rr := Rect2(t.global_position + b.c - Vector2(b.r, b.r), Vector2(b.r, b.r) * 2.0)
 					if not safe.encloses(rr):
 						bad.append("pad %s %s" % [b.id, rr])
+				var bs: Array = t._buttons()
+				for i in bs.size():
+					if bs[i].r < 44.0:
+						bad.append("pad %s too small (%.0f)" % [bs[i].id, bs[i].r])
+					for j in range(i + 1, bs.size()):
+						if bs[i].c.distance_to(bs[j].c) < bs[i].r + bs[j].r + 6.0:
+							bad.append("pad %s overlaps %s" % [bs[i].id, bs[j].id])
 			check(bad.is_empty(), "%s %s inside the safe area %s" % [phase, sh[0], "" if bad.is_empty() else str(bad)])
 			if out != "":
 				root.get_texture().get_image().save_png("%s/%s_%s.png" % [out, phase, sh[0]])
