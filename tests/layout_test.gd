@@ -41,6 +41,14 @@ func _initialize() -> void:
 				hit_any = true
 				break
 		if not hit_any:
+			# or it sits on another prop (fruit on a plate, the top apple on the others)
+			var foot := AABB(Vector3(bb.position.x + bb.size.x * 0.25, bb.position.y - 0.03, bb.position.z + bb.size.z * 0.25),
+				Vector3(bb.size.x * 0.5, 0.04, bb.size.z * 0.5))
+			for o in b.placed_props:
+				if o != e and (o.bb as AABB).intersects(foot) and (o.bb as AABB).position.y < bb.position.y - 0.005:
+					hit_any = true
+					break
+		if not hit_any:
 			# or it hangs: a ray from just under its top meets the ceiling within 4 cm above
 			for off in [Vector3.ZERO, Vector3(bb.size.x * 0.2, 0, 0), Vector3(0, 0, bb.size.z * 0.2)]:
 				var top: Vector3 = Vector3(c.x, bb.end.y - 0.01, c.z) + off

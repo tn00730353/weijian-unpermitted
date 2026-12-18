@@ -349,12 +349,6 @@
     "food_lychee_01"
    ]
   },
-  "Candles": {
-   "try": [
-    "brass_candleholders",
-    "wooden_candlestick"
-   ]
-  },
   "AltarVase": {
    "try": [
     "brass_vase_01",

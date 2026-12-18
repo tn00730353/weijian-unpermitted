@@ -1314,7 +1314,8 @@ func build_shrine(idx: int, center: Vector3, facing: float, with_bed: bool, bed_
 		if not local_prop(host, "Pear" if k == 1 else "Apple", at, fwd, Vector3(0.085, 0.085, 0.085)):
 			b.sphere("PlasticRed" if k != 1 else "PaintYellow", at + Vector3.UP * 0.04, 0.04)
 	for k in [-1.0, 1.0]:
-		local_prop(host, "Candles", P.call(18, 50 * k, 90), fwd, Vector3(0.12, 0.26, 0.12))
+		b.lathe("Brass", P.call(18, 50 * k, 90), Vector3.UP, [[0.0, 0.0], [0.045, 0.0], [0.045, 0.008], [0.012, 0.02], [0.009, 0.16], [0.03, 0.17], [0.03, 0.175], [0.0, 0.175]], 16)
+		b.cyl("PaintRed", P.call(18, 50 * k, 107.5), P.call(18, 50 * k, 116), 0.012, 10)
 	local_prop(host, "TeaSet", P.call(18, 24, 90), fwd, Vector3(0.22, 0.12, 0.22))
 	# portrait with no name, couplets either side
 	b.quad("Black", P.call(-24.5, 0, 168), 0.42, 0.54, fwd)
