@@ -51,7 +51,7 @@ func _ready() -> void:
 	var touch_ui := OS.has_feature("mobile") or DisplayServer.is_touchscreen_available() and OS.has_feature("android")
 	if "--touch" in OS.get_cmdline_user_args():
 		touch_ui = true
-	_setup_input()
+	_setup_input(touch_ui)
 	GameSettings.ensure_buses()
 	settings = GameSettings.new(mobile)
 	_setup_environment()
@@ -92,7 +92,7 @@ func _ready() -> void:
 	if "--autostart" in OS.get_cmdline_user_args():
 		hud._start()
 
-func _setup_input() -> void:
+func _setup_input(touch_ui: bool) -> void:
 	var keys := {
 		"move_forward": [KEY_W, KEY_UP], "move_back": [KEY_S, KEY_DOWN],
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
@@ -107,12 +107,19 @@ func _setup_input() -> void:
 			var ev := InputEventKey.new()
 			ev.physical_keycode = k
 			InputMap.action_add_event(a, ev)
-	var rmb := InputEventMouseButton.new()
-	rmb.button_index = MOUSE_BUTTON_RIGHT
-	InputMap.action_add_event("range", rmb)
-	var lmb := InputEventMouseButton.new()
-	lmb.button_index = MOUSE_BUTTON_LEFT
-	InputMap.action_add_event("interact", lmb)
+	# Android's back button pauses (and closes the menu) instead of quitting
+	var back := InputEventKey.new()
+	back.keycode = KEY_BACK
+	InputMap.action_add_event("pause", back)
+	# On phones a tap is also turned into a mouse click (so menus work);
+	# keep clicks from firing the rangefinder or the spray there.
+	if not touch_ui:
+		var rmb := InputEventMouseButton.new()
+		rmb.button_index = MOUSE_BUTTON_RIGHT
+		InputMap.action_add_event("range", rmb)
+		var lmb := InputEventMouseButton.new()
+		lmb.button_index = MOUSE_BUTTON_LEFT
+		InputMap.action_add_event("interact", lmb)
 	# gamepad, for the Mac
 	for pair in [["jump", JOY_BUTTON_A], ["interact", JOY_BUTTON_X], ["flashlight", JOY_BUTTON_Y], ["plan", JOY_BUTTON_BACK], ["sprint", JOY_BUTTON_LEFT_STICK], ["crouch", JOY_BUTTON_B]]:
 		var jb := InputEventJoypadButton.new()

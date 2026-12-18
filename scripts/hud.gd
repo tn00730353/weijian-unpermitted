@@ -32,6 +32,22 @@ var subtitles_on := true
 var sub_label: Label
 var _sub_t := 0.0
 
+# opening story, played after 開始 and before the player can move
+var INTRO := [
+	{"id": "n_intro1", "head": "高雄市苓雅區　永泰街七十七號"},
+	{"id": "n_intro2", "head": ""},
+	{"id": "n_intro3", "head": ""},
+	{"id": "n_intro4", "head": ""},
+	{"id": "n_intro5", "head": ""},
+	{"id": "n_intro6", "head": "", "red": true},
+]
+var intro_layer: ColorRect
+var _intro_head: Label
+var _intro_text: Label
+var _intro_i := -1
+var _intro_t := 0.0
+var _intro_voice: AudioStreamPlayer
+
 var _msg_t := 0.0
 var _obj_t := 0.0
 var _ending := false
@@ -149,6 +165,7 @@ func _ready() -> void:
 	sub_label.add_theme_constant_override("shadow_outline_size", 6)
 
 	_build_title()
+	_build_intro()
 	if settings:
 		var MenuScript := load("res://scripts/settings_menu.gd")
 		menu = MenuScript.new(settings, main_node, touch_ui)
@@ -193,7 +210,7 @@ func _build_title() -> void:
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var t2 := _label("UNPERMITTED", 22, Color(0.8, 0.78, 0.72), box)
 	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var story := _label("高雄市苓雅區，民國六十六年蓋的四樓公寓，下個月就要都更。\n你是測量員，今晚要把每一層量完，找出建照圖上沒有的牆，噴上「拆」。\n住戶都搬走了。應該都搬走了。", 20, Color(0.9, 0.88, 0.82), box)
+	var story := _label("一棟會自己長出房間的老公寓", 24, Color(0.9, 0.88, 0.82), box)
 	story.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var ctl := ""
@@ -207,7 +224,7 @@ func _build_title() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 28)
 	box.add_child(row)
-	for pair in [["開始", _start], ["設定", _open_menu_title]]:
+	for pair in [["開始", _start_intro], ["設定", _open_menu_title]]:
 		var b := Button.new()
 		b.text = pair[0]
 		b.add_theme_font_size_override("font_size", 28)
@@ -220,10 +237,109 @@ func _build_title() -> void:
 	tw.tween_property(go, "modulate:a", 0.25, 0.9)
 	tw.tween_property(go, "modulate:a", 1.0, 0.9)
 
+## The title's 開始: play the opening story, then the game.
+func _start_intro() -> void:
+	if started or _intro_i >= 0:
+		return
+	if menu and menu.visible:
+		return
+	_intro_i = 0
+	title_layer.hide()
+	intro_layer.show()
+	_show_card()
+
+func _build_intro() -> void:
+	# the story text lives with the other lines, in dialogue/lines.json
+	var f := FileAccess.open("res://dialogue/lines.json", FileAccess.READ)
+	if f:
+		var data = JSON.parse_string(f.get_as_text())
+		if data is Dictionary:
+			var by_id := {}
+			for l in data.get("lines", []):
+				by_id[l.id] = l.text
+			for c in INTRO:
+				c["text"] = by_id.get(c.id, "")
+	intro_layer = ColorRect.new()
+	intro_layer.color = Color(0, 0, 0, 1)
+	intro_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	intro_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	intro_layer.visible = false
+	root.add_child(intro_layer)
+	intro_layer.gui_input.connect(_on_intro_input)
+	_intro_head = _label("", 22, Color(0.62, 0.6, 0.55), intro_layer)
+	_intro_head.set_anchors_preset(Control.PRESET_CENTER)
+	_intro_head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_offsets(_intro_head, Vector2(-640, -170), Vector2(1280, 40))
+	_intro_text = _label("", 36, Color(0.92, 0.9, 0.85), intro_layer)
+	_intro_text.set_anchors_preset(Control.PRESET_CENTER)
+	_intro_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_intro_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_intro_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_offsets(_intro_text, Vector2(-640, -120), Vector2(1280, 240))
+	var hint := _label("點畫面看下一段" if touch_ui else "點滑鼠或按空白鍵看下一段", 18, Color(0.5, 0.5, 0.48), intro_layer)
+	hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_offsets(hint, Vector2(-400, -70), Vector2(800, 30))
+	var skip := Button.new()
+	skip.text = "跳過"
+	skip.add_theme_font_size_override("font_size", 24)
+	skip.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_offsets(skip, Vector2(-190, 30), Vector2(150, 64))
+	skip.pressed.connect(_end_intro)
+	intro_layer.add_child(skip)
+	_intro_voice = AudioStreamPlayer.new()
+	_intro_voice.bus = "Voice"
+	add_child(_intro_voice)
+
+func _show_card() -> void:
+	if _intro_i >= INTRO.size():
+		_end_intro()
+		return
+	var c: Dictionary = INTRO[_intro_i]
+	_intro_head.text = c.head
+	_intro_text.text = c.text
+	_intro_text.add_theme_color_override("font_color", Color(0.86, 0.1, 0.07) if c.get("red", false) else Color(0.92, 0.9, 0.85))
+	_intro_text.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(_intro_text, "modulate:a", 1.0, 0.8)
+	_intro_t = 2.4 + c.text.length() * 0.14
+	_intro_voice.stop()
+	var vp := "res://voice/%s.wav" % c.id
+	if ResourceLoader.exists(vp):
+		var st: AudioStream = load(vp)
+		_intro_voice.stream = st
+		_intro_voice.play()
+		_intro_t = 1.3   # pause after the voice ends
+
+func _next_card() -> void:
+	if _intro_i < 0:
+		return
+	_intro_i += 1
+	_show_card()
+
+func _on_intro_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		_next_card()
+		get_viewport().set_input_as_handled()
+
+func _end_intro() -> void:
+	if _intro_i < 0:
+		return
+	_intro_i = -1
+	_intro_voice.stop()
+	var tw := create_tween()
+	tw.tween_property(intro_layer, "modulate:a", 0.0, 1.0)
+	tw.tween_callback(intro_layer.hide)
+	_start()
+
+## Straight into the game (after the story, or from tests).
 func _start() -> void:
 	if started:
 		return
 	started = true
+	_intro_i = -1
+	if intro_layer:
+		intro_layer.hide()
 	var tw := create_tween()
 	tw.tween_property(title_layer, "modulate:a", 0.0, 1.2)
 	tw.tween_callback(title_layer.hide)
@@ -234,7 +350,7 @@ func _start() -> void:
 	if player:
 		player.frozen = false
 	if building:
-		get_tree().create_timer(7.0).timeout.connect(func(): building.story.emit("start"))
+		get_tree().create_timer(3.0).timeout.connect(func(): building.story.emit("start"))
 	show_message("騎樓下面就是樓梯間。\n建照圖在身上（%s）。" % ("點「建照圖」" if touch_ui else "按 Tab"), 6.0)
 
 func _open_menu_title() -> void:
@@ -256,20 +372,28 @@ func _on_menu_closed() -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	# a tap or click on the title screen (outside the buttons) starts the game
-	if not started and not (menu and menu.visible):
-		if (e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed):
-			_start()
+	if not started and _intro_i < 0 and not (menu and menu.visible):
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			_start_intro()
 			get_viewport().set_input_as_handled()
 
 func _input(e: InputEvent) -> void:
 	if menu and menu.visible:
 		return
+	if _intro_i >= 0:
+		if (e is InputEventKey and e.pressed and not e.echo) or (e is InputEventJoypadButton and e.pressed):
+			if e is InputEventKey and (e.physical_keycode == KEY_ESCAPE or e.keycode == KEY_BACK):
+				_end_intro()
+			else:
+				_next_card()
+			get_viewport().set_input_as_handled()
+		return
 	if not started:
-		if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode != KEY_ESCAPE:
-			_start()
+		if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode != KEY_ESCAPE and e.keycode != KEY_BACK:
+			_start_intro()
 			get_viewport().set_input_as_handled()
 		elif e is InputEventJoypadButton and e.pressed:
-			_start()
+			_start_intro()
 			get_viewport().set_input_as_handled()
 		return
 	if e.is_action_pressed("pause") or (e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_START):
@@ -331,6 +455,10 @@ func _process(dt: float) -> void:
 		plan_view.queue_redraw()
 	_update_range()
 	crosshair.visible = started and not _ending
+	if _intro_i >= 0 and not _intro_voice.playing:
+		_intro_t -= dt
+		if _intro_t <= 0.0:
+			_next_card()
 
 func _update_range() -> void:
 	if player == null or not player.ranging or _ending:

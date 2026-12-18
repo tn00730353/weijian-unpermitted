@@ -73,6 +73,7 @@ jobs:
         run: |
           ~/godot/godot --headless --path . --script res://tests/smoke.gd
           ~/godot/godot --headless --path . --script res://tests/ui_test.gd
+          ~/godot/godot --headless --path . --script res://tests/touch_test.gd -- --touch
 
       - name: Export Android APK
         env:

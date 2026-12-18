@@ -79,7 +79,7 @@ def main():
         if sid >= n_spk:
             sid = 0
         speed = float(sp.get("speed", 1.0))
-        text = line["text"]
+        text = line["text"].replace("\n", "")
         missing = sorted({c for c in text if re.match(r"[\u4e00-\u9fff]", c) and c not in words})
         if missing:
             print("  %s: not in lexicon: %s" % (line["id"], "".join(missing)))

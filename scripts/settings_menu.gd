@@ -13,6 +13,7 @@ var _resume: Button
 var _rows := {}          # key -> control, so presets can refresh the switches
 var _fs := 22
 var _opened_frame := -1
+var _opened_ms := 0
 
 func _init(s: GameSettings, m: Node, touch: bool) -> void:
 	settings = s
@@ -47,7 +48,7 @@ func _ready() -> void:
 	_title.add_theme_color_override("font_color", Color(0.85, 0.12, 0.08))
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(_title)
-	_resume = _button("繼續", _close)
+	_resume = _button("繼續", _close_pressed)
 	head.add_child(_resume)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -218,10 +219,17 @@ func open(game_running: bool) -> void:
 	_refresh()
 	visible = true
 	_opened_frame = Engine.get_process_frames()
+	_opened_ms = Time.get_ticks_msec()
 	if game_running:
 		get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_resume.grab_focus()
+
+## The finger that tapped 暫停 can land on 繼續 as the menu appears; ignore that tap.
+func _close_pressed() -> void:
+	if Time.get_ticks_msec() - _opened_ms < 400:
+		return
+	_close()
 
 func _close() -> void:
 	visible = false
