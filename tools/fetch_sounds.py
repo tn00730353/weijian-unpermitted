@@ -1,80 +1,119 @@
 #!/usr/bin/env python3
-"""Fetch real recorded sound effects for the build.
+"""Fetch real recorded sound effects for the build. Every sound in the game is a recording.
 
-Two sources, both free to ship in a game:
-  * Kenney's "Impact Sounds" and "RPG Audio" packs (CC0, studio foley):
-    footsteps on concrete and wood, doors, creaks, wood and metal impacts.
-  * Wikimedia Commons audio files under CC0, public domain or CC BY
-    (field recordings): scooters, dogs, dripping water, wind, a heartbeat,
-    mahjong tiles, a fan, a pump, whispering, a spray can, a night street.
+Sources, all free to ship in a game:
+  * BigSoundBank (bigsoundbank.com, Joseph Sardin), CC0 field and foley recordings:
+    footsteps on concrete, stone stairs and parquet, apartment doors, metal gates,
+    knocks, switches, falls, water drops, wind, a fan, a pump, a neon hum, radio
+    static, a landline, paper, breathing, a heartbeat, a scooter, dogs, a night street.
+  * Wikimedia Commons audio under CC0, public domain, CC BY or CC BY-SA, for the
+    things only people in Asia record: mahjong, a suona, temple chanting, a temple
+    bell, a Taiwanese garbage truck's tune.
 
-Each file is converted with ffmpeg to mono 44.1 kHz, trimmed, faded and
-loudness-matched, then written as audio/real/S_<slot>.wav with its Godot
-.import file. audio/real/credits.txt lists every file, author and licence.
-Anything that can't be fetched is left out: the game then uses the
-synthesised sound in audio/ for that slot.
+Long footstep recordings are cut into single steps at their onsets, so each step in
+the game is one real footfall. Every file is converted with ffmpeg to mono 44.1 kHz,
+trimmed, faded and loudness-matched, then written as audio/real/S_<slot>.wav with
+its Godot .import file (uncompressed). audio/real/credits.txt lists every source.
 
-Run in CI only (the files are not kept in the repo):
-    python3 tools/fetch_sounds.py
+    python3 tools/fetch_sounds.py            # fetch everything
+    python3 tools/fetch_sounds.py --strict   # also fail if any game sound is missing
+
+Run in CI only (the files are not kept in the repo).
 """
-import io, json, os, re, shutil, subprocess, sys, tempfile, urllib.parse, urllib.request, zipfile
+import argparse, io, json, os, re, shutil, subprocess, sys, tempfile, urllib.parse, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "audio", "real")
 UA = "weijian-build/1.0 (https://github.com/tn00730353/weijian-unpermitted; game build script)"
 COMMONS = "https://commons.wikimedia.org/w/api.php"
+BSB = "https://bigsoundbank.com/UPLOAD/%s/%s.%s"
 
-# slot -> (files in the Kenney packs, loop?, max seconds, target loudness dB)
-KENNEY = {
-    "impact-sounds": "https://kenney.nl/assets/impact-sounds",
-    "rpg-audio": "https://kenney.nl/assets/rpg-audio",
+# BigSoundBank: slot -> (sound ids to try in order, loop?, seconds kept, loudness dB, start s)
+BSB_SLOTS = {
+    "DoorOpen": (["1702", "1703", "0377"], False, 3.0, -16, 0.0),
+    "DoorClose": (["1704", "0224", "0015"], False, 2.5, -16, 0.0),
+    "DoorSlam": (["1501", "0103", "1339"], False, 2.0, -12, 0.0),
+    "Creak": (["0305", "0302", "3205"], False, 2.0, -20, 0.0),
+    "Gate": (["0303", "2355", "2358"], False, 2.5, -14, 0.0),
+    "Knock": (["0374", "0095"], False, 1.6, -16, 0.0),
+    "Knock2": (["0095", "0320", "0374"], False, 2.2, -16, 0.0),
+    "Click": (["0052", "0321", "3061"], False, 0.6, -20, 0.0),
+    "WoodDrop": (["1588", "1590"], False, 0.9, -16, 0.0),
+    "Thud": (["2452", "2453", "2454"], False, 1.5, -14, 0.0),
+    "Debris1": (["1022", "1774"], False, 2.5, -14, 0.0),
+    "Debris2": (["1108", "1776", "1771"], False, 2.0, -14, 0.0),
+    "Debris3": (["1643", "1644", "1645"], False, 2.0, -16, 0.0),
+    "Collapse": (["1634", "1022"], False, 7.0, -10, 0.0),
+    "Drip": (["1384", "1386", "1385"], True, 14.0, -24, 1.0),
+    "Wind": (["1714", "1716", "0155"], True, 30.0, -22, 5.0),
+    "Heartbeat": (["1929", "1930", "0770"], True, 8.0, -14, 2.0),
+    "FanHum": (["0078", "0079", "0032"], True, 9.0, -26, 0.5),
+    "Pump": (["0710", "1233"], True, 12.0, -24, 1.0),
+    "Fluorescent": (["2118", "2119", "2120"], True, 9.0, -28, 0.5),
+    "PowerDown": (["1092", "3061"], False, 3.0, -14, 0.0),
+    "TVStatic": (["0310", "2512", "0312"], True, 6.0, -24, 0.5),
+    "Phone": (["0063", "0250", "0253"], False, 10.0, -16, 0.0),
+    "Paper": (["1251", "0785", "1250"], False, 3.0, -18, 2.0),
+    "Breath": (["2195", "1103"], True, 10.0, -20, 3.0),
+    "Scooter": (["0533"], False, 6.0, -16, 0.0),
+    "Dog": (["2954", "0288", "2955"], False, 6.0, -18, 0.0),
+    "Ambience": (["0680+1470", "0680", "2722"], True, 40.0, -30, 10.0),   # a night street, insects close by
+    "Footsteps_Run": (["1318", "1319"], False, 6.0, -16, 3.0),
+    "Spray": (["1486"], False, 3.0, -16, 0.0),
+    "Burning": (["0030", "2857", "2855"], False, 10.0, -24, 5.0),   # 燒金紙 in a bucket
 }
-KENNEY_SLOTS = {}
-for i in range(5):
-    KENNEY_SLOTS["Step_Concrete_%d" % i] = (["footstep_concrete_%03d" % i], False, 1.2, -20)
-    KENNEY_SLOTS["Step_Wood_%d" % i] = (["footstep_wood_%03d" % i], False, 1.2, -20)
-KENNEY_SLOTS.update({
-    "Creak": (["creak1", "creak2", "doorOpen_1"], False, 3.0, -18),
-    "DoorSlam": (["doorClose_4", "doorClose_2", "doorClose_1"], False, 2.0, -12),
-    "Gate": (["impactMetal_heavy_000", "impactMetal_heavy_001"], False, 2.5, -14),
-    "Knock": (["impactWood_heavy_000", "impactWood_medium_000"], False, 1.5, -16),
-    "Knock2": (["impactWood_heavy_002", "impactWood_medium_002"], False, 1.5, -16),
-    "WoodDrop": (["impactWood_light_001", "impactWood_light_002", "impactWood_light_000"], False, 0.8, -16),
-    "Thud": (["impactSoft_heavy_000", "impactPunch_heavy_000"], False, 1.5, -14),
-    "Click": (["metalClick", "impactTin_medium_000"], False, 0.6, -20),
-    "Debris1": (["impactPlank_medium_000", "impactWood_heavy_003"], False, 2.0, -14),
-    "Debris2": (["impactMining_000", "impactGeneric_light_000"], False, 2.0, -14),
-    "Debris3": (["impactPlate_heavy_000", "impactGlass_heavy_000"], False, 2.0, -16),
-})
+# BigSoundBank recordings cut into single footsteps: kind -> (ids, how many steps, loudness)
+STEP_SOURCES = {
+    "Concrete": (["0606", "0514"], 5, -20),
+    "Wood": (["0376", "0165", "1515"], 5, -21),
+}
 
-# slot -> (Commons searches, words the title must hold (any), min s, max s, keep s, loop?, loudness)
+# Commons: slot -> (searches, words the title must hold (any), keep s, loop?, loudness, band-pass?)
+# A file shorter than MIN_S[slot] after trimming is passed over (a spoken word, not the sound).
+# Commons wins over BigSoundBank for these when it has something.
 COMMONS_SLOTS = {
-    "Scooter": (["scooter passing", "moped passing", "motorcycle passing", "motorbike passing"],
-                ["scooter", "moped", "motorcycle", "motorbike", "vespa"], 3, 120, 9, False, -16),
-    "Dog": (["dog barking", "dogs barking distance", "dog bark"], ["dog", "bark"], 1, 90, 6, False, -18),
-    "Drip": (["water dripping", "dripping tap", "water drops"], ["drip", "drop", "tap", "faucet"], 3, 300, 12, True, -24),
-    "Wind": (["wind howling", "strong wind", "wind"], ["wind"], 8, 600, 20, True, -22),
-    "Heartbeat": (["heartbeat", "heart beat"], ["heart"], 3, 200, 8, True, -14),
-    "Mahjong": (["mahjong", "mahjong tiles shuffling", "majiang"], ["mahjong", "majiang", "mah-jong", "麻將"], 3, 600, 14, True, -22),
-    "FanHum": (["electric fan", "ceiling fan", "fan noise"], ["fan"], 5, 600, 14, True, -26),
-    "Pump": (["water pump", "pump motor", "electric motor hum"], ["pump", "motor"], 4, 600, 12, True, -24),
-    "Fluorescent": (["fluorescent light hum", "fluorescent lamp", "electrical hum"], ["fluorescent", "hum", "ballast"], 3, 600, 10, True, -28),
-    "Whisper": (["whispering", "whisper"], ["whisper"], 2, 120, 10, True, -20),
-    "Spray": (["spray can", "aerosol spray", "spray paint"], ["spray", "aerosol"], 1, 60, 3, False, -16),
-    "Ambience": (["night city ambience", "night street ambience", "crickets night", "urban night"],
-                 ["night", "cricket", "ambience", "ambient", "street", "city"], 15, 1800, 40, True, -30),
-    "Footsteps_Run": (["footsteps running", "running footsteps"], ["footstep", "running", "steps"], 2, 120, 6, False, -16),
-    "Scream": (["woman scream", "scream"], ["scream", "shriek"], 1, 30, 4, False, -10),
-    "Breath": (["heavy breathing", "breathing"], ["breath"], 2, 120, 8, True, -20),
-    "PowerDown": (["power down", "electrical failure", "electric spark"], ["power", "spark", "electric", "short"], 1, 60, 4, False, -14),
-    "Phone": (["telephone ringing", "phone ring old"], ["phone", "telephone", "ring"], 3, 120, 10, False, -16),
-    "Chant": (["buddhist chanting", "sutra chanting", "monks chanting", "chanting temple"],
-              ["chant", "sutra", "buddhist", "monk"], 8, 1200, 30, True, -20),
-    "Suona": (["suona", "chinese funeral music", "chinese wedding procession", "sona horn"],
-              ["suona", "sona", "funeral", "wedding", "procession"], 4, 600, 12, False, -16),
-    "Paper": (["paper rustle", "crumpling paper", "paper rustling"], ["paper"], 1, 60, 3, False, -18),
+    "Mahjong": (["mahjong", "mahjong tiles", "麻將", "majiang"], ["mahjong", "majiang", "mah-jong", "麻將", "麻雀"], 14, True, -22, False),
+    "Tiles": (["mahjong tiles shuffling", "mahjong", "麻將"], ["mahjong", "majiang", "mah-jong", "麻將", "麻雀"], 2.5, False, -18, False),
+    "Suona": (["suona", "嗩吶", "suona horn", "chinese funeral procession", "chinese wedding procession"],
+              ["suona", "sona", "嗩吶", "唢呐", "funeral", "wedding", "procession"], 12, False, -16, False),
+    "Chant": (["buddhist chanting", "sutra chanting", "monks chanting", "念經", "chanting temple"],
+              ["chant", "sutra", "buddhist", "monk", "念", "經"], 30, True, -20, False),
+    "Stinger": (["temple bell", "bonsho", "buddhist bell", "gong strike", "chinese gong"],
+                ["bell", "bonsho", "gong", "鐘", "鑼"], 6, False, -10, False),
+    "Garbage": (["垃圾車", "taiwan garbage truck", "garbage truck music", "Für Elise", "Fur Elise piano"],
+                ["垃圾", "garbage", "elise", "für", "fur elise"], 24, False, -16, True),
+    "Whisper": (["whispering", "whisper"], ["whisper"], 10, True, -20, False),
+    "Scream": (["woman scream", "scream"], ["scream", "shriek"], 4, False, -10, False),
+    "Spray": (["spray can", "aerosol spray", "spray paint"], ["spray", "aerosol"], 3, False, -16, False),
+    # Taiwanese folk sounds for the dark: dogs howling at night (狗吠螺), a wooden fish
+    # (木魚) upstairs, a Taoist hand bell (帝鐘), funeral firecrackers far off.
+    "Howl": (["dog howling", "dogs howling night", "dog howl"], ["howl"], 7, False, -16, False),
+    "Muyu": (["muyu", "wooden fish percussion", "木魚", "mokugyo", "temple block", "wood block"],
+             ["muyu", "wooden fish", "木魚", "mokugyo", "moktak", "temple block", "woodblock", "wood block"], 10, False, -16, False),
+    "Bell": (["taoist bell", "帝鐘", "buddhist hand bell", "hand bell ringing", "tibetan bell"],
+             ["bell", "鐘", "鈴"], 6, False, -16, False),
+    "Firecracker": (["firecrackers", "鞭炮", "chinese new year firecrackers", "firecracker"],
+                    ["firecracker", "鞭炮", "爆竹", "petard"], 8, False, -18, False),
+    "Scooter": (["taiwan scooter", "scooter passing", "moped passing", "motorcycle passing", "機車"],
+                ["scooter", "moped", "motorcycle", "motorbike", "vespa", "機車"], 9, False, -16, False),
 }
-OK_LICENCES = ("cc0", "public domain", "pd", "cc by 4.0", "cc by 3.0", "cc by 2.0", "cc by 2.5", "cc-by")
+MIN_S = {"Mahjong": 6.0, "Tiles": 1.5, "Suona": 5.0, "Chant": 10.0, "Muyu": 2.0, "Bell": 2.0, "Firecracker": 2.0,
+         "Whisper": 4.0, "Garbage": 10.0, "Stinger": 2.0, "Howl": 1.5, "Scooter": 3.0}
+# BigSoundBank stands in when Commons has nothing for these
+BSB_BACKUP = {"Stinger": (["0830", "0135"], False, 6.0, -10, 0.0),
+              "Howl": (["2450", "2451"], False, 3.0, -16, 0.0),
+              "Whisper": (["3255", "3256"], True, 10.0, -20, 2.0),
+              "Muyu": (["1970", "1588"], False, 4.0, -16, 0.0),
+              "Bell": (["0292", "0294", "0293"], False, 6.0, -16, 0.0),
+              "Burning": (["0030", "2857"], False, 10.0, -24, 5.0),
+              "Garbage": (["3577", "3578"], False, 20.0, -16, 0.0)}
+OK_LICENCES = ("cc0", "public domain", "pd", "cc by", "cc-by", "attribution")
+# every sound the game loads (scripts/building.gd SOUND_KEYS), so --strict can check them all
+GAME_SOUNDS = ["Ambience", "Fluorescent", "Heartbeat", "Footstep", "Spray", "Collapse", "Stinger", "Whisper", "Gate",
+    "Click", "Creak", "Garbage", "Drip", "FanHum", "TVStatic", "Mahjong", "Tiles", "Pump", "Wind", "Scooter", "Dog", "Knock",
+    "Knock2", "DoorSlam", "DoorOpen", "DoorClose", "Thud", "Debris1", "Debris2", "Debris3", "Footsteps_Run", "Scream", "Breath",
+    "PowerDown", "Phone", "Chant", "Suona", "Paper", "WoodDrop", "Howl", "Muyu", "Bell", "Firecracker", "Burning"] + \
+    ["Step_%s_%d" % (k, i) for k in ("Concrete", "Wood") for i in range(5)]
 
 
 def get(url, timeout=60):
@@ -83,7 +122,7 @@ def get(url, timeout=60):
         return r.read()
 
 
-def ffmpeg_to_wav(src_bytes, ext, dst, keep_s, loop, loud):
+def ffmpeg_to_wav(src_bytes, ext, dst, keep_s, loop, loud, start=0.0, speaker=False):
     with tempfile.TemporaryDirectory() as td:
         src = os.path.join(td, "in" + ext)
         open(src, "wb").write(src_bytes)
@@ -91,11 +130,14 @@ def ffmpeg_to_wav(src_bytes, ext, dst, keep_s, loop, loud):
         fade_in = 0.4 if loop else 0.005
         fade_out = 0.6 if loop else 0.08
         af = "loudnorm=I=%d:TP=-1.5:LRA=11,afade=t=in:d=%.3f,areverse,afade=t=in:d=%.3f,areverse" % (loud, fade_in, fade_out)
-        cmd = ["ffmpeg", "-loglevel", "error", "-y", "-i", src, "-t", str(keep_s), "-ac", "1", "-ar", "44100",
-               "-af", af, "-c:a", "pcm_s16le", dst]
+        if speaker:   # heard from a truck's loudspeaker down the street
+            af = "highpass=f=350,lowpass=f=3800,acompressor=threshold=-18dB:ratio=4," + af
+        cmd = ["ffmpeg", "-loglevel", "error", "-y"]
+        if start > 0:
+            cmd += ["-ss", "%.2f" % start]
+        cmd += ["-i", src, "-t", str(keep_s), "-ac", "1", "-ar", "44100", "-af", af, "-c:a", "pcm_s16le", dst]
         subprocess.run(cmd, check=True)
-    d = os.path.getsize(dst)
-    if d < 4000:
+    if os.path.getsize(dst) < 4000:
         os.remove(dst)
         raise ValueError("too short after conversion")
 
@@ -109,130 +151,242 @@ def write_import(path, loop):
         "compress/mode=0\n" % (rel, 2 if loop else 0))
 
 
-def kenney(credits, index):
-    files = {}
-    for pack, page in KENNEY.items():
+_bsb_cache = {}
+
+
+def bsb_fetch(sid):
+    """The best file BigSoundBank serves for a sound id: WAV, then FLAC, then MP3."""
+    if sid in _bsb_cache:
+        return _bsb_cache[sid]
+    last = None
+    for kind, ext in (("wav", "wav"), ("flac", "flac"), ("mp3", "mp3")):
         try:
-            html = get(page).decode("utf-8", "replace")
-            m = re.search(r'href="(https://kenney\.nl/media/pages/assets/%s/[^"]+?\.zip)"' % re.escape(pack), html)
-            if not m:
-                m = re.search(r'href="([^"]+%s[^"]*\.zip)"' % re.escape(pack.replace("-", "_")), html)
-            if not m:
-                print("  ! %s: no download link on the page" % pack)
-                continue
-            url = urllib.parse.urljoin(page, m.group(1))
-            z = zipfile.ZipFile(io.BytesIO(get(url, 180)))
-            for n in z.namelist():
-                base, ext = os.path.splitext(os.path.basename(n))
-                if ext.lower() in (".ogg", ".wav"):
-                    files[base] = (z.read(n), ext.lower(), pack)
-            print("  %s: %d sounds" % (pack, sum(1 for v in files.values() if v[2] == pack)))
+            data = get(BSB % (kind, sid, ext), 180)
+            if len(data) > 2000 and not data[:15].lower().startswith((b"<!doctype", b"<html")):
+                _bsb_cache[sid] = (data, "." + ext)
+                return _bsb_cache[sid]
         except Exception as e:
-            print("  ! %s: %s" % (pack, e))
-    for slot, (names, loop, keep, loud) in KENNEY_SLOTS.items():
-        for n in names:
-            if n in files:
-                data, ext, pack = files[n]
-                dst = os.path.join(OUT, "S_%s.wav" % slot)
-                try:
-                    ffmpeg_to_wav(data, ext, dst, keep, loop, loud)
-                except Exception as e:
-                    print("  ! %s <- %s: %s" % (slot, n, e))
-                    continue
-                write_import(dst, loop)
-                index[slot] = {"src": "kenney:%s/%s" % (pack, n), "loop": loop}
-                credits.append("S_%s: \"%s\" from Kenney %s (kenney.nl), CC0" % (slot, n, pack))
-                print("  + %s <- %s/%s" % (slot, pack, n))
+            last = e
+    raise IOError("no file for %s (%s)" % (sid, last))
+
+
+def bsb_mix(ids):
+    """Several recordings laid over each other (the first one loudest), as one file."""
+    parts = [bsb_fetch(i) for i in ids]
+    with tempfile.TemporaryDirectory() as td:
+        cmd = ["ffmpeg", "-loglevel", "error", "-y"]
+        for k, (data, ext) in enumerate(parts):
+            f = os.path.join(td, "in%d%s" % (k, ext))
+            open(f, "wb").write(data)
+            cmd += ["-stream_loop", "-1", "-i", f]
+        w = " ".join(["1"] + ["0.6"] * (len(parts) - 1))
+        out = os.path.join(td, "mix.wav")
+        cmd += ["-filter_complex", "amix=inputs=%d:duration=first:weights=%s" % (len(parts), w), "-t", "120", "-ac", "1", out]
+        subprocess.run(cmd, check=True)
+        return open(out, "rb").read(), ".wav"
+
+
+def bsb_slot(slot, spec, credits, index):
+    ids, loop, keep, loud, start = spec
+    for sid in ids:
+        try:
+            data, ext = bsb_mix(sid.split("+")) if "+" in sid else bsb_fetch(sid)
+            dst = os.path.join(OUT, "S_%s.wav" % slot)
+            ffmpeg_to_wav(data, ext, dst, keep, loop, loud, start)
+        except Exception as e:
+            print("  ! %s <- bsb %s: %s" % (slot, sid, e))
+            continue
+        write_import(dst, loop)
+        index[slot] = {"src": "bigsoundbank:%s" % sid, "loop": loop, "licence": "CC0"}
+        for one in sid.split("+"):
+            credits.append("S_%s: BigSoundBank sound %s, Joseph Sardin, CC0, https://bigsoundbank.com/sound-%s.html" % (slot, one, one))
+        print("  + %s <- bigsoundbank %s%s" % (slot, sid, ext))
+        return True
+    return False
+
+
+def decode(data, ext):
+    """Raw mono float samples at 44.1 kHz."""
+    import numpy as np
+    with tempfile.TemporaryDirectory() as td:
+        src = os.path.join(td, "in" + ext)
+        open(src, "wb").write(data)
+        raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", src, "-ac", "1", "-ar", "44100", "-f", "f32le", "-"],
+                             check=True, capture_output=True).stdout
+    return np.frombuffer(raw, dtype=np.float32).copy()
+
+
+def onsets(x, sr=44100):
+    """Where each footfall starts: the envelope jumping well above its local floor."""
+    import numpy as np
+    hop = 256
+    n = len(x) // hop
+    env = np.sqrt(np.mean(x[: n * hop].reshape(n, hop) ** 2, axis=1) + 1e-12)
+    db = 20 * np.log10(env)
+    floor = np.percentile(db, 20)
+    peak = np.percentile(db, 99)
+    thr = floor + (peak - floor) * 0.45
+    out, last = [], -10 ** 9
+    gap = int(0.28 * sr / hop)
+    for i in range(1, n):
+        if db[i] >= thr and db[i - 1] < thr and i - last > gap:
+            out.append(i * hop)
+            last = i
+    return out
+
+
+def steps(credits, index):
+    import numpy as np
+    sr = 44100
+    for kind, (ids, count, loud) in STEP_SOURCES.items():
+        cuts = []
+        used = []
+        for sid in ids:
+            if len(cuts) >= count * 3:
                 break
-        else:
-            print("  - %s: not found" % slot)
+            try:
+                data, ext = bsb_fetch(sid)
+                x = decode(data, ext)
+            except Exception as e:
+                print("  ! steps %s <- bsb %s: %s" % (kind, sid, e))
+                continue
+            for o in onsets(x):
+                a = max(0, o - int(0.015 * sr))
+                b = min(len(x), a + int(0.42 * sr))
+                seg = x[a:b]
+                if len(seg) < int(0.25 * sr) or np.max(np.abs(seg)) > 0.995:
+                    continue
+                cuts.append((float(np.max(np.abs(seg))), seg, sid))
+            used.append(sid)
+        if not cuts:
+            print("  - Step_%s: no footfalls found" % kind)
+            continue
+        # the clearest footfalls, spread over the recording, not five copies of one stride
+        cuts.sort(key=lambda c: -c[0])
+        pick = cuts[: max(count, min(len(cuts), count * 2))][:count]
+        for i, (_, seg, sid) in enumerate(pick):
+            seg = seg.copy()
+            n = len(seg)
+            fade = int(0.12 * sr)
+            seg[-fade:] *= np.linspace(1.0, 0.0, fade, dtype=np.float32)
+            seg[: int(0.003 * sr)] *= np.linspace(0.0, 1.0, int(0.003 * sr), dtype=np.float32)
+            with tempfile.TemporaryDirectory() as td:
+                raw = os.path.join(td, "s.f32")
+                seg.astype(np.float32).tofile(raw)
+                dst = os.path.join(OUT, "S_Step_%s_%d.wav" % (kind, i))
+                subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "f32le", "-ar", str(sr), "-ac", "1", "-i", raw,
+                                "-af", "loudnorm=I=%d:TP=-1.5:LRA=11" % loud, "-ar", str(sr), "-c:a", "pcm_s16le", dst], check=True)
+            write_import(dst, False)
+            index["Step_%s_%d" % (kind, i)] = {"src": "bigsoundbank:%s" % sid, "loop": False, "licence": "CC0"}
+            if i == 0 and kind == "Concrete":
+                shutil.copy(dst, os.path.join(OUT, "S_Footstep.wav"))
+                write_import(os.path.join(OUT, "S_Footstep.wav"), False)
+                index["Footstep"] = index["Step_Concrete_0"]
+        for sid in used:
+            credits.append("S_Step_%s_*: footfalls cut from BigSoundBank sound %s, Joseph Sardin, CC0, https://bigsoundbank.com/sound-%s.html" % (kind, sid, sid))
+        print("  + Step_%s_0..%d <- bigsoundbank %s (%d footfalls found)" % (kind, len(pick) - 1, "+".join(used), len(cuts)))
 
 
 def commons_search(q):
     params = {
         "action": "query", "format": "json", "generator": "search", "gsrnamespace": "6",
-        "gsrsearch": "%s filetype:audio" % q, "gsrlimit": "25", "prop": "imageinfo",
+        "gsrsearch": "%s filetype:audio" % q, "gsrlimit": "30", "prop": "imageinfo",
         "iiprop": "url|size|mime|extmetadata", "iiextmetadatafilter": "LicenseShortName|Artist|UsageTerms",
     }
     data = json.loads(get(COMMONS + "?" + urllib.parse.urlencode(params)))
-    pages = sorted(data.get("query", {}).get("pages", {}).values(), key=lambda p: p.get("index", 99))
-    return pages
+    return sorted(data.get("query", {}).get("pages", {}).values(), key=lambda p: p.get("index", 99))
 
 
 def strip_html(s):
     return re.sub(r"<[^>]+>", "", s or "").strip()
 
 
-def commons(credits, index):
-    used = set()
-    for slot, (queries, words, mn, mx, keep, loop, loud) in COMMONS_SLOTS.items():
-        done = False
-        for q in queries:
-            if done:
-                break
-            try:
-                pages = commons_search(q)
-            except Exception as e:
-                print("  ! %s search '%s': %s" % (slot, q, e))
+def licence_ok(lic):
+    l = lic.lower()
+    if not l or "nc" in re.split(r"[\s\-/]+", l) or "nd" in re.split(r"[\s\-/]+", l):
+        return False
+    return l.startswith(OK_LICENCES)
+
+
+def commons_slot(slot, spec, credits, index, used):
+    queries, words, keep, loop, loud, speaker = spec
+    for q in queries:
+        try:
+            pages = commons_search(q)
+        except Exception as e:
+            print("  ! %s search '%s': %s" % (slot, q, e))
+            continue
+        for p in pages:
+            title = p.get("title", "")
+            if title in used:
                 continue
-            for p in pages:
-                title = p.get("title", "")
-                if title in used:
+            ii = (p.get("imageinfo") or [{}])[0]
+            meta = ii.get("extmetadata", {})
+            lic = strip_html(meta.get("LicenseShortName", {}).get("value", ""))
+            if not any(w in title.lower() for w in words) or not licence_ok(lic):
+                continue
+            if re.match(r"^File:[A-Z][a-z]{1,3}(-[A-Za-z]{2,4})*-", title) or "pronunciation" in title.lower():
+                continue   # a spoken word ("En-us-mahjong.oga"), not the sound
+            if ii.get("size", 0) > 80_000_000 or not ii.get("url"):
+                continue
+            url = ii["url"]
+            ext = os.path.splitext(urllib.parse.urlparse(url).path)[1].lower() or ".ogg"
+            try:
+                data = get(url, 180)
+                dst = os.path.join(OUT, "S_%s.wav" % slot)
+                ffmpeg_to_wav(data, ext, dst, keep, loop, loud, 0.0, speaker)
+                secs = (os.path.getsize(dst) - 44) / 88200.0
+                if secs < MIN_S.get(slot, 0.0):
+                    os.remove(dst)
+                    print("  . %s: %s is only %.1fs" % (slot, title[5:], secs))
                     continue
-                ii = (p.get("imageinfo") or [{}])[0]
-                meta = ii.get("extmetadata", {})
-                lic = strip_html(meta.get("LicenseShortName", {}).get("value", ""))
-                dur = float(ii.get("duration") or 0)
-                low = title.lower()
-                if not any(w in low for w in words):
-                    continue
-                if not lic or not lic.lower().startswith(OK_LICENCES) or "sa" in lic.lower().split():
-                    continue
-                if "-sa" in lic.lower() or "nc" in lic.lower() or "nd" in lic.lower():
-                    continue
-                if dur and not (mn <= dur <= mx):
-                    continue
-                if ii.get("size", 0) > 60_000_000:
-                    continue
-                url = ii.get("url")
-                if not url:
-                    continue
-                ext = os.path.splitext(urllib.parse.urlparse(url).path)[1].lower() or ".ogg"
-                try:
-                    data = get(url, 180)
-                    dst = os.path.join(OUT, "S_%s.wav" % slot)
-                    ffmpeg_to_wav(data, ext, dst, keep, loop, loud)
-                except Exception as e:
-                    print("  ! %s <- %s: %s" % (slot, title, e))
-                    continue
-                write_import(dst, loop)
-                artist = strip_html(meta.get("Artist", {}).get("value", "")) or "unknown"
-                page = "https://commons.wikimedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_"))
-                index[slot] = {"src": page, "loop": loop, "licence": lic}
-                credits.append("S_%s: %s by %s, %s, %s" % (slot, title[5:], artist, lic, page))
-                used.add(title)
-                print("  + %s <- %s (%.0fs, %s)" % (slot, title[5:], dur, lic))
-                done = True
-                break
-        if not done:
-            print("  - %s: nothing suitable, keeping the synthesised sound" % slot)
+            except Exception as e:
+                print("  ! %s <- %s: %s" % (slot, title, e))
+                continue
+            write_import(dst, loop)
+            artist = strip_html(meta.get("Artist", {}).get("value", "")) or "unknown"
+            page = "https://commons.wikimedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_"))
+            index[slot] = {"src": page, "loop": loop, "licence": lic}
+            credits.append("S_%s: %s by %s, %s, %s" % (slot, title[5:], artist, lic, page))
+            used.add(title)
+            print("  + %s <- commons %s (%s)" % (slot, title[5:], lic))
+            return True
+    return False
 
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--strict", action="store_true", help="exit 1 if any game sound is not a recording")
+    a = ap.parse_args()
     if shutil.which("ffmpeg") is None:
-        print("ffmpeg is missing; keeping the synthesised sounds")
-        return 0
+        print("ffmpeg is missing")
+        return 1 if a.strict else 0
     shutil.rmtree(OUT, ignore_errors=True)
     os.makedirs(OUT)
     credits, index = [], {}
-    print("Kenney packs:")
-    kenney(credits, index)
+    print("BigSoundBank:")
+    for slot, spec in BSB_SLOTS.items():
+        if slot not in COMMONS_SLOTS and not bsb_slot(slot, spec, credits, index):
+            print("  - %s: nothing fetched" % slot)
+    steps(credits, index)
     print("Wikimedia Commons:")
-    commons(credits, index)
+    used = set()
+    for slot, spec in COMMONS_SLOTS.items():
+        if commons_slot(slot, spec, credits, index, used):
+            continue
+        backup = BSB_SLOTS.get(slot) or BSB_BACKUP.get(slot)
+        if backup and bsb_slot(slot, backup, credits, index):
+            continue
+        print("  - %s: nothing fetched" % slot)
     open(os.path.join(OUT, "credits.txt"), "w").write(
         "Recorded sound effects in 違建 UNPERMITTED\n\n" + "\n".join(credits) + "\n")
     json.dump(index, open(os.path.join(OUT, "index.json"), "w"), ensure_ascii=False, indent=1)
-    print("%d real sounds" % len(index))
+    missing = [k for k in GAME_SOUNDS if k not in index]
+    print("%d of %d game sounds are recordings" % (len(GAME_SOUNDS) - len(missing), len(GAME_SOUNDS)))
+    if missing:
+        print("not recorded: " + ", ".join(missing))
+        if a.strict:
+            return 1
     return 0
 
 
