@@ -5,7 +5,7 @@ name: Check recorded sounds
 on:
   push:
     branches: [sound-check, "claude/**"]
-    paths: ["tools/fetch_sounds.py", "tools/probe_bsb.py", ".github/workflows/sounds.yml"]
+    paths: ["tools/fetch_sounds.py", "tools/probe_bsb.py", "tools/probe_polyhaven.py", ".github/workflows/sounds.yml"]
   workflow_dispatch:
 
 jobs:
@@ -13,6 +13,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Poly Haven models that could stand in for the hand-made props
+        continue-on-error: true
+        run: python3 tools/probe_polyhaven.py
       - name: What the BigSoundBank recordings are
         continue-on-error: true
         run: |
