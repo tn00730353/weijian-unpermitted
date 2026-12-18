@@ -143,14 +143,14 @@ func _setup_environment() -> void:
 	sky_mat.shader = sh
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
-	sky.radiance_size = Sky.RADIANCE_SIZE_128 if mobile else Sky.RADIANCE_SIZE_256
+	sky.radiance_size = Sky.RADIANCE_SIZE_256
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_sky_contribution = 1.0
 	env.ambient_light_energy = 0.55
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX if not mobile else Environment.TONE_MAPPER_FILMIC
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 0.9
 	env.tonemap_white = 6.0
 	env.glow_enabled = true
@@ -199,8 +199,8 @@ func _setup_environment() -> void:
 	moon.light_color = Color(0.62, 0.72, 1.0)
 	moon.light_energy = 0.32
 	moon.shadow_enabled = true
-	moon.directional_shadow_max_distance = 60.0 if not mobile else 30.0
-	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if mobile else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	moon.directional_shadow_max_distance = 60.0 if not mobile else 40.0
+	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	moon.light_volumetric_fog_energy = 0.6
 	moon.shadow_blur = 1.5
 	add_child(moon)
@@ -210,8 +210,8 @@ func _setup_environment() -> void:
 		get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 	else:
-		get_viewport().msaa_3d = Viewport.MSAA_2X
-		get_viewport().scaling_3d_scale = 0.8
+		get_viewport().msaa_3d = Viewport.MSAA_4X
+		get_viewport().scaling_3d_scale = 1.0
 
 func _process(dt: float) -> void:
 	if building == null:

@@ -18,12 +18,14 @@ func _init(is_mobile: bool) -> void:
 				v[k] = cf.get_value("s", k)
 		if old_ver < 6 and int(v.fps) == 60:
 			v.fps = 0   # build 6: high refresh screens run at their full rate unless the player caps it
-	v.ver = 6
+		if old_ver < 7 and mobile:
+			set_preset(2)   # version 9: phones start on the highest quality too
+	v.ver = 7
 
 func defaults() -> Dictionary:
 	var d := {
-		"quality": 1 if mobile else 2,     # 0 low, 1 medium, 2 high
-		"scale": 0.8 if mobile else 1.0,   # 3D render scale
+		"quality": 2,                      # 0 low, 1 medium, 2 high: phones start on high as well
+		"scale": 1.0,                      # 3D render scale
 		"brightness": 0.0,                 # -1 .. 1
 		"shadows": true,
 		"fog": true,
@@ -32,7 +34,7 @@ func defaults() -> Dictionary:
 		"reflections": true,               # desktop only: SSR
 		"fps": 0,                          # 0 = as fast as the screen refreshes
 		"vsync": true,
-		"ver": 6,
+		"ver": 7,
 		"fov": 72.0,
 		"sens": 1.0,
 		"invert_y": false,
