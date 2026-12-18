@@ -110,7 +110,10 @@
    "id": "g_resident1",
    "event": "clear_1",
    "speaker": "住戶",
-   "text": "這是我家。你們都沒有問過我。"
+   "text": "這是阮兜。恁攏無問過我。",
+   "zh": "這是我家。你們都沒有問過我。",
+   "poj": "Che sī goán tau. Lín lóng bô mn̄g kòe góa.",
+   "lang": "nan"
   },
   {
    "id": "r_resident",
@@ -128,7 +131,10 @@
    "id": "g_caught",
    "event": "caught",
    "speaker": "住戶",
-   "text": "登記好了。你以後，就住這裡。"
+   "text": "登記好矣。你以後，就蹛遮。",
+   "zh": "登記好了。你以後，就住這裡。",
+   "poj": "Teng-kì hó ah. Lí í-āu, tō tòa chia.",
+   "lang": "nan"
   },
   {
    "id": "r_respawn",
@@ -146,7 +152,10 @@
    "id": "g_final",
    "event": "final",
    "speaker": "住戶",
-   "text": "上面還有位子。一直都有位子。"
+   "text": "頂面閣有位。一直攏有位。",
+   "zh": "上面還有位子。一直都有位子。",
+   "poj": "Téng-bīn koh ū ūi. It-ti̍t lóng ū ūi.",
+   "lang": "nan"
   },
   {
    "id": "r_idle",
@@ -171,40 +180,58 @@
    "id": "g_whisper1",
    "event": "near",
    "speaker": "住戶",
-   "text": "拖鞋不要亂放。",
-   "repeat": true
+   "text": "淺拖毋通烏白囥。",
+   "repeat": true,
+   "zh": "拖鞋不要亂放。",
+   "poj": "Chhián-thoa m̄-thang o͘-pe̍h khǹg.",
+   "lang": "nan"
   },
   {
    "id": "g_whisper2",
    "event": "near",
    "speaker": "住戶",
-   "text": "阿嬤還在睡，你小聲一點。",
-   "repeat": true
+   "text": "阿嬤閣咧睏，你較細聲咧。",
+   "repeat": true,
+   "zh": "阿嬤還在睡，你小聲一點。",
+   "poj": "A-má koh teh khùn, lí khah sè-siann leh.",
+   "lang": "nan"
   },
   {
    "id": "g_whisper3",
    "event": "near",
    "speaker": "住戶",
-   "text": "門口那個拆字，是誰寫的？",
-   "repeat": true
+   "text": "門口彼个拆字，是啥人寫的？",
+   "repeat": true,
+   "zh": "門口那個拆字，是誰寫的？",
+   "poj": "Mn̂g-kháu hit ê thiah jī, sī siánn-lâng siá ê?",
+   "lang": "nan"
   },
   {
    "id": "g_whisper4",
    "event": "near",
    "speaker": "住戶",
-   "text": "鞋子脫在外面。"
+   "text": "鞋仔脫佇外口。",
+   "zh": "鞋子脫在外面。",
+   "poj": "Ê-á thǹg tī gōa-kháu.",
+   "lang": "nan"
   },
   {
    "id": "g_whisper5",
    "event": "near",
    "speaker": "住戶",
-   "text": "我們繳了四十年的房屋稅。"
+   "text": "阮納四十冬的厝稅矣。",
+   "zh": "我們繳了四十年的房屋稅。",
+   "poj": "Goán la̍p sì-cha̍p tang ê chhù-sòe ah.",
+   "lang": "nan"
   },
   {
    "id": "g_whisper6",
    "event": "near",
    "speaker": "住戶",
-   "text": "那面牆，是我先生一塊磚一塊磚砌的。"
+   "text": "彼堵壁，是阮翁一塊磚一塊磚疊起來的。",
+   "zh": "那面牆，是我先生一塊磚一塊磚砌的。",
+   "poj": "Hit tó͘ piah, sī goán ang chi̍t tè chng chi̍t tè chng thia̍p khí-lâi ê.",
+   "lang": "nan"
   },
   {
    "id": "r_3f",
@@ -240,7 +267,10 @@
    "id": "g_mahjong",
    "event": "mahjong",
    "speaker": "住戶",
-   "text": "三缺一。你要不要坐下來？"
+   "text": "三缺一。你欲坐落來無？",
+   "zh": "三缺一。你要不要坐下來？",
+   "poj": "Sann khoat it. Lí beh chē lo̍h-lâi bô?",
+   "lang": "nan"
   },
   {
    "id": "r_mahjong",
@@ -252,7 +282,10 @@
    "id": "g_tv",
    "event": "tv",
    "speaker": "住戶",
-   "text": "八點檔還沒演完，不要關。"
+   "text": "八點檔閣未搬煞，莫關。",
+   "zh": "八點檔還沒演完，不要關。",
+   "poj": "Peh-tiám-tòng koh bōe poann soah, mài koainn.",
+   "lang": "nan"
   },
   {
    "id": "r_end",
@@ -264,7 +297,10 @@
    "id": "g_slam",
    "event": "slam",
    "speaker": "住戶",
-   "text": "出去的時候，門要關。"
+   "text": "出去的時，門愛關。",
+   "zh": "出去的時候，門要關。",
+   "poj": "Chhut-khì ê sî, mn̂g ài koainn.",
+   "lang": "nan"
   },
   {
    "id": "r_blackout",
@@ -276,19 +312,28 @@
    "id": "g_blackout",
    "event": "blackout",
    "speaker": "住戶",
-   "text": "噓，在念經了，你不要出聲。"
+   "text": "噓，咧念經矣，你莫出聲。",
+   "zh": "噓，在念經了，你不要出聲。",
+   "poj": "Sū, teh liām-keng ah, lí mài chhut-siann.",
+   "lang": "nan"
   },
   {
    "id": "g_phone",
    "event": "phone",
    "speaker": "住戶",
-   "text": "你在我家做什麼？"
+   "text": "你佇阮兜創啥？",
+   "zh": "你在我家做什麼？",
+   "poj": "Lí tī goán tau chhòng siánn?",
+   "lang": "nan"
   },
   {
    "id": "g_envelope",
    "event": "envelope",
    "speaker": "住戶",
-   "text": "收了，你就是我們家的人了。"
+   "text": "收落去，你就是阮兜的人矣。",
+   "zh": "收了，你就是我們家的人了。",
+   "poj": "Siu lo̍h-khì, lí tō sī goán tau ê lâng ah.",
+   "lang": "nan"
   },
   {
    "id": "r_envelope",
@@ -300,25 +345,37 @@
    "id": "g_yinjiao",
    "event": "yinjiao",
    "speaker": "住戶",
-   "text": "神明都說不行了，你還要拆？"
+   "text": "神明攏講毋通矣，你閣欲拆？",
+   "zh": "神明都說不行了，你還要拆？",
+   "poj": "Sîn-bêng lóng kóng m̄-thang ah, lí koh beh thiah?",
+   "lang": "nan"
   },
   {
    "id": "o_intercom",
    "event": "intercom",
    "speaker": "歐巴桑",
-   "text": "不好意思喔，我剛看你上來，你後面跟著的那位也是市政府的嗎？"
+   "text": "歹勢喔，我拄才看你起來，你後壁綴的彼位，嘛是市政府的喔？",
+   "zh": "不好意思喔，我剛看你上來，你後面跟著的那位也是市政府的嗎？",
+   "poj": "Pháinn-sè oh, góa tú-chiah khòann lí khí-lâi, lí āu-piah tòe ê hit ūi, mā sī chhī-chèng-hú ê oh?",
+   "lang": "nan"
   },
   {
    "id": "b_bride",
    "event": "bride",
    "speaker": "新娘",
-   "text": "謝謝你答應。"
+   "text": "多謝你答應。",
+   "zh": "謝謝你答應。",
+   "poj": "To-siā lí tah-èng.",
+   "lang": "nan"
   },
   {
    "id": "b_bride2",
    "event": "bride",
    "speaker": "新娘",
-   "text": "嘻嘻……以後就是一家人了。"
+   "text": "嘻嘻……以後就是一家伙仔矣。",
+   "zh": "嘻嘻……以後就是一家人了。",
+   "poj": "Hi hi... Í-āu tō sī chi̍t ke-hóe-á ah.",
+   "lang": "nan"
   },
   {
    "id": "r_be2",
@@ -337,6 +394,16 @@
    "event": "truth",
    "speaker": "無線電",
    "text": "收到。救護車不用了，通知市府那邊派人來認。"
+  },
+  {
+   "id": "g_muyu",
+   "speaker": "住戶",
+   "event": "muyu",
+   "text": "頂懸咧拜拜，你莫吵。",
+   "poj": "Téng-koân teh pài-pài, lí mài chhá.",
+   "zh": "樓上在拜拜，你不要吵。",
+   "lang": "nan"
   }
- ]
+ ],
+ "_about_nan": "Lines with lang nan are spoken in Taiwanese (台語): text is the subtitle in 台語漢字, poj is the Pe̍h-ōe-jī the voice model reads (ⁿ written nn), zh is the Mandarin meaning, used for the voice when the Taiwanese model is missing."
 }

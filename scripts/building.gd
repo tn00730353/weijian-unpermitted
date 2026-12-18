@@ -450,11 +450,13 @@ const Scooter := preload("res://scripts/scooter.gd")
 const SOUND_KEYS := ["Ambience", "Fluorescent", "Heartbeat", "Footstep", "Spray", "Collapse", "Stinger", "Whisper", "Gate",
 	"Click", "Creak", "Garbage", "Drip", "FanHum", "TVStatic", "Mahjong", "Tiles", "Pump", "Wind", "Scooter", "Dog", "Knock",
 	"Knock2", "DoorSlam", "Thud", "Debris1", "Debris2", "Debris3", "Footsteps_Run", "Scream", "Breath", "PowerDown", "Phone", "Chant", "Suona", "Paper", "WoodDrop",
+	"DoorOpen", "DoorClose", "Howl", "Muyu", "Bell", "Firecracker", "Burning",
 	"Step_Concrete_0", "Step_Concrete_1", "Step_Concrete_2", "Step_Concrete_3", "Step_Concrete_4",
 	"Step_Wood_0", "Step_Wood_1", "Step_Wood_2", "Step_Wood_3", "Step_Wood_4"]
 ## When a recorded sound couldn't be fetched, which synthesised one stands in.
 const SOUND_FALLBACK := {"DoorSlam": "Gate", "Scream": "Stinger", "PowerDown": "Click", "Knock2": "Knock", "Thud": "Knock",
-	"Breath": "Whisper", "Chant": "Whisper", "WoodDrop": "Knock", "Phone": "", "Suona": "", "Paper": "", "Footsteps_Run": "", "Debris1": "", "Debris2": "", "Debris3": ""}
+	"Breath": "Whisper", "Chant": "Whisper", "WoodDrop": "Knock", "Phone": "", "Suona": "", "Paper": "", "Footsteps_Run": "", "Debris1": "", "Debris2": "", "Debris3": "",
+	"DoorOpen": "Creak", "DoorClose": "Knock", "Howl": "Dog", "Muyu": "Knock", "Bell": "", "Firecracker": "", "Burning": ""}
 var real_sounds := 0
 var step_variants := {"Concrete": 0, "Wood": 0}
 
@@ -1579,7 +1581,13 @@ func interact(body: Object) -> Variant:
 	for o in doors:
 		if is_same(o, d) or (d.gate and o.gate and o.lock == d.lock and absf(o.hinge.position.y - d.hinge.position.y) < 0.5):
 			o.open = now
-	play_at("Gate" if d.gate else "Creak", d.hinge.global_position, -4.0, rng.randf_range(0.85, 1.1))
+	if d.gate:
+		play_at("Gate", d.hinge.global_position, -4.0, rng.randf_range(0.85, 1.1))
+	else:
+		# a real latch and an old wooden door; only now and then does a hinge complain
+		play_at("DoorOpen" if now else "DoorClose", d.hinge.global_position, -5.0, rng.randf_range(0.94, 1.04))
+		if now and rng.randf() < 0.12:
+			play_at("Creak", d.hinge.global_position, -16.0, rng.randf_range(0.9, 1.0))
 	return ""
 
 func anomaly_of(body: Object) -> int:
@@ -1794,16 +1802,70 @@ func _ambient_events(dt: float) -> void:
 	_amb_t -= dt
 	if _amb_t > 0.0:
 		return
-	_amb_t = rng.randf_range(16.0, 42.0)
+	_amb_t = rng.randf_range(14.0, 36.0)
 	var r := rng.randf()
+	var f := floor_at(pp.y + 0.3)
+	# the further the survey goes, the more the old neighbourhood answers in its own way
+	var folk := clampf(0.15 + cleared_count * 0.09, 0.0, 0.7)
+	if rng.randf() < folk and _folk_event(pp, f):
+		return
 	if r < 0.45:
 		play_at("Scooter", G(-560, rng.randf_range(-900, 900), 90), -4.0, rng.randf_range(0.9, 1.12))
 	elif r < 0.75:
 		play_at("Dog", G(rng.randf_range(-2200, 3000), rng.randf_range(-2000, 2000), 400), -8.0, rng.randf_range(0.85, 1.1))
-	elif cleared_count >= 1 and floor_at(pp.y + 0.3) >= 1:
+	elif cleared_count >= 1 and f >= 1:
 		# from inside the nearest wall, a little behind you
 		var back: Vector3 = player.global_transform.basis.z
 		play_at("Knock", pp + back * 1.6 + Vector3(0, 1.3, 0), -6.0, rng.randf_range(0.9, 1.05))
+
+var _folk_last := ""
+
+## Taiwanese night sounds that mean something: 狗吠螺 (dogs howling, they see what we don't),
+## 木魚 knocked on the floor above, a Taoist 帝鐘 by an altar, funeral 鞭炮 streets away,
+## 燒金紙 crackling in a bucket. Never the same one twice running.
+func _folk_event(pp: Vector3, f: int) -> bool:
+	var pick := []
+	if sounds.has("Howl"):
+		pick.append("Howl")
+	if sounds.has("Firecracker"):
+		pick.append("Firecracker")
+	if sounds.has("Muyu") and cleared_count >= 1 and f < floors:
+		pick.append("Muyu")
+	var near_shrine: Dictionary = {}
+	for sh in shrines:
+		var host: Node3D = sh.host
+		if is_instance_valid(host) and host.is_visible_in_tree():
+			var at: Vector3 = host.to_global(sh.burner)
+			if at.distance_to(pp) < 9.0:
+				near_shrine = {"at": at}
+	if not near_shrine.is_empty():
+		if sounds.has("Bell"):
+			pick.append("Bell")
+		if sounds.has("Burning"):
+			pick.append("Burning")
+	pick.erase(_folk_last)
+	if pick.is_empty():
+		return false
+	var k: String = pick[rng.randi() % pick.size()]
+	_folk_last = k
+	match k:
+		"Howl":
+			# two or three dogs streets away, starting one after another
+			for i in rng.randi_range(1, 2):
+				var at := G(rng.randf_range(-2600, 3200), rng.randf_range(-2400, 2400), 300)
+				get_tree().create_timer(i * rng.randf_range(0.6, 1.8)).timeout.connect(
+					func(): play_at("Howl", at, -10.0, rng.randf_range(0.88, 1.08)))
+		"Firecracker":
+			play_at("Firecracker", G(rng.randf_range(-3000, -1600), rng.randf_range(-2600, 2600), 100), -12.0, rng.randf_range(0.95, 1.05))
+		"Muyu":
+			# right above you, in the flat upstairs, where no one lives
+			play_at("Muyu", pp + Vector3(rng.randf_range(-1.5, 1.5), FH * 0.01 + 0.3, rng.randf_range(-1.5, 1.5)), -6.0, rng.randf_range(0.97, 1.03))
+			story.emit("muyu")
+		"Bell":
+			play_at("Bell", near_shrine.at + Vector3(0, 0.4, 0), -8.0, rng.randf_range(0.98, 1.02))
+		"Burning":
+			play_at("Burning", near_shrine.at, -10.0, 1.0)
+	return true
 
 ## How dark it is around a point (0 = lit, 1 = dark).
 func flickering_near(pos: Vector3, radius: float) -> bool:

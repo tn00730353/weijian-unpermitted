@@ -9,6 +9,7 @@ const CROUCH := 1.3
 const JUMP := 3.6
 const EYE := 1.6
 const EYE_CROUCH := 1.05
+const STEP := 0.34                 # kerbs, door sills, a step down to the road: walked up, not jumped
 
 var building: Node3D
 var hud: CanvasLayer
@@ -261,7 +262,12 @@ func _physics_process(dt: float) -> void:
 	var acc := 10.0 if is_on_floor() else 2.0
 	velocity.x = move_toward(velocity.x, target.x, acc * spd * dt)
 	velocity.z = move_toward(velocity.z, target.z, acc * spd * dt)
+	var before := global_position
+	var was_floor := is_on_floor()
+	var want := Vector3(velocity.x, 0.0, velocity.z) * dt
 	move_and_slide()
+	if was_floor and velocity.y <= 0.01:
+		_step_up(before, want)
 	# crouch height and head bob
 	var eye := EYE_CROUCH if crouching else EYE
 	var hv := Vector2(velocity.x, velocity.z).length()
@@ -289,6 +295,42 @@ func _physics_process(dt: float) -> void:
 				hud.floor_changed(f)
 	if _grace > 0.0:
 		_grace -= dt
+
+## Blocked by something low (a kerb, a sill)? Try the same move a step higher, then settle down
+## onto what is there. Only for ledges up to STEP high, with floor on top and headroom above.
+func _step_up(before: Vector3, want: Vector3) -> void:
+	var wl := want.length()
+	if wl < 0.0005:
+		return
+	var moved := global_position - before
+	moved.y = 0.0
+	if moved.length() > wl * 0.7:
+		return
+	var t := global_transform
+	t.origin = before
+	var col := KinematicCollision3D.new()
+	# headroom: how far up we can go
+	var up := STEP
+	if test_move(t, Vector3(0, STEP, 0), col):
+		up = col.get_travel().y - 0.01
+	if up < 0.05:
+		return
+	t.origin += Vector3(0, up, 0)
+	# reach over the ledge: at least the capsule's radius, so we come down on top of it
+	var fwd := want.normalized() * maxf(wl, 0.06)
+	if test_move(t, fwd, col):
+		return
+	t.origin += fwd
+	if not test_move(t, Vector3(0, -up - 0.02, 0), col):
+		return    # nothing to stand on up there: it was not a step
+	if col.get_normal().angle_to(Vector3.UP) > floor_max_angle:
+		return
+	var land := t.origin + col.get_travel()
+	if land.y - before.y < 0.02:
+		return    # no higher than before: move_and_slide was right, it is a wall
+	global_position = land + Vector3(0, 0.005, 0)
+	velocity.y = 0.0
+	apply_floor_snap()
 
 func current_floor() -> int:
 	return _last_floor

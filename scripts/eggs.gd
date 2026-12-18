@@ -839,52 +839,49 @@ class PeepView extends Control:
 		var t: float = eggs._peep_t
 		var c := vs * 0.5
 		var R := minf(vs.x, vs.y) * 0.34
+		if _eye:
+			_eye.visible = t >= 3.0
 		if t < 3.0:
 			# almost nothing: the curve of the lens, and dark
 			draw_arc(c, R, 0, TAU, 64, Color(0.05, 0.05, 0.05), 3.0)
 			return
+		# a real eye on the other side: scripts/eye_shader.gdshader draws it
+		_eye_rect().visible = true
+		var m: ShaderMaterial = _eye.material
 		var k := clampf((t - 3.0) / 0.25, 0.0, 1.0)
-		# warm light inside the other flat, then skin around the eye
-		draw_circle(c, R, Color(0.36, 0.26, 0.2) * k)
-		var almond := PackedVector2Array()
-		for i in 41:
-			var a := PI * i / 40.0
-			almond.append(c + Vector2(-cos(a) * R * 0.82, -sin(a) * R * 0.4))
-		for i in 41:
-			var a := PI * i / 40.0
-			almond.append(c + Vector2(cos(a) * R * 0.82, sin(a) * R * 0.33))
-		draw_colored_polygon(almond, Color(0.84, 0.8, 0.74) * k)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 7
-		for i in 14:
-			var a := rng.randf_range(-0.6, 0.6) + (PI if i % 2 == 0 else 0.0)
-			var p0 := c + Vector2(cos(a), sin(a) * 0.4) * R * 0.78
-			var p1 := c + Vector2(cos(a), sin(a) * 0.4) * R * rng.randf_range(0.36, 0.55)
-			draw_line(p0, (p0 + p1) * 0.5 + Vector2(rng.randf_range(-6, 6), rng.randf_range(-4, 4)), Color(0.62, 0.12, 0.1, 0.6 * k), 1.5)
-			draw_line((p0 + p1) * 0.5, p1, Color(0.62, 0.12, 0.1, 0.4 * k), 1.0)
-		var ir := R * 0.3
-		draw_circle(c, ir, Color(0.24, 0.14, 0.07) * k)
-		draw_circle(c, ir * 0.82, Color(0.3, 0.18, 0.09) * k)
-		var pr := ir * 0.58
-		draw_circle(c, pr, Color(0.01, 0.01, 0.01))
-		# in the pupil: you, from behind
-		var tex: Texture2D = eggs._sub.get_texture()
-		var pts := PackedVector2Array()
-		var uvs := PackedVector2Array()
-		for i in 32:
-			var a := TAU * i / 32.0
-			var d := Vector2(cos(a), sin(a))
-			pts.append(c + d * pr * 0.92)
-			uvs.append(Vector2(0.5, 0.5) + d * 0.42)
-		draw_colored_polygon(pts, Color(0.55, 0.5, 0.48, k), uvs, tex)
-		draw_circle(c + Vector2(-ir * 0.4, -ir * 0.45), ir * 0.12, Color(1, 1, 1, 0.55 * k))
-		# the upper lid's lashes
-		for i in 18:
-			var a := PI * (i + 1) / 19.0
-			var p0 := c + Vector2(-cos(a) * R * 0.82, -sin(a) * R * 0.4)
-			draw_line(p0, p0 + Vector2(-cos(a) * 6, -10 - sin(a) * 8), Color(0.05, 0.03, 0.02, k), 2.0)
-		# the peephole's own black rim
-		draw_arc(c, R + vs.length() * 0.5, 0, TAU, 96, Color(0, 0, 0), vs.length())
+		m.set_shader_parameter("k", k)
+		m.set_shader_parameter("aspect", vs.x / maxf(vs.y, 1.0))
+		m.set_shader_parameter("radius", minf(vs.x, vs.y) * 0.34 / vs.y * 1.25)
+		m.set_shader_parameter("reflect_tex", eggs._sub.get_texture())
+		m.set_shader_parameter("reflect_on", 1.0)
+		# it looks around once, finds you, and stays on you; the pupil opens; one slow blink
+		var tt := t - 3.0
+		var g := Vector2(0.18, 0.05)
+		if tt > 0.5:
+			g = Vector2(-0.14, -0.02)
+		if tt > 1.0:
+			g = Vector2(0.02, 0.0) + Vector2(sin(tt * 23.0), cos(tt * 17.0)) * 0.004
+		_gaze = _gaze.lerp(g, 0.35)
+		m.set_shader_parameter("gaze", _gaze)
+		m.set_shader_parameter("dilate", smoothstep(1.0, 2.2, tt))
+		var bl := 0.0
+		if tt > 2.4 and tt < 2.75:
+			bl = sin((tt - 2.4) / 0.35 * PI)
+		m.set_shader_parameter("blink", bl)
+
+	var _eye: ColorRect = null
+	var _gaze := Vector2(0.18, 0.05)
+
+	func _eye_rect() -> ColorRect:
+		if _eye == null:
+			_eye = ColorRect.new()
+			_eye.set_anchors_preset(Control.PRESET_FULL_RECT)
+			_eye.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var mat := ShaderMaterial.new()
+			mat.shader = load("res://scripts/eye_shader.gdshader")
+			_eye.material = mat
+			add_child(_eye)
+		return _eye
 
 # ---------------- 3.5F ----------------
 

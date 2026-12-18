@@ -2,9 +2,12 @@
 """Make the dialogue voices for 違建 with MediaTek Research's Breeze2-VITS
 (a Taiwanese-accent Mandarin text-to-speech model), run through sherpa-onnx.
 
-Run from the project root:  python3 tools/make_voices.py [model_dir]
+Run from the project root:  python3 tools/make_voices.py [model_dir] [taigi_dir]
 model_dir must hold breeze2-vits.onnx, lexicon.txt and tokens.txt
 (from https://huggingface.co/MediaTek-Research/Breeze2-VITS-onnx).
+taigi_dir holds Meta's MMS Min Nan (台語) VITS model as sherpa-onnx ships it
+(vits-mms-nan: model.onnx, tokens.txt). Lines marked "lang": "nan" are read from
+their Pe̍h-ōe-jī ("poj") by it; without it they are spoken in Mandarin ("zh").
 It writes voice/<line id>.wav for every line in dialogue/lines.json.
 The game plays subtitles alone for any line that has no wav, so a failure here
 never breaks the game.
@@ -21,6 +24,7 @@ import soundfile as sf
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODEL_DIR = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "build", "breeze2")
+TAIGI_DIR = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "build", "vits-mms-nan")
 OUT = os.path.join(ROOT, "voice")
 
 
@@ -100,6 +104,37 @@ def render(tts, text, sid, speed):
     return samples, audio.sample_rate
 
 
+def make_taigi(ns, nsw):
+    model = os.path.join(TAIGI_DIR, "model.onnx")
+    tokens = os.path.join(TAIGI_DIR, "tokens.txt")
+    if not (os.path.exists(model) and os.path.exists(tokens)):
+        return None
+    return make_tts(model, "", tokens, ns, nsw)
+
+
+def poj_clauses(poj):
+    """The model reads only letters, tone marks, hyphens and spaces: one clause at a time,
+    lower case, the nasal ⁿ written nn, and the pauses put back in between."""
+    import unicodedata
+    t = unicodedata.normalize("NFC", poj.replace("ⁿ", "nn").replace("…", ","))
+    parts = [c.strip() for c in re.split(r"[,.?!;:，。？！]+", t) if c.strip()]
+    return [re.sub(r"[^\w\s\-'\u0300-\u036f]", "", c.lower()) for c in parts]
+
+
+def render_taigi(tts, poj, speed):
+    out = []
+    rate = tts.sample_rate
+    for c in poj_clauses(poj):
+        a = tts.generate(c, sid=0, speed=speed)
+        x = trim(np.asarray(a.samples, dtype=np.float32), rate, 0.05)
+        if x.size:
+            out.append(x)
+            out.append(np.zeros(int(rate * 0.24), dtype=np.float32))
+    if not out:
+        return np.zeros(0, dtype=np.float32), rate
+    return np.concatenate(out[:-1]), rate
+
+
 def main():
     model = os.path.join(MODEL_DIR, "breeze2-vits.onnx")
     lexicon = os.path.join(MODEL_DIR, "lexicon.txt")
@@ -112,6 +147,10 @@ def main():
     tts0 = engines[0][2]
     n_spk = max(1, tts0.num_speakers)
     print("Breeze2-VITS loaded: %d speaker(s), %d Hz, %d settings per line" % (n_spk, tts0.sample_rate, len(engines)))
+
+    taigi = [(ns, nsw, make_taigi(ns, nsw)) for ns, nsw in TAKES[:4]]
+    taigi = [e for e in taigi if e[2] is not None]
+    print("Taiwanese (MMS nan): %s" % ("loaded" if taigi else "missing, Taiwanese lines are spoken in Mandarin"))
 
     words = load_lexicon_words(lexicon)
     with open(os.path.join(ROOT, "dialogue", "lines.json"), encoding="utf-8") as f:
@@ -128,19 +167,27 @@ def main():
             sid = 0
         speed = float(sp.get("speed", 1.0))
         text = line["text"].replace("\n", "")
-        missing = sorted({c for c in text if re.match(r"[\u4e00-\u9fff]", c) and c not in words})
+        nan = line.get("lang") == "nan" and line.get("poj")
+        if line.get("lang") == "nan" and not (nan and taigi):
+            text = line.get("zh", text).replace("\n", "")
+            nan = False
+        missing = [] if nan else sorted({c for c in text if re.match(r"[\u4e00-\u9fff]", c) and c not in words})
         if missing:
             print("  %s: not in lexicon: %s" % (line["id"], "".join(missing)))
         best = None
         base_spread = None
-        for ns, nsw, tts in engines:
+        for ns, nsw, tts in (taigi if nan else engines):
             for k in range(takes_per):
-                samples, rate = render(tts, text, sid, speed)
+                if nan:
+                    samples, rate = render_taigi(tts, line["poj"], speed)
+                else:
+                    samples, rate = render(tts, text, sid, speed)
                 if samples.size < rate * 0.3:
                     continue
                 samples = trim(samples, rate)
                 secs = samples.size / rate
-                cps = len(re.sub(r"[^\u4e00-\u9fff]", "", text)) / max(secs, 0.1)
+                syl = len(re.findall(r"[A-Za-z\u00c0-\u024f]+", line["poj"])) if nan else 0
+                cps = (syl if nan else len(re.sub(r"[^\u4e00-\u9fff]", "", text))) / max(secs, 0.1)
                 score, spread = pitch_score(samples, rate)
                 if cps < 2.6 or cps > 7.0:
                     score -= 3.0
