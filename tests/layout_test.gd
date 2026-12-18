@@ -41,6 +41,14 @@ func _initialize() -> void:
 				hit_any = true
 				break
 		if not hit_any:
+			# or it hangs: a ray from just under its top meets the ceiling within 4 cm above
+			for off in [Vector3.ZERO, Vector3(bb.size.x * 0.2, 0, 0), Vector3(0, 0, bb.size.z * 0.2)]:
+				var top: Vector3 = Vector3(c.x, bb.end.y - 0.01, c.z) + off
+				var uq := PhysicsRayQueryParameters3D.create(top, top + Vector3(0, 0.05, 0), 1 | 2)
+				if not space.intersect_ray(uq).is_empty():
+					hit_any = true
+					break
+		if not hit_any:
 			floating += 1
 			print("  FLOAT %s at %s (bottom %.2f)" % [name, str(c), bb.position.y])
 		# walls: the prop's box, 4 cm in from every side, must not cut into a wall

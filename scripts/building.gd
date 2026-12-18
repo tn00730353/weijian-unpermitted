@@ -160,7 +160,10 @@ func prop(name: String, x0: float, x1: float, y0: float, y1: float, z0: float, f
 	var sc := minf(tx / bb.size.x, tz / bb.size.z)
 	if h > 0.0:
 		sc = minf(sc, h * 0.01 / bb.size.y)
-	sc = clampf(sc, 0.25, grow)
+	# a model far bigger than its spot (some are authored in cm) is shrunk all the way to fit
+	if sc < 0.25:
+		print("違建: %s is oversized, shrunk to %.3f" % [name, sc])
+	sc = clampf(sc, 0.002, grow)
 	inst.scale = Vector3.ONE * sc
 	bb = _scene_aabb(inst, inst.transform)
 	var c := (G(x0, y0, z0) + G(x1, y1, z0)) * 0.5
@@ -179,6 +182,24 @@ func prop(name: String, x0: float, x1: float, y0: float, y1: float, z0: float, f
 			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	props_placed += 1
 	return inst
+
+## Move a placed prop up or down so its top meets top_cm (plan cm): ceiling fans, lamps.
+func hang(inst: Node3D, top_cm: float) -> void:
+	if inst == null:
+		return
+	for e in placed_props:
+		if e.node == inst:
+			var dy: float = top_cm * 0.01 - (e.bb as AABB).end.y
+			inst.position.y += dy
+			var bb: AABB = e.bb
+			bb.position.y += dy
+			e.bb = bb
+			inst.set_meta("top", bb.end.y * 100.0)
+			return
+
+## Where to set something down on a placed prop: its top, or fallback when it wasn't placed.
+func top_of(inst: Node3D, fallback: float) -> float:
+	return float(inst.get_meta("top")) if inst != null and inst.has_meta("top") else fallback
 
 func uprop(name: String, s: int, x0: float, x1: float, o0: float, o1: float, z0: float, face_x: float, face_o: float,
 		h: float = 0.0, collide: bool = true, grow: float = 1.15) -> Node3D:
@@ -1186,7 +1207,7 @@ func build_furniture(f: int, s: int, t: int) -> void:
 		ubx("Glass", s, 156, 209, 57, 57.6, tv_z + 8, tv_z + 46, 0)
 		cy("Steel", 182, UY(s, 30), tv_z + 54, 168, UY(s, 30), tv_z + 90, 0.5)   # rabbit-ear aerial
 		cy("Steel", 182, UY(s, 30), tv_z + 54, 196, UY(s, 30), tv_z + 92, 0.5)
-	uprop("CeilingFan", s, 260, 340, 190, 270, z0 + FH - 62, 0, -1, 45, false)
+	hang(uprop("CeilingFan", s, 260, 340, 190, 270, z0 + FH - 62, 0, -1, 45, false), z0 + FH - 15.0)
 	if t != 1:
 		uprop("Vase", s, 392, 410, UW - 36, UW - 16, z0 + 132, -1, 0, 30, false)
 	if (f + s) % 2 == 1:
@@ -1264,11 +1285,12 @@ func build_furniture(f: int, s: int, t: int) -> void:
 		ubx("Fabric", s, 1640, DEPTH - 16, 194, 290, z0 + 38, z0 + 46)
 	else:
 		_bed(s, 1570, 1770, UW - 108, UW - 14, z0, "Quilt")
-		if not uprop("Drawers", s, 1530, 1640, 296, UW - 118, z0, 0, -1, 80):
+		var drawers := uprop("Drawers", s, 1530, 1640, 296, UW - 118, z0, 0, -1, 80)
+		if not drawers:
 			ubx("Wood", s, 1530, 1640, 300, UW - 120, z0, z0 + 76)
 		if not uprop("Wardrobe", s, 1660, 1770, 136, 184, z0, 0, 1, 190):
 			ubx("Wood", s, 1660, 1770, 136, 180, z0, z0 + 190)
-		uprop("Books", s, 1545, 1585, 300, 326, z0 + 80, 0, -1, 22, false, 1.0)
+		uprop("Books", s, 1545, 1585, 300, 326, top_of(drawers, z0 + 76), 0, -1, 22, false, 1.0)
 	_unit_sounds(f, s, t, z0)
 
 ## What you hear in each flat: a dripping tap, a fan nobody switched off, a television, the mahjong table.
@@ -1349,8 +1371,9 @@ func build_roof() -> void:
 	# unit A side, before the additions start: what the builders left behind
 	uprop("Drum", -1, 40, 100, 360, 420, rz, 1, 0, 90)
 	uprop("Tyre", -1, 120, 190, 370, 432, rz, 0, -1, 25, false)
-	uprop("CementBag", -1, 205, 265, 380, 430, rz, 1, 0, 20, false)
-	uprop("CementBag", -1, 205, 265, 380, 430, rz + 14, 0.9, 0.3, 20, false)
+	var bag := uprop("CementBag", -1, 205, 265, 380, 430, rz, 1, 0, 20, false)
+	if bag:
+		uprop("CementBag", -1, 205, 265, 380, 430, top_of(bag, rz + 14), 0.9, 0.3, 20, false)
 	uprop("Rack", -1, 40, 160, 30, 75, rz, 0, 1, 180)
 	sound3d("Pump", G(570, 70, rz + 300), -15.0, 14.0)
 	sound3d("Wind", G(1100, UY(1, 225), rz + 160), -9.0, 26.0)
