@@ -316,6 +316,144 @@
    "try": [
     "cigarette_pack"
    ]
+  },
+  "Censer": {
+   "try": [
+    "brass_pot_02",
+    "brass_pot_01"
+   ]
+  },
+  "FruitPlate": {
+   "try": [
+    "carved_wooden_plate",
+    "wooden_bowl_01"
+   ]
+  },
+  "Apple": {
+   "try": [
+    "food_apple_01"
+   ]
+  },
+  "Pear": {
+   "try": [
+    "food_pears_asian_01"
+   ]
+  },
+  "Bananas": {
+   "try": [
+    "bananas"
+   ]
+  },
+  "Lychee": {
+   "try": [
+    "food_lychee_01"
+   ]
+  },
+  "Candles": {
+   "try": [
+    "brass_candleholders",
+    "wooden_candlestick"
+   ]
+  },
+  "AltarVase": {
+   "try": [
+    "brass_vase_01",
+    "brass_vase_02"
+   ]
+  },
+  "TeaSet": {
+   "try": [
+    "tea_set_01"
+   ]
+  },
+  "Boots": {
+   "try": [
+    "rubber_boots"
+   ]
+  },
+  "Broom": {
+   "try": [
+    "plastic_broom",
+    "wooden_broom"
+   ]
+  },
+  "TrashBag": {
+   "try": [
+    "trashbag"
+   ]
+  },
+  "TrashCan": {
+   "try": [
+    "metal_trash_can"
+   ]
+  },
+  "Gallon": {
+   "try": [
+    "plastic_bottle_gallon"
+   ]
+  },
+  "Bucket": {
+   "try": [
+    "wooden_bucket_01",
+    "wooden_bucket_02"
+   ]
+  },
+  "Kettle": {
+   "try": [
+    "vintage_electric_kettle"
+   ]
+  },
+  "Tins": {
+   "try": [
+    "long_life_food",
+    "russian_food_cans_01"
+   ]
+  },
+  "WateringCan": {
+   "try": [
+    "watering_can_metal_01"
+   ]
+  },
+  "Basket": {
+   "try": [
+    "wicker_basket_01"
+   ]
+  },
+  "Suitcase": {
+   "try": [
+    "vintage_suitcase"
+   ]
+  },
+  "WallClock": {
+   "try": [
+    "wall_clock",
+    "vintage_telephone_wall_clock"
+   ]
+  },
+  "Lightbulb": {
+   "try": [
+    "lightbulb_01"
+   ]
+  },
+  "SprayCans": {
+   "try": [
+    "spray_paint_bottles"
+   ]
+  },
+  "Gloves": {
+   "try": [
+    "garden_gloves_01"
+   ]
+  },
+  "Hat": {
+   "try": [
+    "fishermans_hat"
+   ]
+  },
+  "Pillows": {
+   "try": [
+    "throw_pillows_01"
+   ]
   }
  }
 }

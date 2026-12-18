@@ -1,0 +1,42 @@
+extends SceneTree
+## Close-ups of small props in the level: slippers by the 2F doors, a door lock, the living-room
+## altar, a locked gate's padlock (SHOT_DIR=..., under xvfb). Lit by a lamp at the camera.
+func _initialize() -> void:
+	var main: Node = load("res://main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	main.hud._start()
+	main.hud.title_layer.hide()
+	main.hud.hide()
+	var b = main.building
+	main.player.global_position = b.landing(1)
+	main.player.snap()
+	for i in 20:
+		await process_frame
+	var cam := Camera3D.new()
+	cam.fov = 40
+	cam.near = 0.02
+	root.add_child(cam)
+	cam.current = true
+	var lamp := OmniLight3D.new()
+	lamp.omni_range = 4.0
+	lamp.light_energy = 1.6
+	lamp.shadow_enabled = true
+	cam.add_child(lamp)
+	lamp.position = Vector3(0.15, 0.2, 0)
+	var z: float = b.FH
+	var views := {
+		"slippers": [b.G(300, -60, z + 70), b.G(350, -110, z)],
+		"slippers2": [b.G(300, 60, z + 70), b.G(350, 110, z)],
+		"door_lock": [b.G(395, -105, z + 125), b.G(382, -158, z + 105)],
+		"door_lock_in": [b.G(395, -215, z + 125), b.G(382, -158, z + 105)],
+		"altar": [b.G(360, b.UY(1, 290), z + 160), b.G(360, b.UY(1, 400), z + 95)],
+		"gate": [b.G(450, -50, z + 125), b.G(402, -80, z + 98)],
+	}
+	var out := OS.get_environment("SHOT_DIR")
+	for k in views:
+		cam.look_at_from_position(views[k][0], views[k][1])
+		for i in 10:
+			await process_frame
+		root.get_texture().get_image().save_png("%s/%s.png" % [out, k])
+	quit(0)

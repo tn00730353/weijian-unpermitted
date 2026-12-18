@@ -152,6 +152,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb mesa-vulkan-drivers > /dev/null
           mkdir -p shots
           SHOT_DIR="$PWD/shots" timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" ~/godot/godot --path . --resolution 1280x720 --script res://tests/shots.gd || true
+          SHOT_DIR="$PWD/shots" timeout 600 xvfb-run -a -s "-screen 0 960x600x24" ~/godot/godot --path . --resolution 960x600 --script res://tests/props_shot.gd || true
           cd shots && zip -q ../build/shots.zip *.png && ls
 
       - name: Export macOS app
@@ -170,7 +171,15 @@ jobs:
           name: weijian-builds
           path: build/*
 
+      - name: Pictures for checking a work branch (a draft release only collaborators see)
+        if: github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          [ -f build/shots.zip ] && gh release create "check-${GITHUB_RUN_NUMBER}" build/shots.zip --draft --target "$GITHUB_SHA" --title "check ${GITHUB_RUN_NUMBER}" --notes "work branch check" || true
+
       - name: Publish to the Latest release
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

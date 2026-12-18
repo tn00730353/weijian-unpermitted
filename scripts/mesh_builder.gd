@@ -171,6 +171,41 @@ func sphere(key: String, c: Vector3, r: float, rings: int = 6, segs: int = 10) -
 				Vector2(float(i) / segs, 1.0 - float(j) / rings), Vector2(float(i + 1) / segs, 1.0 - float(j) / rings),
 				Vector2(float(i + 1) / segs, 1.0 - float(j + 1) / rings), Vector2(float(i) / segs, 1.0 - float(j + 1) / rings))
 
+## Surface of revolution round the axis from a toward a + axis: profile is [[radius_m, along_m], ...]
+## from one end to the other (knobs, roses, brass pots). Smooth normals from the profile's slope.
+func lathe(key: String, a: Vector3, axis: Vector3, profile: Array, segs: int = 20) -> void:
+	var bs := _basis_for(axis)
+	var d: Vector3 = bs[0]; var u: Vector3 = bs[1]; var v: Vector3 = bs[2]
+	var n_p := profile.size()
+	for j in n_p - 1:
+		var r0: float = profile[j][0]; var t0: float = profile[j][1]
+		var r1: float = profile[j + 1][0]; var t1: float = profile[j + 1][1]
+		if absf(r0) + absf(r1) < 1e-5:
+			continue
+		var dr := r1 - r0
+		var dt := t1 - t0
+		var pn := Vector2(dt, -dr).normalized()   # (radial, axial) of the outward normal
+		for i in segs:
+			var a0 := TAU * i / segs
+			var a1 := TAU * (i + 1) / segs
+			var e0 := u * cos(a0) + v * sin(a0)
+			var e1 := u * cos(a1) + v * sin(a1)
+			var em := (e0 + e1).normalized()
+			var n := (em * pn.x + d * pn.y).normalized()
+			var p00 := a + d * t0 + e0 * r0
+			var p01 := a + d * t0 + e1 * r0
+			var p11 := a + d * t1 + e1 * r1
+			var p10 := a + d * t1 + e0 * r1
+			var uv0 := float(i) / segs
+			var uv1 := float(i + 1) / segs
+			if r0 < 1e-5:
+				tri(key, p00, p11, p10, n, (e1 - e0).normalized(), Vector2(uv0, t0 * 8), Vector2(uv1, t1 * 8), Vector2(uv0, t1 * 8))
+			elif r1 < 1e-5:
+				tri(key, p00, p01, p10, n, (e1 - e0).normalized(), Vector2(uv0, t0 * 8), Vector2(uv1, t0 * 8), Vector2(uv0, t1 * 8))
+			else:
+				face(key, p00, p01, p11, p10, n, (e1 - e0).normalized(),
+					Vector2(uv0, t0 * 8), Vector2(uv1, t0 * 8), Vector2(uv1, t1 * 8), Vector2(uv0, t1 * 8))
+
 func is_empty() -> bool:
 	return surf.is_empty() and col.is_empty()
 
