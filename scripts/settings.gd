@@ -1,0 +1,140 @@
+class_name GameSettings
+extends RefCounted
+## Player settings: graphics, controls, sound and subtitles. Saved to user://settings.cfg.
+
+const PATH := "user://settings.cfg"
+
+var mobile := false
+var v := {}
+
+func _init(is_mobile: bool) -> void:
+	mobile = is_mobile
+	v = defaults()
+	var cf := ConfigFile.new()
+	if cf.load(PATH) == OK:
+		for k in v.keys():
+			if cf.has_section_key("s", k):
+				v[k] = cf.get_value("s", k)
+
+func defaults() -> Dictionary:
+	var d := {
+		"quality": 1 if mobile else 2,     # 0 low, 1 medium, 2 high
+		"scale": 0.8 if mobile else 1.0,   # 3D render scale
+		"brightness": 0.0,                 # -1 .. 1
+		"shadows": true,
+		"fog": true,
+		"gi": true,                        # desktop only: SDFGI + SSIL
+		"ssao": true,                      # desktop only
+		"reflections": true,               # desktop only: SSR
+		"fps": 60 if mobile else 0,        # 0 = no cap
+		"fov": 72.0,
+		"sens": 1.0,
+		"invert_y": false,
+		"vol_master": 0.9,
+		"vol_sfx": 1.0,
+		"vol_voice": 1.0,
+		"subtitles": true,
+	}
+	return d
+
+func save() -> void:
+	var cf := ConfigFile.new()
+	for k in v.keys():
+		cf.set_value("s", k, v[k])
+	cf.save(PATH)
+
+## A quality preset sets the individual switches; they can still be changed one by one afterwards.
+func set_preset(q: int) -> void:
+	v.quality = q
+	match q:
+		0:
+			v.shadows = false; v.fog = not mobile; v.gi = false; v.ssao = false; v.reflections = false
+			v.scale = 0.6 if mobile else 0.75
+		1:
+			v.shadows = true; v.fog = true; v.gi = false; v.ssao = true; v.reflections = false
+			v.scale = 0.8 if mobile else 1.0
+		2:
+			v.shadows = true; v.fog = true; v.gi = true; v.ssao = true; v.reflections = true
+			v.scale = 1.0
+
+static func ensure_buses() -> void:
+	for pair in [["SFX", "Master"], ["Voice", "Master"], ["Radio", "Voice"], ["Ghost", "Voice"]]:
+		if AudioServer.get_bus_index(pair[0]) >= 0:
+			continue
+		AudioServer.add_bus()
+		var i := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, pair[0])
+		AudioServer.set_bus_send(i, pair[1])
+		if pair[0] == "Radio":
+			# walkie-talkie: narrow band, a little crunch
+			var hp := AudioEffectHighPassFilter.new()
+			hp.cutoff_hz = 380.0
+			AudioServer.add_bus_effect(i, hp)
+			var lp := AudioEffectLowPassFilter.new()
+			lp.cutoff_hz = 3200.0
+			AudioServer.add_bus_effect(i, lp)
+			var ds := AudioEffectDistortion.new()
+			ds.mode = AudioEffectDistortion.MODE_CLIP
+			ds.drive = 0.25
+			ds.post_gain = -2.0
+			AudioServer.add_bus_effect(i, ds)
+		elif pair[0] == "Ghost":
+			var rv := AudioEffectReverb.new()
+			rv.room_size = 0.6
+			rv.wet = 0.35
+			rv.dry = 0.8
+			AudioServer.add_bus_effect(i, rv)
+
+func _db(x: float) -> float:
+	return linear_to_db(maxf(x, 0.0001))
+
+## Push everything onto the running game. main is scripts/main.gd.
+func apply(main: Node) -> void:
+	ensure_buses()
+	AudioServer.set_bus_volume_db(0, _db(v.vol_master))
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("SFX"), _db(v.vol_sfx))
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Voice"), _db(v.vol_voice))
+	Engine.max_fps = int(v.fps)
+	if main == null or not main.is_inside_tree():
+		return
+	var vp: Viewport = main.get_viewport()
+	vp.scaling_3d_scale = clampf(float(v.scale), 0.5, 1.0)
+	var env: Environment = main.env
+	if env:
+		env.tonemap_exposure = 0.9 * (1.0 + 0.55 * float(v.brightness))
+		if mobile:
+			env.fog_enabled = bool(v.fog)
+		else:
+			env.volumetric_fog_enabled = bool(v.fog)
+			env.fog_enabled = false
+			env.sdfgi_enabled = bool(v.gi)
+			env.ssil_enabled = bool(v.gi)
+			env.ssao_enabled = bool(v.ssao)
+			env.ssr_enabled = bool(v.reflections)
+			env.glow_enabled = int(v.quality) > 0
+	if mobile:
+		vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][int(v.quality)]
+	else:
+		vp.use_taa = int(v.quality) > 0
+		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if int(v.quality) == 0 else Viewport.SCREEN_SPACE_AA_DISABLED
+	# shadows: remember which lights had them when the level was built, then switch
+	var lights: Array = []
+	if main.building:
+		lights = main.building.find_children("*", "Light3D", true, false)
+	if main.moon:
+		lights.append(main.moon)
+	if main.player and main.player.flash:
+		lights.append(main.player.flash)
+	for l in lights:
+		if not l.has_meta("built_shadow"):
+			l.set_meta("built_shadow", l.shadow_enabled)
+		var want: bool = l.get_meta("built_shadow")
+		if l == main.player.flash and mobile and int(v.quality) == 2:
+			want = true
+		l.shadow_enabled = want and bool(v.shadows)
+	if main.player:
+		main.player.cam.fov = float(v.fov)
+		main.player.sens_mult = float(v.sens)
+		main.player.invert_y = bool(v.invert_y)
+	if main.hud:
+		main.hud.subtitles_on = bool(v.subtitles)

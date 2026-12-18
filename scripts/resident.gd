@@ -53,6 +53,7 @@ func _ready() -> void:
 
 	if building and building.sounds.has("Whisper"):
 		whisper = AudioStreamPlayer3D.new()
+		whisper.bus = "SFX"
 		whisper.stream = building.sounds["Whisper"]
 		whisper.volume_db = -4.0
 		whisper.max_distance = 14.0

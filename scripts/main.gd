@@ -4,6 +4,7 @@ extends Node3D
 const BuildingScript := preload("res://scripts/building.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const HudScript := preload("res://scripts/hud.gd")
+const DialogueScript := preload("res://scripts/dialogue.gd")
 
 const SKY := """
 shader_type sky;
@@ -42,6 +43,8 @@ var env: Environment
 var sky_mat: ShaderMaterial
 var moon: DirectionalLight3D
 var mobile := false
+var settings: GameSettings
+var dialogue: Node
 
 func _ready() -> void:
 	mobile = OS.has_feature("mobile") or RenderingServer.get_current_rendering_method() != "forward_plus"
@@ -49,6 +52,8 @@ func _ready() -> void:
 	if "--touch" in OS.get_cmdline_user_args():
 		touch_ui = true
 	_setup_input()
+	GameSettings.ensure_buses()
+	settings = GameSettings.new(mobile)
 	_setup_environment()
 
 	building = BuildingScript.new()
@@ -70,8 +75,19 @@ func _ready() -> void:
 	hud.player = player
 	hud.mobile = mobile
 	hud.touch_ui = touch_ui
+	hud.settings = settings
+	hud.main_node = self
 	add_child(hud)
 	player.hud = hud
+	settings.apply(self)
+
+	dialogue = DialogueScript.new()
+	dialogue.name = "Dialogue"
+	dialogue.hud = hud
+	dialogue.building = building
+	dialogue.player = player
+	add_child(dialogue)
+	building.story.connect(dialogue.event)
 
 	if "--autostart" in OS.get_cmdline_user_args():
 		hud._start()

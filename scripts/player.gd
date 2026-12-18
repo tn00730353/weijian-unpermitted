@@ -25,6 +25,8 @@ var shape: CapsuleShape3D
 var yaw := 0.0
 var pitch := 0.0
 var mouse_sens := 0.0025
+var sens_mult := 1.0
+var invert_y := false
 var touch_move := Vector2.ZERO     # set by the HUD joystick
 var touch_look := Vector2.ZERO     # accumulated by the HUD look pad
 var crouching := false
@@ -110,6 +112,7 @@ func _ready() -> void:
 
 	if building and building.sounds.has("Heartbeat"):
 		heart = AudioStreamPlayer.new()
+		heart.bus = "SFX"
 		heart.stream = building.sounds["Heartbeat"]
 		heart.volume_db = -60.0
 		add_child(heart)
@@ -130,8 +133,8 @@ func _unhandled_input(e: InputEvent) -> void:
 	if frozen:
 		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		yaw -= e.relative.x * mouse_sens
-		pitch = clampf(pitch - e.relative.y * mouse_sens, -1.45, 1.45)
+		yaw -= e.relative.x * mouse_sens * sens_mult
+		pitch = clampf(pitch - e.relative.y * mouse_sens * sens_mult * (-1.0 if invert_y else 1.0), -1.45, 1.45)
 		_apply_look()
 	elif e.is_action_pressed("flashlight"):
 		toggle_flashlight()
@@ -184,8 +187,8 @@ func _physics_process(dt: float) -> void:
 		return
 	# look from the touch pad
 	if touch_look != Vector2.ZERO:
-		yaw -= touch_look.x * 0.005
-		pitch = clampf(pitch - touch_look.y * 0.005, -1.45, 1.45)
+		yaw -= touch_look.x * 0.005 * sens_mult
+		pitch = clampf(pitch - touch_look.y * 0.005 * sens_mult * (-1.0 if invert_y else 1.0), -1.45, 1.45)
 		touch_look = Vector2.ZERO
 		_apply_look()
 	# move
@@ -377,3 +380,5 @@ func respawn() -> void:
 	_grace = 6.0
 	flashlight_on = true
 	frozen = false
+	if building:
+		building.story.emit("respawn")

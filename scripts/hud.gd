@@ -25,6 +25,12 @@ var title_layer: ColorRect
 var end_layer: ColorRect
 var end_label: Label
 var touch: Control
+var menu: Control
+var settings: GameSettings
+var main_node: Node
+var subtitles_on := true
+var sub_label: Label
+var _sub_t := 0.0
 
 var _msg_t := 0.0
 var _obj_t := 0.0
@@ -67,8 +73,7 @@ func _ready() -> void:
 	crosshair.set_anchors_preset(Control.PRESET_CENTER)
 	crosshair.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	crosshair.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	crosshair.position = Vector2(-20, -24)
-	crosshair.size = Vector2(40, 40)
+	_offsets(crosshair, Vector2(-20, -24), Vector2(40, 40))
 
 	floor_label = _label("", 22, Color(0.95, 0.9, 0.75, 0.9))
 	floor_label.position = Vector2(28, 22)
@@ -80,19 +85,16 @@ func _ready() -> void:
 	range_label = _label("", 24, Color(1, 0.9, 0.85))
 	range_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	range_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	range_label.position = Vector2(-450, -150)
-	range_label.size = Vector2(900, 40)
+	_offsets(range_label, Vector2(-450, -150), Vector2(900, 40))
 	hint_label = _label("", 18, Color(1, 0.75, 0.7))
 	hint_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint_label.position = Vector2(-450, -110)
-	hint_label.size = Vector2(900, 30)
+	_offsets(hint_label, Vector2(-450, -110), Vector2(900, 30))
 
 	msg_label = _label("", 24, Color(0.96, 0.94, 0.88))
 	msg_label.set_anchors_preset(Control.PRESET_CENTER)
 	msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	msg_label.position = Vector2(-500, 60)
-	msg_label.size = Vector2(1000, 160)
+	_offsets(msg_label, Vector2(-500, 60), Vector2(1000, 160))
 	msg_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	msg_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 	msg_label.add_theme_constant_override("shadow_offset_x", 2)
@@ -136,13 +138,35 @@ func _ready() -> void:
 	end_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	end_label.modulate.a = 0.0
 
+	sub_label = _label("", 24, Color(1, 1, 1))
+	sub_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_offsets(sub_label, Vector2(-560, -250 if touch_ui else -210), Vector2(1120, 90))
+	sub_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 1))
+	sub_label.add_theme_constant_override("shadow_offset_x", 2)
+	sub_label.add_theme_constant_override("shadow_offset_y", 2)
+	sub_label.add_theme_constant_override("shadow_outline_size", 6)
+
 	_build_title()
+	if settings:
+		var MenuScript := load("res://scripts/settings_menu.gd")
+		menu = MenuScript.new(settings, main_node, touch_ui)
+		root.add_child(menu)
+		menu.closed.connect(_on_menu_closed)
 
 	if building:
 		building.message.connect(show_message)
 		building.ending_started.connect(_on_ending)
 	if player:
 		player.caught_by_resident.connect(_on_caught)
+
+## Place an anchored control by its offsets from the anchor (position would be in parent pixels).
+func _offsets(c: Control, off: Vector2, sz: Vector2) -> void:
+	c.offset_left = off.x
+	c.offset_top = off.y
+	c.offset_right = off.x + sz.x
+	c.offset_bottom = off.y + sz.y
 
 func _label(t: String, size: int, c: Color, parent: Control = null) -> Label:
 	var l := Label.new()
@@ -161,8 +185,7 @@ func _build_title() -> void:
 	root.add_child(title_layer)
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_CENTER)
-	box.position = Vector2(-460, -300)
-	box.size = Vector2(920, 600)
+	_offsets(box, Vector2(-460, -300), Vector2(920, 600))
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 14)
 	title_layer.add_child(box)
@@ -180,7 +203,18 @@ func _build_title() -> void:
 		ctl = "WASD 移動　滑鼠 看　Shift 跑　Ctrl 蹲　空白鍵 跳\n按住右鍵 測距　E 噴漆 / 開門　F 手電筒　Tab 建照圖\n手電筒會讓它找到你"
 	var c := _label(ctl, 18, Color(0.7, 0.7, 0.66), box)
 	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var go := _label("點一下開始" if touch_ui else "按任意鍵開始", 22, Color(1, 1, 1), box)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 28)
+	box.add_child(row)
+	for pair in [["開始", _start], ["設定", _open_menu_title]]:
+		var b := Button.new()
+		b.text = pair[0]
+		b.add_theme_font_size_override("font_size", 28)
+		b.custom_minimum_size = Vector2(200, 72)
+		b.pressed.connect(pair[1])
+		row.add_child(b)
+	var go := _label("點「開始」，或點畫面任何地方" if touch_ui else "按任意鍵開始", 20, Color(1, 1, 1), box)
 	go.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var tw := create_tween().set_loops()
 	tw.tween_property(go, "modulate:a", 0.25, 0.9)
@@ -199,19 +233,52 @@ func _start() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if player:
 		player.frozen = false
+	if building:
+		get_tree().create_timer(7.0).timeout.connect(func(): building.story.emit("start"))
 	show_message("騎樓下面就是樓梯間。\n建照圖在身上（%s）。" % ("點「建照圖」" if touch_ui else "按 Tab"), 6.0)
 
+func _open_menu_title() -> void:
+	if menu:
+		touch_hidden(true)
+		menu.open(false)
+
+func open_pause() -> void:
+	if menu and not menu.visible and not _ending:
+		touch_hidden(true)
+		menu.open(true)
+
+func touch_hidden(h: bool) -> void:
+	if touch:
+		touch.visible = not h and started
+
+func _on_menu_closed() -> void:
+	touch_hidden(false)
+
+func _unhandled_input(e: InputEvent) -> void:
+	# a tap or click on the title screen (outside the buttons) starts the game
+	if not started and not (menu and menu.visible):
+		if (e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed):
+			_start()
+			get_viewport().set_input_as_handled()
+
 func _input(e: InputEvent) -> void:
+	if menu and menu.visible:
+		return
 	if not started:
-		if (e is InputEventKey and e.pressed) or (e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed):
+		if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode != KEY_ESCAPE:
+			_start()
+			get_viewport().set_input_as_handled()
+		elif e is InputEventJoypadButton and e.pressed:
 			_start()
 			get_viewport().set_input_as_handled()
 		return
+	if e.is_action_pressed("pause") or (e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_START):
+		open_pause()
+		get_viewport().set_input_as_handled()
+		return
 	if touch_ui:
 		return
-	if e.is_action_pressed("pause"):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	elif e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not _ending:
+	if e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not _ending:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		get_viewport().set_input_as_handled()
 
@@ -220,8 +287,18 @@ func show_message(t: String, seconds: float = 3.0) -> void:
 	_msg_t = seconds
 	msg_label.modulate.a = 1.0
 
+## One line of dialogue on screen (the voice, if any, plays separately).
+func subtitle(speaker: String, text: String, seconds: float) -> void:
+	if not subtitles_on:
+		return
+	sub_label.text = ("%s：%s" % [speaker, text]) if speaker != "" else text
+	sub_label.modulate.a = 1.0
+	_sub_t = seconds
+
 func floor_changed(f: int) -> void:
 	_obj_t = 0.0
+	if building and started:
+		building.story.emit("floor_%d" % f)
 	if plan_view.visible:
 		plan_view.queue_redraw()
 
@@ -241,6 +318,9 @@ func _process(dt: float) -> void:
 		_msg_t -= dt
 		if _msg_t < 1.0:
 			msg_label.modulate.a = maxf(_msg_t, 0.0)
+	if _sub_t > 0.0:
+		_sub_t -= dt
+		sub_label.modulate.a = clampf(_sub_t / 0.6, 0.0, 1.0)
 	_obj_t -= dt
 	if _obj_t <= 0.0 and building and player:
 		_obj_t = 0.5
@@ -281,6 +361,8 @@ func _update_range() -> void:
 	else:
 		range_label.text = "測距 %.2f m　｜　圖上 %.2f m　｜　差 %.2f m" % [m, r.plan, r.diff]
 	if r.mismatch:
+		if building:
+			building.story.emit("mismatch")
 		range_label.add_theme_color_override("font_color", red)
 		hint_label.text = ("與建照圖不符。" + ("點「噴漆」噴上拆" if touch_ui else "按 E 噴上「拆」")) if m < 2.6 else "與建照圖不符。走近一點。"
 	else:
@@ -288,6 +370,8 @@ func _update_range() -> void:
 		hint_label.text = "符合建照圖"
 
 func _on_caught() -> void:
+	if building:
+		building.story.emit("caught")
 	var f: int = player.current_floor() if player else 0
 	caught_label.text = "你已被登記為本戶住戶\n\n高雄市苓雅區永泰街七十七號%s" % ("頂樓" if f >= building.floors else "%d樓" % (f + 1))
 	var tw := create_tween()
@@ -410,6 +494,7 @@ class TouchPad extends Control:
 			{"id": "plan", "label": "建照圖", "c": Vector2(x - u * 2.0, y - u * 2.6), "r": u * 0.62},
 			{"id": "sprint", "label": "衝刺", "c": Vector2(u * 1.2, s.y - u * 3.6), "r": u * 0.6},
 			{"id": "crouch", "label": "蹲", "c": Vector2(u * 2.6, s.y - u * 4.3), "r": u * 0.55},
+			{"id": "menu", "label": "暫停", "c": Vector2(s.x - u * 0.9, u * 0.9), "r": u * 0.5},
 		]
 
 	func _hit(p: Vector2) -> String:
@@ -471,6 +556,16 @@ class TouchPad extends Control:
 			"crouch":
 				if down: Input.action_press("crouch")
 				else: Input.action_release("crouch")
+			"menu":
+				if down:
+					held.clear()
+					Input.action_release("sprint")
+					Input.action_release("crouch")
+					hud.touch_range = false
+					stick_id = -1
+					look_id = -1
+					hud.player.touch_move = Vector2.ZERO
+					hud.open_pause()
 
 	func _draw() -> void:
 		var font := get_theme_default_font()

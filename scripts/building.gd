@@ -7,6 +7,7 @@ extends Node3D
 
 signal message(text: String, seconds: float)
 signal ending_started
+signal story(event_name: String)   # for the spoken lines (scripts/dialogue.gd)
 
 const FH := 310.0          # floor height
 const UW := 450.0          # unit width
@@ -71,6 +72,103 @@ func cy(key: String, x0: float, y0: float, z0: float, x1: float, y1: float, z1: 
 
 func sp(key: String, x: float, y: float, z: float, r: float, b: MeshBuilder = null) -> void:
 	(b if b else world).sphere(key, G(x, y, z), r * 0.01)
+
+## Plan-space quad with planar UVs; out is a plan-space hint for the side the face shows.
+func pface(key: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, out: Vector3, bld: MeshBuilder = null) -> void:
+	var A := G(a.x, a.y, a.z); var B := G(b.x, b.y, b.z); var C := G(c.x, c.y, c.z); var D := G(d.x, d.y, d.z)
+	var n := (B - A).cross(C - A).normalized()
+	var o := G(out.x, out.y, out.z)
+	if n.dot(o) < 0.0:
+		n = -n
+	var k := 1.0 / lib.tile(key)
+	var an := n.abs()
+	var uvf := func(p: Vector3) -> Vector2:
+		if an.y >= an.x and an.y >= an.z:
+			return Vector2(p.x, p.z) * k
+		elif an.x >= an.z:
+			return Vector2(-p.z, -p.y) * k
+		return Vector2(p.x, -p.y) * k
+	var t := (B - A).normalized()
+	(bld if bld else world).face(key, A, B, C, D, n, t, uvf.call(A), uvf.call(B), uvf.call(C), uvf.call(D))
+
+## Sloped prism across y0..y1: bottom edge runs zb0 -> zb1 and top edge zt0 -> zt1 as x goes x0 -> x1.
+func slope_prism(key: String, x0: float, x1: float, y0: float, y1: float, zb0: float, zb1: float, zt0: float, zt1: float, bld: MeshBuilder = null) -> void:
+	var b00 := Vector3(x0, y0, zb0); var b01 := Vector3(x0, y1, zb0)
+	var b10 := Vector3(x1, y0, zb1); var b11 := Vector3(x1, y1, zb1)
+	var t00 := Vector3(x0, y0, zt0); var t01 := Vector3(x0, y1, zt0)
+	var t10 := Vector3(x1, y0, zt1); var t11 := Vector3(x1, y1, zt1)
+	pface(key, b00, b10, b11, b01, Vector3(0, 0, -1), bld)               # underside
+	pface(key, t00, t10, t11, t01, Vector3(0, 0, 1), bld)                # top
+	pface(key, b00, b10, t10, t00, Vector3(0, -1, 0), bld)               # side y0
+	pface(key, b01, b11, t11, t01, Vector3(0, 1, 0), bld)                # side y1
+	pface(key, b00, b01, t01, t00, Vector3(-signf(x1 - x0), 0, 0), bld)  # end x0
+	pface(key, b10, b11, t11, t10, Vector3(signf(x1 - x0), 0, 0), bld)   # end x1
+
+## Box with rounded vertical and top edges (cushions, mattresses, old TVs). Sizes in cm, plan space.
+func rbox(key: String, x0: float, x1: float, y0: float, y1: float, z0: float, z1: float, r: float, layer: int = 0, bld: MeshBuilder = null) -> void:
+	var lx := minf(x0, x1); var hx := maxf(x0, x1)
+	var ly := minf(y0, y1); var hy := maxf(y0, y1)
+	r = minf(r, minf((hx - lx) * 0.5, minf((hy - ly) * 0.5, (z1 - z0) * 0.5)))
+	var zt := z1 - r
+	bx(key, lx + r, hx - r, ly, hy, z0, zt, layer, bld)
+	bx(key, lx, hx, ly + r, hy - r, z0, zt, 0, bld)
+	bx(key, lx + r, hx - r, ly + r, hy - r, zt, z1, 0, bld)
+	for cx in [lx + r, hx - r]:
+		for cyy in [ly + r, hy - r]:
+			cy(key, cx, cyy, z0, cx, cyy, zt, r, 0, bld, 8)
+			sp(key, cx, cyy, zt, r, bld)
+	for cyy in [ly + r, hy - r]:
+		cy(key, lx + r, cyy, zt, hx - r, cyy, zt, r, 0, bld, 8)
+	for cx in [lx + r, hx - r]:
+		cy(key, cx, ly + r, zt, cx, hy - r, zt, r, 0, bld, 8)
+
+func urbox(key: String, side: int, x0: float, x1: float, o0: float, o1: float, z0: float, z1: float, r: float, layer: int = 0) -> void:
+	rbox(key, x0, x1, UY(side, o0), UY(side, o1), z0, z1, r, layer)
+
+## Projected grime: a Decal stuck to a surface. pos and out are plan-space (cm); w/h in cm.
+var _decals := 0
+func decal(tex_name: String, x: float, y: float, z: float, out: Vector3, w: float, h: float, alpha: float = 1.0) -> void:
+	if mobile and _decals >= 40:
+		return
+	var t := lib.decal_tex(tex_name)
+	if t == null:
+		return
+	var d := Decal.new()
+	d.texture_albedo = t
+	d.albedo_mix = 1.0
+	d.modulate = Color(1, 1, 1, alpha)
+	d.upper_fade = 0.2
+	d.lower_fade = 0.2
+	d.cull_mask = 1
+	var n := G(out.x, out.y, out.z).normalized()
+	var down := Vector3.DOWN if absf(n.y) < 0.9 else Vector3(0, 0, 1)
+	down = (down - n * down.dot(n)).normalized()
+	var xa := n.cross(down).normalized()
+	d.transform = Transform3D(Basis(xa, n, down), G(x, y, z))
+	d.size = Vector3(w * 0.01, 0.3, h * 0.01)
+	d.distance_fade_enabled = true
+	d.distance_fade_begin = 14.0
+	d.distance_fade_length = 4.0
+	add_child(d)
+	_decals += 1
+
+## A pair of 藍白拖 (or shoes) left by a door.
+func slippers(x: float, y: float, z: float, yaw: float) -> void:
+	var col: String = ["PlasticBlue", "PlasticRed", "Black", "White"][rng.randi() % 4]
+	for k in [-1.0, 1.0]:
+		var c := Vector3(x, y + k * 7.0, z)
+		var a := c
+		bx(col, a.x - 12, a.x + 12, a.y - 4.5, a.y + 4.5, z, z + 1.6, 0)
+		bx("White" if col == "PlasticBlue" else "Black", a.x - 2, a.x + 5, a.y - 4.5, a.y + 4.5, z + 1.6, z + 2.6, 0)
+
+## Potted plant in a cut-down plastic bucket, the stairwell kind.
+func pot_plant(x: float, y: float, z: float) -> void:
+	cy(["PlasticRed", "PlasticBlue", "White"][rng.randi() % 3], x, y, z, x, y, z + 28, 14, L_WORLD, null, 12)
+	cy("Black", x, y, z + 26, x, y, z + 27.5, 12.5, 0, null, 12)
+	for k in 7:
+		var a := k * TAU / 7.0 + rng.randf()
+		var rr := rng.randf_range(4, 11)
+		sp("Leaf", x + cos(a) * rr, y + sin(a) * rr, z + 34 + rng.randf_range(0, 26), rng.randf_range(7, 11))
 
 func add_plan(f: int, ax: float, ay: float, bxx: float, byy: float) -> void:
 	if f < 0:
@@ -171,6 +269,11 @@ func omni(pos: Vector3, color: Color, energy: float, rng_m: float, shadows: bool
 	l.omni_range = rng_m
 	l.omni_attenuation = 1.2
 	l.shadow_enabled = _shadow_ok(shadows)
+	if not l.shadow_enabled:
+		# lights without shadows shine through walls: keep them tight so they stay in their room
+		l.omni_range = rng_m * 0.8
+		l.omni_attenuation = 1.8
+	l.set_meta("shadow_wanted", shadows)
 	l.light_volumetric_fog_energy = 1.5
 	(parent if parent else self).add_child(l)
 	if chaos > 0.0 or glow_mat:
@@ -202,6 +305,7 @@ func sound3d(key: String, pos: Vector3, db: float, max_d: float, parent: Node3D 
 	if not sounds.has(key):
 		return null
 	var p := AudioStreamPlayer3D.new()
+	p.bus = "SFX"
 	p.stream = sounds[key]
 	p.volume_db = db
 	p.max_distance = max_d
@@ -216,6 +320,7 @@ func play_at(key: String, pos: Vector3, db: float = 0.0, pitch: float = 1.0) -> 
 	if not sounds.has(key):
 		return
 	var p := AudioStreamPlayer3D.new()
+	p.bus = "SFX"
 	p.stream = sounds[key]
 	p.volume_db = db
 	p.pitch_scale = pitch
@@ -230,6 +335,7 @@ func play_2d(key: String, db: float = 0.0, pitch: float = 1.0) -> void:
 	if not sounds.has(key):
 		return
 	var p := AudioStreamPlayer.new()
+	p.bus = "SFX"
 	p.stream = sounds[key]
 	p.volume_db = db
 	p.pitch_scale = pitch
@@ -302,6 +408,7 @@ func sound_2d_loop(key: String, db: float) -> void:
 	if not sounds.has(key):
 		return
 	var p := AudioStreamPlayer.new()
+	p.bus = "SFX"
 	p.stream = sounds[key]
 	p.volume_db = db
 	p.autoplay = true
@@ -404,14 +511,44 @@ func wire(a: Vector3, b: Vector3, sag: float) -> void:
 		prev = p
 
 func scooter(x: float, y: float, dir: float) -> void:
-	var col: String = ["PlasticRed", "White", "PlasticBlue", "Black"][rng.randi() % 4]
-	bx(col, x - 55 * dir, x + 50 * dir, y - 17, y + 17, 28, 62)
-	bx("Black", x - 45 * dir, x + 10 * dir, y - 16, y + 16, 62, 74)
-	bx(col, x + 40 * dir, x + 56 * dir, y - 20, y + 20, 30, 108)
-	cy("Steel", x + 50 * dir, y - 32, 108, x + 50 * dir, y + 32, 108, 1.5)
-	for wx in [x - 52 * dir, x + 52 * dir]:
-		cy("Rubber", wx, y - 5, 22, wx, y + 5, 22, 21, 0, null, 14)
-	bx("Steel", x - 70 * dir, x - 52 * dir, y - 10, y + 10, 55, 72)
+	var col: String = ["PlasticRed", "White", "PlasticBlue", "Black", "PaintYellow"][rng.randi() % 5]
+	var X := func(o: float) -> float: return x + o * dir
+	# wheels with hubs
+	for wx in [X.call(-58), X.call(60)]:
+		cy("Rubber", wx, y - 5, 19, wx, y + 5, 19, 19, 0, null, 16)
+		cy("Steel", wx, y - 6, 19, wx, y + 6, 19, 8, 0, null, 10)
+	# floorboard and the rounded rear body (a capsule) with the seat on top
+	bx("Black", X.call(-22), X.call(30), y - 15, y + 15, 22, 28, L_WORLD)
+	cy(col, X.call(-70), y, 50, X.call(-12), y, 54, 18, L_WORLD, null, 14)
+	sp(col, X.call(-70), y, 50, 18)
+	sp(col, X.call(-12), y, 54, 18)
+	cy("Black", X.call(-66), y, 71, X.call(-14), y, 74, 8.5, 0, null, 10)
+	sp("Black", X.call(-66), y, 71, 8.5)
+	sp("Black", X.call(-14), y, 74, 8.5)
+	# leg shield and front apron up to the handlebar
+	cy(col, X.call(34), y, 26, X.call(46), y, 96, 15, L_WORLD, null, 14)
+	sp(col, X.call(46), y, 96, 15)
+	cy(col, X.call(30), y, 26, X.call(34), y, 26, 15, 0, null, 14)
+	# fork, front mudguard, headlight, handlebar, mirrors
+	cy("Steel", X.call(50), y, 92, X.call(60), y, 20, 2.4)
+	sp(col, X.call(60), y, 34, 11)
+	sp("White", X.call(56), y, 100, 6)
+	cy("Black", X.call(44), y - 34, 108, X.call(44), y + 34, 108, 1.6)
+	for side in [-1.0, 1.0]:
+		cy("Rubber", X.call(44), y + side * 34, 108, X.call(44), y + side * 26, 108, 2.4)
+		cy("Steel", X.call(44), y + side * 27, 108, X.call(40), y + side * 32, 132, 0.8)
+		cy("Black", X.call(40), y + side * 32, 131, X.call(40), y + side * 32, 140, 5, 0, null, 10)
+	# exhaust, tail light, plate, kickstand
+	cy("Steel", X.call(-80), y + 15, 24, X.call(-34), y + 15, 26, 5, 0, null, 10)
+	bx("PlasticRed", X.call(-90), X.call(-86), y - 8, y + 8, 52, 58, 0)
+	bx("White", X.call(-92), X.call(-90), y - 11, y + 11, 30, 42, 0)
+	cy("Steel", X.call(-20), y - 15, 22, X.call(-30), y - 24, 0, 1.2)
+	# sometimes a helmet hangs off a mirror or sits on the seat
+	var r := rng.randf()
+	if r < 0.35:
+		sp(["White", "PlasticRed", "Black"][rng.randi() % 3], X.call(-40), y, 88, 13)
+	elif r < 0.6:
+		sp(["White", "PaintYellow"][rng.randi() % 2], X.call(40), y + 36, 122, 12)
 
 func _row(face_x: float, dir: float, y0: float, y1: float, salt: int) -> void:
 	var y := y0
@@ -568,10 +705,15 @@ func build_stairwell() -> void:
 		# flight 1: lane -Y, up along +X; flight 2: lane +Y, back along -X
 		for i in 10:
 			var top := z0 + 15.5 * (i + 1)
-			bx("Terrazzo", 400 + 30 * i, 400 + 30 * (i + 1), -SH, -6, top - 32, top, 0)
-			bx("Concrete", 400 + 30 * i, 400 + 30 * (i + 1), -SH, -6, top - 32, top - 31, 0)
+			bx("Terrazzo", 400 + 30 * i, 400 + 30 * (i + 1), -SH + 8, -6, top - 16, top, 0)
 			var top2 := z0 + 155.0 + 15.5 * (i + 1)
-			bx("Terrazzo", 700 - 30 * (i + 1), 700 - 30 * i, 6, SH, top2 - 32, top2, 0)
+			bx("Terrazzo", 700 - 30 * (i + 1), 700 - 30 * i, 6, SH - 8, top2 - 16, top2, 0)
+		# one continuous sloped slab under each flight, and a concrete stringer on the open side,
+		# so the flights read as poured concrete from below instead of floating steps
+		slope_prism("Plaster", 400, 700, -SH, -6, z0 - 18, z0 + 137, z0 - 4, z0 + 151)
+		slope_prism("Concrete", 400, 700, -SH, -SH + 8, z0 - 18, z0 + 137, z0 + 19, z0 + 174)
+		slope_prism("Plaster", 700, 400, 6, SH, z0 + 137, z0 + 292, z0 + 151, z0 + 306)
+		slope_prism("Concrete", 700, 400, SH - 8, SH, z0 + 137, z0 + 292, z0 + 174, z0 + 329)
 		world.col_quad(L_WORLD, G(400, -SH, z0 + 3), G(400, -6, z0 + 3), G(700, -6, z0 + 158), G(700, -SH, z0 + 158))
 		world.col_quad(L_WORLD, G(700, 6, z0 + 158), G(700, SH, z0 + 158), G(400, SH, z0 + FH + 3), G(400, 6, z0 + FH + 3))
 		# terrazzo nosings: a darker strip on every step
@@ -604,6 +746,24 @@ func build_stairwell() -> void:
 		add_door("Iron", 402, -6, z0, -90.0, 72, 190, 3, 85.0, f == 0, lock, true)
 		# the tube on each landing
 		tube(350, 0, zn - 27, chaos_by_floor[f % chaos_by_floor.size()])
+		# damp running down from the landing ceilings, rising damp at the foot of the walls
+		for sy in [-1.0, 1.0]:
+			decal("T_Grime_D.png", 560 + 60 * sy, sy * SH, z0 + FH - 85, Vector3(0, -sy, 0), 120, 150, 0.85)
+			decal("T_Mould_D.png", 520 - 70 * sy, sy * SH, z0 + 18, Vector3(0, -sy, 0), 90, 50, 0.7)
+		decal("T_Grime_D.png", 802, 0, z0 + FH - 70, Vector3(-1, 0, 0), 180, 130, 0.9)
+		decal("T_Mould_D.png", 350, 0, zn - 15, Vector3(0, 0, -1), 120, 120, 0.6)
+		if f >= 1:
+			# notices on the wall beside the first flight, flyers by the second
+			qd("NoticeWater" if f % 2 == 1 else "NoticeSurvey", 470, -SH + 0.6, z0 + 150, 36, 48, 90)
+			qd("Flyers", 620, SH - 0.6, z0 + 285, 60, 30, -90)
+			# shoes and 藍白拖 outside each flat's door, a plant on the mid landing
+			for sy in [-1.0, 1.0]:
+				if rng.randf() < 0.8:
+					slippers(330 + rng.randf_range(0, 40), sy * (SH - 22), z0, 0)
+				if rng.randf() < 0.5:
+					slippers(360 + rng.randf_range(0, 20), sy * (SH - 40), z0, 0)
+			if f % 2 == 0:
+				pot_plant(780, SH - 25, z0 + 155)
 	# ground floor clutter: mailboxes under flight 2, the permit notice
 	bx("Steel", 450, 610, SH - 30, SH, 95, 150)
 	for k in 6:
@@ -704,6 +864,10 @@ func build_unit(f: int, s: int) -> void:
 	if t >= 0:
 		_anomaly(f, s, t, z0, zc)
 	build_furniture(f, s, t)
+	# water stains: under the front window, over the stove, the bathroom ceiling
+	decal("T_Grime_D.png", 14, UY(s, 300), z0 + 60, Vector3(1, 0, 0), 140, 80, 0.6)
+	decal("T_Grime_D.png", 1330, UY(s, UW - 12), z0 + 190, Vector3(0, -s, 0), 160, 110, 0.8)
+	decal("T_Mould_D.png", 1130, UY(s, 290), zc, Vector3(0, 0, -1), 150, 150, 0.8)
 	# the flat's own light: a tired tube, most of them barely working
 	tube(300, UY(s, 225), zc - 8, clampf(0.3 + 0.2 * ((f + s + 3) % 3), 0.0, 0.85), false, 1.0)
 
@@ -765,13 +929,13 @@ func build_shrine(idx: int, center: Vector3, facing: float, with_bed: bool, bed_
 		b.sphere("PlasticRed" if k != 1 else "PaintYellow", P.call(14, -36 + k * 8, 94), 0.04)
 	# portrait with no name, couplets either side
 	b.quad("Black", P.call(-24.5, 0, 168), 0.42, 0.54, fwd)
-	b.quad("Paper", P.call(-24, 0, 168), 0.34, 0.44, fwd)
+	b.quad("Portrait", P.call(-24, 0, 168), 0.36, 0.48, fwd)
 	b.quad("Couplet", P.call(-24.5, -72, 160), 0.24, 0.96, fwd)
 	b.quad("Couplet", P.call(-24.5, 72, 160), 0.24, 0.96, fwd)
-	b.quad("Paper", P.call(-24.5, 110, 150), 0.3, 0.42, fwd)   # calendar
+	b.quad("Calendar", P.call(-24.5, 110, 150), 0.3, 0.43, fwd)   # stopped in 1977
 	# red lamps
-	b.cyl("GlowRed", P.call(4, -40, 90), P.call(4, -40, 106), 0.035, 10)
-	var gm := lib.unique_glow("GlowRed")
+	b.cyl("GlowRedDim", P.call(4, -40, 90), P.call(4, -40, 106), 0.035, 10)
+	var gm := lib.unique_glow("GlowRedDim")
 	var lamp_mesh := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = 0.035; cm.bottom_radius = 0.035; cm.height = 0.16; cm.radial_segments = 10
@@ -780,7 +944,11 @@ func build_shrine(idx: int, center: Vector3, facing: float, with_bed: bool, bed_
 	lamp_mesh.position = P.call(4, 40, 98)
 	lamp_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	host.add_child(lamp_mesh)
-	var lamp := omni(P.call(30, 0, 120), Color(1.0, 0.1, 0.05), 1.3, 4.5, true, 0.12, gm, host)
+	var lamp := omni(P.call(30, 0, 120), Color(1.0, 0.32, 0.18), 0.16, 2.4, true, 0.12, gm, host)
+	lamp.omni_attenuation = 2.2
+	lamp.light_volumetric_fog_energy = 0.35
+	# a candle-warm fill so the room isn't one flat red
+	omni(P.call(60, 0, 60), Color(1.0, 0.62, 0.4), 0.12, 2.6, false, 0.0, null, host)
 	if with_bed:
 		var bc := center + fwd * 1.4 + Vector3(bed_out_cm * 0.01, 0, 0)
 		_obox(b, "Wood", bc + Vector3.UP * 0.2, fwd, right, 192, 96, 40, L_WORLD)
@@ -814,9 +982,19 @@ func build_furniture(f: int, s: int, t: int) -> void:
 	else:
 		ubx("RedWood", s, 250, 370, UW - 62, UW - 12, z0, z0 + 92)
 	# sofa, coffee table, the old CRT on its cabinet
-	ubx("Wood", s, 90, 280, UW - 95, UW - 22, z0, z0 + 38)
-	ubx("Fabric", s, 95, 275, UW - 90, UW - 30, z0 + 38, z0 + 50)
-	ubx("Fabric", s, 95, 275, UW - 36, UW - 24, z0 + 50, z0 + 90)
+	# 1980s three-seater: wooden frame, three seat cushions, back cushions, rolled arms
+	ubx("Wood", s, 90, 280, UW - 95, UW - 22, z0 + 8, z0 + 34)
+	for lx in [94.0, 270.0]:
+		for lo in [UW - 92.0, UW - 28.0]:
+			ubx("Wood", s, lx, lx + 5, lo, lo + 5, z0, z0 + 8)
+	for k in 3:
+		var cx0 := 104.0 + k * 57.0
+		urbox("Fabric", s, cx0, cx0 + 56, UW - 90, UW - 34, z0 + 34, z0 + 48, 5, L_WORLD)
+		urbox("Fabric", s, cx0 + 1, cx0 + 55, UW - 38, UW - 22, z0 + 44, z0 + 88, 6)
+	for ax in [90.0, 266.0]:
+		urbox("Fabric", s, ax, ax + 14, UW - 95, UW - 22, z0 + 30, z0 + 64, 6, L_WORLD)
+	# lace doily on the back, the kind every grandmother has
+	ubx("PaintWhite", s, 160, 210, UW - 37, UW - 30, z0 + 74, z0 + 90, 0)
 	ubx("Wood", s, 140, 240, 230, 300, z0 + 38, z0 + 42)
 	ubx("Glass", s, 140, 240, 230, 300, z0 + 42, z0 + 43, 0)
 	for k in 4:
@@ -824,8 +1002,18 @@ func build_furniture(f: int, s: int, t: int) -> void:
 		var lo := 234.0 + floorf(k / 2.0) * 62.0
 		ubx("Wood", s, lx, lx + 4, lo, lo + 4, z0, z0 + 38)
 	ubx("Wood", s, 120, 260, 12, 58, z0, z0 + 70)
-	ubx("Black", s, 150, 215, 14, 56, z0 + 70, z0 + 122)
-	ubx("Glass", s, 156, 209, 56, 57, z0 + 78, z0 + 116, 0)
+	ubx("Black", s, 124, 256, 57.5, 58.5, z0 + 6, z0 + 64, 0)
+	ubx("Brass", s, 186, 194, 58, 59.5, z0 + 34, z0 + 36, 0)
+	urbox("PlasticBlue" if (f + s) % 3 == 0 else "Fabric", s, 148, 217, 14, 54, z0 + 70, z0 + 124, 7, L_WORLD)
+	urbox("Black", s, 154, 211, 52, 57, z0 + 76, z0 + 118, 4)
+	ubx("Glass", s, 156, 209, 57, 57.6, z0 + 78, z0 + 116, 0)
+	cy("Steel", 182, UY(s, 30), z0 + 124, 168, UY(s, 30), z0 + 160, 0.5)   # rabbit-ear aerial
+	cy("Steel", 182, UY(s, 30), z0 + 124, 196, UY(s, 30), z0 + 162, 0.5)
+	# standing fan
+	cy("White", 80, UY(s, 40), z0, 80, UY(s, 40), z0 + 2, 16, 0, null, 12)
+	cy("White", 80, UY(s, 40), z0 + 2, 80, UY(s, 40), z0 + 110, 1.6)
+	cy("PlasticBlue", 80, UY(s, 40), z0 + 118, 86, UY(s, 40), z0 + 118, 22, 0, null, 16)
+	cy("White", 74, UY(s, 40), z0 + 118, 80, UY(s, 40), z0 + 118, 7, 0, null, 10)
 	# round dining table and red plastic stools (摺疊桌 + 紅色塑膠椅)
 	if t != 1:
 		var cx := 500.0
@@ -841,7 +1029,7 @@ func build_furniture(f: int, s: int, t: int) -> void:
 			else:
 				cy("PlasticRed", sx, UY(s, so), z0, sx, UY(s, so), z0 + 45, 15, L_WORLD, null, 10)
 	# calendar and moving boxes (都更 is coming)
-	qd("Paper", 13, UY(s, 300), z0 + 170, 30, 44, 0)
+	qd("CalendarNew", 13, UY(s, 300), z0 + 170, 30, 43, 0)
 	for k in (4 if abandoned else 1):
 		var bxp := 420.0 + rng.randf_range(-40, 120)
 		var bo := rng.randf_range(40, 120)
@@ -855,9 +1043,7 @@ func build_furniture(f: int, s: int, t: int) -> void:
 
 	# --- front bedroom ---
 	var xe := 830.0 if t == 2 else 1000.0
-	ubx("Wood", s, xe - 205, xe - 12, UW - 105, UW - 12, z0, z0 + 42)
-	ubx("Quilt" if s > 0 else "Fabric", s, xe - 170, xe - 14, UW - 100, UW - 16, z0 + 42, z0 + 52)
-	ubx("White", s, xe - 202, xe - 172, UW - 95, UW - 22, z0 + 42, z0 + 54)
+	_bed(s, xe - 205, xe - 12, UW - 105, UW - 12, z0, "Quilt" if s > 0 else "Fabric")
 	ubx("Wood", s, xe - 112, xe - 14, 136, 196, z0, z0 + 200)
 	bx("Black", xe - 63, xe - 61, UY(s, 196.2), UY(s, 196.6), z0 + 10, z0 + 190, 0)
 
@@ -884,10 +1070,21 @@ func build_furniture(f: int, s: int, t: int) -> void:
 		ubx("Wood", s, 1615, DEPTH - 14, 190, 292, z0, z0 + 38)
 		ubx("Fabric", s, 1640, DEPTH - 16, 194, 290, z0 + 38, z0 + 46)
 	else:
-		ubx("Wood", s, 1570, 1770, UW - 108, UW - 14, z0, z0 + 42)
-		ubx("Quilt", s, 1600, 1768, UW - 104, UW - 18, z0 + 42, z0 + 52)
+		_bed(s, 1570, 1770, UW - 108, UW - 14, z0, "Quilt")
 		ubx("Wood", s, 1530, 1640, 300, UW - 120, z0, z0 + 76)
 		ubx("Wood", s, 1660, 1770, 136, 180, z0, z0 + 190)
+
+## Wooden bed frame, mattress, folded quilt and a pillow (sizes in cm, head end at x0).
+func _bed(s: int, x0: float, x1: float, o0: float, o1: float, z0: float, quilt: String) -> void:
+	ubx("Wood", s, x0, x1, o0, o1, z0 + 6, z0 + 30, L_WORLD)
+	ubx("Wood", s, x0, x0 + 5, o0, o1, z0, z0 + 80)   # headboard
+	for lx in [x0 + 2.0, x1 - 6.0]:
+		for lo in [o0 + 2.0, o1 - 6.0]:
+			ubx("Wood", s, lx, lx + 4, lo, lo + 4, z0, z0 + 6)
+	urbox("PaintWhite", s, x0 + 6, x1 - 2, o0 + 3, o1 - 3, z0 + 30, z0 + 44, 5, L_WORLD)
+	urbox(quilt, s, x0 + 40, x1 - 4, o0 + 4, o1 - 4, z0 + 42, z0 + 50, 3)
+	urbox(quilt, s, x1 - 50, x1 - 8, o0 + 8, o1 - 8, z0 + 49, z0 + 58, 4)
+	urbox("White", s, x0 + 8, x0 + 38, o0 + 14, o1 - 14, z0 + 44, z0 + 55, 5)
 
 # ---------------- roof: penthouse, water tanks, the additions ----------------
 
@@ -1181,6 +1378,9 @@ func _clear(idx: int) -> void:
 		return
 	cleared_count += 1
 	_reveal_growth(cleared_count)
+	story.emit("clear_%d" % cleared_count)
+	if remaining_total(false) == 0:
+		get_tree().create_timer(9.0).timeout.connect(func(): story.emit("final"))
 	var roof := G(900, -380, floors * FH + 120)
 	for k in 3:
 		get_tree().create_timer(3.0 + k * 0.7).timeout.connect(func(): play_at("Gate", roof, 2.0, 0.45))
@@ -1218,6 +1418,7 @@ func _spawn_resident(a: Dictionary) -> void:
 	var far_side := -1 if rng.randf() < 0.5 else 1
 	r.global_position = G(DEPTH - 100, UY(far_side, 300), a.floor * FH + 110)
 	resident = r
+	get_tree().create_timer(6.0).timeout.connect(func(): story.emit("resident"))
 
 func _spawn_debris(c: Vector3) -> void:
 	for i in (10 if mobile else 22):
@@ -1248,6 +1449,7 @@ func _reveal_growth(count: int) -> void:
 	growth_shown = maxi(growth_shown, mini(count, growth.size()))
 
 func _start_ending() -> void:
+	get_tree().create_timer(4.0).timeout.connect(func(): story.emit("ending"))
 	finished = true
 	if resident and resident.has_method("banish"):
 		resident.banish()

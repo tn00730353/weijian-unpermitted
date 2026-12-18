@@ -24,6 +24,8 @@ func _initialize() -> void:
 		["living2f", Vector3(120, 300, 310), Vector3(380, 560, 380), true],
 		["sealed2f", Vector3(1560, 390, 310), Vector3(1790, 420, 420), false],
 		["roof", Vector3(330, 260, 1240), Vector3(1500, 420, 1300), true],
+		["understair", Vector3(345, 30, 310), Vector3(560, 90, 540), true],
+		["landing3f", Vector3(380, 0, 620), Vector3(330, -140, 660), true],
 		["corridor3f", Vector3(640, 210, 930), Vector3(1700, 210, 1050), true],
 	]
 	for v in views:

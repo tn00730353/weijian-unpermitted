@@ -27,13 +27,29 @@
 | Shift | 跑 |
 | Ctrl 或 C | 蹲 |
 | 空白鍵 | 跳 |
-| Esc | 放開滑鼠 |
+| Esc | 暫停、打開設定 |
 
 也支援遊戲手把。
 
 ### Android 觸控
 
-左邊拖動走路，右邊拖動看。右下角有「測距」「噴漆／開門」「手電筒」「建照圖」，左下角有「衝刺」和「蹲」。
+左邊拖動走路，右邊拖動看。右下角有「測距」「噴漆／開門」「手電筒」「建照圖」，左下角有「衝刺」和「蹲」，右上角「暫停」打開設定。
+
+## 設定
+
+開始畫面的「設定」，或遊戲中暫停，都能調整：
+
+- 畫面：畫質（低、中、高）、解析度、亮度、陰影、霧氣、幀率上限、視野。Mac 版另外可以開關全域光照、環境光遮蔽和地面反光。
+- 操作：視角靈敏度、上下反轉。
+- 聲音：總音量、音效、對話語音、字幕。
+
+設定會記住，下次打開還在。
+
+## 對話與語音
+
+主任會用對講機跟你講話，住戶也會開口。台詞在 `dialogue/lines.json`，有字幕。
+
+語音是打包時用聯發科創新基地（MediaTek Research）的台灣口音語音模型 Breeze2-VITS 產生的（`tools/make_voices.py`，透過 sherpa-onnx）。語音檔不放在 repo 裡，只在打包好的遊戲裡。產生失敗時遊戲照常打包，只是只有字幕。
 
 ## 下載與安裝
 
@@ -62,10 +78,14 @@ Mac 版用 Forward+ 算繪：即時全域光照（SDFGI）、體積霧、螢幕�
 - `scripts/resident.gd`：未遷戶。
 - `scripts/hud.gd`：畫面文字、建照圖、觸控按鈕、結局。
 - `scripts/main.gd`：夜空、月光、霧、輸入設定。
+- `scripts/settings.gd`、`scripts/settings_menu.gd`：設定和設定選單。
+- `scripts/dialogue.gd`、`dialogue/lines.json`：對話、字幕、語音。
 - `tests/smoke.gd`：自動試玩，打包前先跑一遍。
+- `tests/ui_test.gd`：測設定選單、暫停、字幕和對話。
 
 ## 授權
 
 - 程式、貼圖和音效都是這個專案自己做的。
 - 字型 `fonts/WeijianSans.ttf` 是文泉驛正黑的子集，GPLv2 加字型嵌入例外，見 `fonts/LICENSE.txt`。
+- 對話語音模型 Breeze2-VITS 由 MediaTek Research 釋出（Hugging Face：MediaTek-Research/Breeze2-VITS-onnx），模型頁面沒有寫授權條款。
 - 結局的〈給愛麗絲〉是貝多芬的作品，已是公共領域。

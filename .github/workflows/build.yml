@@ -51,13 +51,28 @@ jobs:
           sed -i 's/^          //' ~/.config/godot/editor_settings-4.6.tres
           cat ~/.config/godot/editor_settings-4.6.tres
 
+      - name: Make Taiwanese-accent voices (Breeze2-VITS)
+        continue-on-error: true
+        run: |
+          set -e
+          python3 -m pip install --quiet sherpa-onnx==2.0.4 soundfile numpy
+          mkdir -p "$RUNNER_TEMP/breeze2"
+          for f in breeze2-vits.onnx lexicon.txt tokens.txt; do
+            curl -sSfL --retry 3 -o "$RUNNER_TEMP/breeze2/$f" "https://huggingface.co/MediaTek-Research/Breeze2-VITS-onnx/resolve/main/$f"
+          done
+          python3 tools/make_voices.py "$RUNNER_TEMP/breeze2"
+          rm -rf "$RUNNER_TEMP/breeze2"
+          ls -la voice
+
       - name: Import project
         run: |
           ~/godot/godot --headless --path . --import || true
           ~/godot/godot --headless --path . --import
 
       - name: Smoke test (build the level and play it through)
-        run: ~/godot/godot --headless --path . --script res://tests/smoke.gd
+        run: |
+          ~/godot/godot --headless --path . --script res://tests/smoke.gd
+          ~/godot/godot --headless --path . --script res://tests/ui_test.gd
 
       - name: Export Android APK
         env:
@@ -92,5 +107,5 @@ jobs:
           TAG="build-${GITHUB_RUN_NUMBER}"
           gh release create "$TAG" build/Weijian.apk build/Weijian-macOS.zip \
             --title "違建 第 ${GITHUB_RUN_NUMBER} 版" \
-            --notes "自動打包：Android APK（arm64）和 Mac 版（Apple Silicon 與 Intel）。安裝方式見 README。" \
+            --notes "自動打包：Android APK（arm64）和 Mac 版（Apple Silicon 與 Intel）。對話語音由聯發科創新基地 Breeze2-VITS 產生。安裝方式見 README。" \
             --latest

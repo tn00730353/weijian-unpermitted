@@ -2,3 +2,5 @@
 build/
 *.keystore
 export_credentials.cfg
+voice/*.wav
+voice/*.wav.import

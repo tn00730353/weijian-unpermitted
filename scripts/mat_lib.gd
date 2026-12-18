@@ -33,7 +33,6 @@ const FLATS := {
 	"PlasticRed": [Color(0.55, 0.03, 0.03), 0.45, 0.0],
 	"PlasticBlue": [Color(0.04, 0.16, 0.45), 0.45, 0.0],
 	"Paper": [Color(0.66, 0.63, 0.55), 0.95, 0.0],
-	"Newspaper": [Color(0.5, 0.48, 0.42), 0.95, 0.0],
 	"PaintWhite": [Color(0.75, 0.75, 0.72), 0.7, 0.0],
 	"PaintYellow": [Color(0.75, 0.55, 0.05), 0.7, 0.0],
 	"PaintRed": [Color(0.55, 0.04, 0.03), 0.7, 0.0],
@@ -47,6 +46,7 @@ const FLATS := {
 const GLOWS := {
 	"GlowTube": [Color(0.86, 1.0, 0.93), 6.0],
 	"GlowRed": [Color(1.0, 0.06, 0.03), 7.0],
+	"GlowRedDim": [Color(1.0, 0.16, 0.06), 1.6],
 	"GlowSodium": [Color(1.0, 0.55, 0.18), 8.0],
 	"GlowGreen": [Color(0.25, 1.0, 0.45), 5.0],
 	"GlowPink": [Color(1.0, 0.22, 0.6), 5.0],
@@ -64,6 +64,13 @@ const PICTURES := {
 	"Permit": ["T_Permit_D.jpg", 0.0],
 	"Couplet": ["T_Couplet_D.jpg", 0.0],
 	"Doorplate": ["T_Doorplate_D.jpg", 0.0],
+	"Portrait": ["T_Portrait_D.jpg", 0.0],
+	"Newspaper": ["T_Newspaper_D.jpg", 0.0],
+	"Calendar": ["T_Calendar_D.jpg", 0.0],
+	"CalendarNew": ["T_CalendarNew_D.jpg", 0.0],
+	"NoticeWater": ["T_Notice_Water_D.jpg", 0.0],
+	"NoticeSurvey": ["T_Notice_Survey_D.jpg", 0.0],
+	"Flyers": ["T_Flyers_D.png", 0.0],
 }
 
 var _cache := {}
@@ -121,6 +128,9 @@ func get_mat(key: String) -> Material:
 		var t := _tex(p[0])
 		m.albedo_texture = t
 		m.roughness = 0.85
+		if p[0].ends_with(".png"):
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			m.alpha_scissor_threshold = 0.5
 		if p[1] > 0.0:
 			m.albedo_color = Color(0.15, 0.15, 0.15)
 			m.emission_enabled = true
@@ -141,6 +151,10 @@ func get_mat(key: String) -> Material:
 		m.normal_enabled = false   # save bandwidth on phones
 	_cache[key] = m
 	return m
+
+## Grime and damp decals (projected onto walls and ceilings).
+func decal_tex(name: String) -> Texture2D:
+	return _tex(name)
 
 ## A private copy for something that flickers on its own.
 func unique_glow(key: String) -> StandardMaterial3D:
