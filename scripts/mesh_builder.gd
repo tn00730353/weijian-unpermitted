@@ -86,6 +86,15 @@ func box(key: String, lo: Vector3, hi: Vector3, layer: int = 1) -> void:
 			c.append_array([p[f[0]], p[f[1]], p[f[2]], p[f[0]], p[f[2]], p[f[3]]])
 		col[layer] = c
 
+## Collision only (for imported models that bring their own mesh).
+func col_box(layer: int, lo: Vector3, hi: Vector3) -> void:
+	var x0 := lo.x; var y0 := lo.y; var z0 := lo.z
+	var x1 := hi.x; var y1 := hi.y; var z1 := hi.z
+	var p := [Vector3(x0, y0, z0), Vector3(x1, y0, z0), Vector3(x1, y1, z0), Vector3(x0, y1, z0),
+		Vector3(x0, y0, z1), Vector3(x1, y0, z1), Vector3(x1, y1, z1), Vector3(x0, y1, z1)]
+	for f in [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [3, 2, 6, 7], [0, 3, 7, 4], [1, 2, 6, 5]]:
+		col_quad(layer, p[f[0]], p[f[1]], p[f[2]], p[f[3]])
+
 ## Upright (or flat) textured quad. The texture reads correctly when seen from the side n points to.
 func quad(key: String, center: Vector3, w: float, h: float, n: Vector3, layer: int = 0) -> void:
 	n = n.normalized()

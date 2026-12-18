@@ -16,6 +16,7 @@ var _seen := 0.0
 var _disturb_t := 0.0
 
 func _ready() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # it moves every frame, not on ticks
 	area = Area3D.new()
 	area.collision_layer = 4
 	area.collision_mask = 0

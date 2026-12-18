@@ -55,7 +55,7 @@ jobs:
         continue-on-error: true
         run: |
           set -e
-          python3 -m pip install --quiet sherpa-onnx==2.0.4 soundfile numpy
+          python3 -m pip install --quiet sherpa-onnx==2.0.4 soundfile numpy librosa
           mkdir -p "$RUNNER_TEMP/breeze2"
           for f in breeze2-vits.onnx lexicon.txt tokens.txt; do
             curl -sSfL --retry 3 -o "$RUNNER_TEMP/breeze2/$f" "https://huggingface.co/MediaTek-Research/Breeze2-VITS-onnx/resolve/main/$f"
@@ -63,6 +63,10 @@ jobs:
           python3 tools/make_voices.py "$RUNNER_TEMP/breeze2"
           rm -rf "$RUNNER_TEMP/breeze2"
           ls -la voice
+
+      - name: Fetch high-detail textures and models for the phone build (Poly Haven, CC0)
+        continue-on-error: true
+        run: python3 tools/fetch_assets.py --tex 2k --model 1k
 
       - name: Import project
         run: |
@@ -74,6 +78,7 @@ jobs:
           ~/godot/godot --headless --path . --script res://tests/smoke.gd
           ~/godot/godot --headless --path . --script res://tests/ui_test.gd
           ~/godot/godot --headless --path . --script res://tests/touch_test.gd -- --touch
+          ~/godot/godot --headless --path . --script res://tests/screens_test.gd -- --touch
 
       - name: Export Android APK
         env:
@@ -85,10 +90,26 @@ jobs:
           ~/godot/godot --headless --path . --export-release "Android" build/Weijian.apk
           ls -la build
 
+      - name: Pictures of the level (software renderer)
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb mesa-vulkan-drivers > /dev/null
+          mkdir -p shots
+          SHOT_DIR="$PWD/shots" timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" ~/godot/godot --path . --resolution 1280x720 --script res://tests/shots.gd || true
+          cd shots && zip -q ../build/shots.zip *.png && ls
+
+      - name: Fetch sharper textures and models for the Mac build
+        continue-on-error: true
+        run: |
+          python3 tools/fetch_assets.py --tex 4k --model 2k
+          ~/godot/godot --headless --path . --import || true
+          ~/godot/godot --headless --path . --script res://tests/smoke.gd
+
       - name: Export macOS app
         run: |
           ~/godot/godot --headless --path . --export-release "macOS" build/Weijian-macOS.zip
           ls -la build
+          du -sh hd .godot || true
 
       - name: Remove the signing key
         if: always()
@@ -106,7 +127,9 @@ jobs:
         run: |
           set -e
           TAG="build-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" build/Weijian.apk build/Weijian-macOS.zip \
+          ASSETS="build/Weijian.apk build/Weijian-macOS.zip"
+          [ -f build/shots.zip ] && ASSETS="$ASSETS build/shots.zip"
+          gh release create "$TAG" $ASSETS \
             --title "違建 第 ${GITHUB_RUN_NUMBER} 版" \
-            --notes "自動打包：Android APK（arm64）和 Mac 版（Apple Silicon 與 Intel）。對話語音由聯發科創新基地 Breeze2-VITS 產生。安裝方式見 README。" \
+            --notes "自動打包：Android APK（arm64）和 Mac 版（Apple Silicon 與 Intel）。對話語音由聯發科創新基地 Breeze2-VITS 產生；場景材質與家具模型來自 Poly Haven（CC0）。安裝方式見 README。" \
             --latest

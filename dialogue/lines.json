@@ -2,7 +2,7 @@
   "speakers": {
     "主任": {
       "sid": 0,
-      "speed": 1.0,
+      "speed": 0.95,
       "bus": "Radio",
       "pitch": 1.0
     },
@@ -14,7 +14,7 @@
     },
     "旁白": {
       "sid": 0,
-      "speed": 0.9,
+      "speed": 0.88,
       "bus": "Voice",
       "pitch": 1.0
     }
@@ -136,6 +136,18 @@
       "repeat": true
     },
     {
+      "id": "r_idle2",
+      "event": "idle",
+      "speaker": "主任",
+      "text": "拆除隊說他們四點就到，你動作快一點。"
+    },
+    {
+      "id": "r_idle3",
+      "event": "idle",
+      "speaker": "主任",
+      "text": "你那邊訊號一直斷斷續續，是不是又走進加蓋的地方了？"
+    },
+    {
       "id": "g_whisper1",
       "event": "near",
       "speaker": "住戶",
@@ -155,6 +167,72 @@
       "speaker": "住戶",
       "text": "門口那個拆字，是誰寫的？",
       "repeat": true
+    },
+    {
+      "id": "g_whisper4",
+      "event": "near",
+      "speaker": "住戶",
+      "text": "鞋子脫在外面。"
+    },
+    {
+      "id": "g_whisper5",
+      "event": "near",
+      "speaker": "住戶",
+      "text": "我們繳了四十年的房屋稅。"
+    },
+    {
+      "id": "g_whisper6",
+      "event": "near",
+      "speaker": "住戶",
+      "text": "那面牆，是我先生一塊磚一塊磚砌的。"
+    },
+    {
+      "id": "r_3f",
+      "event": "floor_2",
+      "speaker": "主任",
+      "text": "三樓了。聽說這層有一戶，一家人在裡面打了三十年麻將。"
+    },
+    {
+      "id": "r_4f",
+      "event": "floor_3",
+      "speaker": "主任",
+      "text": "四樓的鐵窗都往外推了五十公分，那也算違建，量一下。"
+    },
+    {
+      "id": "r_roof",
+      "event": "floor_4",
+      "speaker": "主任",
+      "text": "頂樓是重點。鐵皮屋一間連一間，你自己小心，不要踩到浪板。"
+    },
+    {
+      "id": "r_clear2",
+      "event": "clear_2",
+      "speaker": "主任",
+      "text": "第二間。你有沒有覺得，樓梯好像比剛剛多了一階？"
+    },
+    {
+      "id": "r_clear4",
+      "event": "clear_4",
+      "speaker": "主任",
+      "text": "剩沒幾間了。頂樓那邊的燈，剛剛自己亮了。"
+    },
+    {
+      "id": "g_mahjong",
+      "event": "mahjong",
+      "speaker": "住戶",
+      "text": "三缺一。你要不要坐下來？"
+    },
+    {
+      "id": "r_mahjong",
+      "event": "mahjong",
+      "speaker": "主任",
+      "text": "什麼聲音？那層的住戶，十年前就搬走了。"
+    },
+    {
+      "id": "g_tv",
+      "event": "tv",
+      "speaker": "住戶",
+      "text": "八點檔還沒演完，不要關。"
     },
     {
       "id": "r_end",

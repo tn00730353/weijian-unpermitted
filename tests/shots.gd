@@ -27,6 +27,9 @@ func _initialize() -> void:
 		["understair", Vector3(345, 30, 310), Vector3(560, 90, 540), true],
 		["landing3f", Vector3(380, 0, 620), Vector3(330, -140, 660), true],
 		["corridor3f", Vector3(640, 210, 930), Vector3(1700, 210, 1050), true],
+		["sofa2f", Vector3(420, 330, 310), Vector3(150, 560, 360), true],
+		["tv2fA", Vector3(420, -420, 310), Vector3(180, -190, 400), true],
+		["roofA", Vector3(330, -250, 1240), Vector3(60, -540, 1260), true],
 	]
 	for v in views:
 		if only != "" and only != v[0]:

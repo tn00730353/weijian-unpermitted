@@ -41,6 +41,11 @@ var sounds := {}
 var debris: Array = []
 var _shadow_budget := 18
 var _spray_tex: Texture2D = null
+var mahjong_at := Vector3.INF     # where the tiles are heard (3F); the dialogue fires once when you get close
+var _mahjong_said := false
+var tv_at := Vector3.INF
+var _tv_said := false
+var _amb_t := 14.0
 
 # ------------------------------------------------------------------------------------------
 # helpers
@@ -124,6 +129,66 @@ func rbox(key: String, x0: float, x1: float, y0: float, y1: float, z0: float, z1
 
 func urbox(key: String, side: int, x0: float, x1: float, o0: float, o1: float, z0: float, z1: float, r: float, layer: int = 0) -> void:
 	rbox(key, x0, x1, UY(side, o0), UY(side, o1), z0, z1, r, layer)
+
+## A Poly Haven model (fetched at build time into res://hd/), fitted into a plan box in cm.
+## face is the plan direction (x = depth, y = across) its front looks to. Returns false when
+## this build has no such model, so the caller can build its own furniture instead.
+var props_placed := 0
+func prop(name: String, x0: float, x1: float, y0: float, y1: float, z0: float, face: Vector2,
+		h: float = 0.0, collide: bool = true, grow: float = 1.15) -> Node3D:
+	var ps := lib.hd_scene(name)
+	if ps == null:
+		return null
+	var inst := ps.instantiate() as Node3D
+	if inst == null:
+		return null
+	var d := Vector3(face.y, 0.0, -face.x)
+	inst.rotation = Vector3(0.0, atan2(d.x, d.z), 0.0)
+	var bb := _scene_aabb(inst, inst.transform)
+	if bb.size.x < 0.001 or bb.size.y < 0.001 or bb.size.z < 0.001:
+		inst.free()
+		return null
+	var tx := absf(y1 - y0) * 0.01
+	var tz := absf(x1 - x0) * 0.01
+	var sc := minf(tx / bb.size.x, tz / bb.size.z)
+	if h > 0.0:
+		sc = minf(sc, h * 0.01 / bb.size.y)
+	sc = clampf(sc, 0.25, grow)
+	inst.scale = Vector3.ONE * sc
+	bb = _scene_aabb(inst, inst.transform)
+	var c := (G(x0, y0, z0) + G(x1, y1, z0)) * 0.5
+	inst.position += Vector3(c.x - bb.get_center().x, z0 * 0.01 - bb.position.y, c.z - bb.get_center().z)
+	add_child(inst)
+	bb.position += Vector3(c.x - bb.get_center().x, z0 * 0.01 - bb.position.y, c.z - bb.get_center().z)
+	if collide and bb.size.y > 0.25:
+		world.col_box(L_WORLD, bb.position + Vector3(0.02, 0.0, 0.02), bb.end - Vector3(0.02, 0.0, 0.02))
+	inst.set_meta("top", bb.end.y * 100.0)
+	var small := bb.size.length() < 0.8
+	for mi in inst.find_children("*", "GeometryInstance3D", true, false):
+		var g := mi as GeometryInstance3D
+		g.visibility_range_end = (14.0 if small else 30.0) if mobile else (40.0 if small else 0.0)
+		if mobile and small:
+			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	props_placed += 1
+	return inst
+
+func uprop(name: String, s: int, x0: float, x1: float, o0: float, o1: float, z0: float, face_x: float, face_o: float,
+		h: float = 0.0, collide: bool = true, grow: float = 1.15) -> Node3D:
+	return prop(name, x0, x1, UY(s, o0), UY(s, o1), z0, Vector2(face_x, face_o * s), h, collide, grow)
+
+func _scene_aabb(n: Node, xf: Transform3D) -> AABB:
+	var out := AABB()
+	var first := true
+	if n is VisualInstance3D:
+		out = xf * (n as VisualInstance3D).get_aabb()
+		first = false
+	for ch in n.get_children():
+		if ch is Node3D:
+			var b := _scene_aabb(ch, xf * (ch as Node3D).transform)
+			if b.size != Vector3.ZERO:
+				out = b if first else out.merge(b)
+				first = false
+	return out
 
 ## Projected grime: a Decal stuck to a surface. pos and out are plan-space (cm); w/h in cm.
 var _decals := 0
@@ -344,7 +409,8 @@ func play_2d(key: String, db: float = 0.0, pitch: float = 1.0) -> void:
 	p.finished.connect(p.queue_free)
 
 func _load_sounds() -> void:
-	for n in ["Ambience", "Fluorescent", "Heartbeat", "Footstep", "Spray", "Collapse", "Stinger", "Whisper", "Gate", "Click", "Creak", "Garbage"]:
+	for n in ["Ambience", "Fluorescent", "Heartbeat", "Footstep", "Spray", "Collapse", "Stinger", "Whisper", "Gate", "Click", "Creak", "Garbage",
+			"Drip", "FanHum", "TVStatic", "Mahjong", "Tiles", "Pump", "Wind", "Scooter", "Dog", "Knock"]:
 		var path := "res://audio/S_%s.wav" % n
 		if ResourceLoader.exists(path):
 			sounds[n] = load(path)
@@ -388,6 +454,8 @@ func add_door(key: String, hx: float, hy: float, hz: float, closed_yaw: float, w
 
 func build(is_mobile: bool) -> void:
 	mobile = is_mobile
+	# Doors and lights animate every frame; only the debris (rigid bodies) is interpolated.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_shadow_budget = 0 if mobile else 18
 	rng.seed = seed_value
 	lib = MatLib.new(mobile)
@@ -402,7 +470,7 @@ func build(is_mobile: bool) -> void:
 	build_roof()
 	world.finalize(self)
 	sound_2d_loop("Ambience", -6.0)
-	print("違建: building ready, %d anomalies, %d plan lines" % [anomalies.size(), plan.size()])
+	print("違建: building ready, %d anomalies, %d plan lines, %d HD props, %d HD assets" % [anomalies.size(), plan.size(), props_placed, lib.hd_count()])
 
 func sound_2d_loop(key: String, db: float) -> void:
 	if not sounds.has(key):
@@ -983,32 +1051,45 @@ func build_furniture(f: int, s: int, t: int) -> void:
 		ubx("RedWood", s, 250, 370, UW - 62, UW - 12, z0, z0 + 92)
 	# sofa, coffee table, the old CRT on its cabinet
 	# 1980s three-seater: wooden frame, three seat cushions, back cushions, rolled arms
-	ubx("Wood", s, 90, 280, UW - 95, UW - 22, z0 + 8, z0 + 34)
-	for lx in [94.0, 270.0]:
-		for lo in [UW - 92.0, UW - 28.0]:
-			ubx("Wood", s, lx, lx + 5, lo, lo + 5, z0, z0 + 8)
-	for k in 3:
-		var cx0 := 104.0 + k * 57.0
-		urbox("Fabric", s, cx0, cx0 + 56, UW - 90, UW - 34, z0 + 34, z0 + 48, 5, L_WORLD)
-		urbox("Fabric", s, cx0 + 1, cx0 + 55, UW - 38, UW - 22, z0 + 44, z0 + 88, 6)
-	for ax in [90.0, 266.0]:
-		urbox("Fabric", s, ax, ax + 14, UW - 95, UW - 22, z0 + 30, z0 + 64, 6, L_WORLD)
-	# lace doily on the back, the kind every grandmother has
-	ubx("PaintWhite", s, 160, 210, UW - 37, UW - 30, z0 + 74, z0 + 90, 0)
-	ubx("Wood", s, 140, 240, 230, 300, z0 + 38, z0 + 42)
-	ubx("Glass", s, 140, 240, 230, 300, z0 + 42, z0 + 43, 0)
-	for k in 4:
-		var lx := 144.0 + (k % 2) * 92.0
-		var lo := 234.0 + floorf(k / 2.0) * 62.0
-		ubx("Wood", s, lx, lx + 4, lo, lo + 4, z0, z0 + 38)
-	ubx("Wood", s, 120, 260, 12, 58, z0, z0 + 70)
-	ubx("Black", s, 124, 256, 57.5, 58.5, z0 + 6, z0 + 64, 0)
-	ubx("Brass", s, 186, 194, 58, 59.5, z0 + 34, z0 + 36, 0)
-	urbox("PlasticBlue" if (f + s) % 3 == 0 else "Fabric", s, 148, 217, 14, 54, z0 + 70, z0 + 124, 7, L_WORLD)
-	urbox("Black", s, 154, 211, 52, 57, z0 + 76, z0 + 118, 4)
-	ubx("Glass", s, 156, 209, 57, 57.6, z0 + 78, z0 + 116, 0)
-	cy("Steel", 182, UY(s, 30), z0 + 124, 168, UY(s, 30), z0 + 160, 0.5)   # rabbit-ear aerial
-	cy("Steel", 182, UY(s, 30), z0 + 124, 196, UY(s, 30), z0 + 162, 0.5)
+	if not uprop("Sofa", s, 90, 280, UW - 100, UW - 16, z0, 0, -1, 100):
+		ubx("Wood", s, 90, 280, UW - 95, UW - 22, z0 + 8, z0 + 34)
+		for lx in [94.0, 270.0]:
+			for lo in [UW - 92.0, UW - 28.0]:
+				ubx("Wood", s, lx, lx + 5, lo, lo + 5, z0, z0 + 8)
+		for k in 3:
+			var cx0 := 104.0 + k * 57.0
+			urbox("Fabric", s, cx0, cx0 + 56, UW - 90, UW - 34, z0 + 34, z0 + 48, 5, L_WORLD)
+			urbox("Fabric", s, cx0 + 1, cx0 + 55, UW - 38, UW - 22, z0 + 44, z0 + 88, 6)
+		for ax in [90.0, 266.0]:
+			urbox("Fabric", s, ax, ax + 14, UW - 95, UW - 22, z0 + 30, z0 + 64, 6, L_WORLD)
+		# lace doily on the back, the kind every grandmother has
+		ubx("PaintWhite", s, 160, 210, UW - 37, UW - 30, z0 + 74, z0 + 90, 0)
+	if not uprop("TeaTable", s, 135, 245, 225, 305, z0, 0, -1, 48):
+		ubx("Wood", s, 140, 240, 230, 300, z0 + 38, z0 + 42)
+		ubx("Glass", s, 140, 240, 230, 300, z0 + 42, z0 + 43, 0)
+		for k in 4:
+			var lx := 144.0 + (k % 2) * 92.0
+			var lo := 234.0 + floorf(k / 2.0) * 62.0
+			ubx("Wood", s, lx, lx + 4, lo, lo + 4, z0, z0 + 38)
+	var tv_z := z0 + 70.0
+	var cab := uprop("Cabinet", s, 115, 265, 12, 60, z0, 0, 1, 80)
+	if cab:
+		tv_z = cab.get_meta("top", z0 + 70.0)
+	else:
+		ubx("Wood", s, 120, 260, 12, 58, z0, z0 + 70)
+		ubx("Black", s, 124, 256, 57.5, 58.5, z0 + 6, z0 + 64, 0)
+		ubx("Brass", s, 186, 194, 58, 59.5, z0 + 34, z0 + 36, 0)
+	if not uprop("TV", s, 148, 217, 14, 58, tv_z, 0, 1, 56):
+		urbox("PlasticBlue" if (f + s) % 3 == 0 else "Fabric", s, 148, 217, 14, 54, tv_z, tv_z + 54, 7, L_WORLD)
+		urbox("Black", s, 154, 211, 52, 57, tv_z + 6, tv_z + 48, 4)
+		ubx("Glass", s, 156, 209, 57, 57.6, tv_z + 8, tv_z + 46, 0)
+		cy("Steel", 182, UY(s, 30), tv_z + 54, 168, UY(s, 30), tv_z + 90, 0.5)   # rabbit-ear aerial
+		cy("Steel", 182, UY(s, 30), tv_z + 54, 196, UY(s, 30), tv_z + 92, 0.5)
+	uprop("CeilingFan", s, 260, 340, 190, 270, z0 + FH - 62, 0, -1, 45, false)
+	if t != 1:
+		uprop("Vase", s, 392, 410, UW - 36, UW - 16, z0 + 132, -1, 0, 30, false)
+	if (f + s) % 2 == 1:
+		uprop("Cassette", s, 230, 258, 18, 50, z0 + 0.5, 0, 1, 18, false, 1.0)
 	# standing fan
 	cy("White", 80, UY(s, 40), z0, 80, UY(s, 40), z0 + 2, 16, 0, null, 12)
 	cy("White", 80, UY(s, 40), z0 + 2, 80, UY(s, 40), z0 + 110, 1.6)
@@ -1018,8 +1099,9 @@ func build_furniture(f: int, s: int, t: int) -> void:
 	if t != 1:
 		var cx := 500.0
 		var co := 270.0
-		cy("Wood", cx, UY(s, co), z0 + 72, cx, UY(s, co), z0 + 75, 55, L_WORLD, null, 16)
-		cy("Steel", cx, UY(s, co), z0, cx, UY(s, co), z0 + 72, 3)
+		if not uprop("DiningTable", s, cx - 55, cx + 55, co - 55, co + 55, z0, -1, 0, 76):
+			cy("Wood", cx, UY(s, co), z0 + 72, cx, UY(s, co), z0 + 75, 55, L_WORLD, null, 16)
+			cy("Steel", cx, UY(s, co), z0, cx, UY(s, co), z0 + 72, 3)
 		for k in 4:
 			var ang := k * PI * 0.5 + 0.4
 			var sx := cx + cos(ang) * 75.0
@@ -1034,7 +1116,9 @@ func build_furniture(f: int, s: int, t: int) -> void:
 		var bxp := 420.0 + rng.randf_range(-40, 120)
 		var bo := rng.randf_range(40, 120)
 		var hgt := rng.randf_range(30, 50)
-		ubx("Cardboard", s, bxp, bxp + 50, bo, bo + 40, z0, z0 + hgt)
+		var yaw := rng.randf_range(-0.3, 0.3)
+		if not uprop("Box", s, bxp, bxp + 50, bo, bo + 40, z0, cos(yaw), sin(yaw), hgt, true, 2.0):
+			ubx("Cardboard", s, bxp, bxp + 50, bo, bo + 40, z0, z0 + hgt)
 	if abandoned:
 		for k in 5:
 			var px := rng.randf_range(60, 560)
@@ -1044,8 +1128,10 @@ func build_furniture(f: int, s: int, t: int) -> void:
 	# --- front bedroom ---
 	var xe := 830.0 if t == 2 else 1000.0
 	_bed(s, xe - 205, xe - 12, UW - 105, UW - 12, z0, "Quilt" if s > 0 else "Fabric")
-	ubx("Wood", s, xe - 112, xe - 14, 136, 196, z0, z0 + 200)
-	bx("Black", xe - 63, xe - 61, UY(s, 196.2), UY(s, 196.6), z0 + 10, z0 + 190, 0)
+	if not uprop("Wardrobe", s, xe - 112, xe - 14, 136, 196, z0, 0, 1, 200):
+		ubx("Wood", s, xe - 112, xe - 14, 136, 196, z0, z0 + 200)
+		bx("Black", xe - 63, xe - 61, UY(s, 196.2), UY(s, 196.6), z0 + 10, z0 + 190, 0)
+	uprop("Clock", s, xe - 100, xe - 80, 150, 180, z0 + 200, 0, 1, 14, false, 1.0)
 
 	# --- bathroom ---
 	ubx("White", s, 1020, 1090, 250, UW - 14, z0, z0 + 55)
@@ -1054,6 +1140,8 @@ func build_furniture(f: int, s: int, t: int) -> void:
 	ubx("White", s, 1190, 1222, UW - 30, UW - 13, z0 + 40, z0 + 80)
 	ubx("White", s, 1180, 1240, 136, 180, z0 + 78, z0 + 92)
 	ubx("Mosaic", s, 1013, 1249, UW - 13, UW - 12, z0, z0 + 150, 0)
+	uprop("Bleach", s, 1096, 1116, UW - 40, UW - 18, z0, -1, 0, 32, false, 1.0)
+	uprop("Dustpan", s, 1150, 1180, UW - 36, UW - 14, z0, -1, 0, 30, false, 1.0)
 
 	# --- kitchen ---
 	ubx("Wood", s, 1270, 1490, UW - 70, UW - 12, z0, z0 + 82)
@@ -1062,6 +1150,10 @@ func build_furniture(f: int, s: int, t: int) -> void:
 	ubx("White", s, 1436, 1496, 140, 205, z0, z0 + 165)
 	cy("PlasticBlue" if t == 0 else "Steel", 1400, UY(s, 160), z0, 1400, UY(s, 160), z0 + 70, 16, L_WORLD)
 	ubx("Mosaic", s, 1263, 1499, UW - 13, UW - 12, z0 + 86, z0 + 150, 0)
+	uprop("Jug", s, 1410, 1434, UW - 52, UW - 24, z0 + 86, 0, -1, 26, false, 1.0)
+	uprop("Cleaner", s, 1370, 1396, UW - 56, UW - 26, z0 + 86, 0, -1, 30, false, 1.0)
+	if (f + s) % 2 == 0:
+		uprop("MetalStool", s, 1330, 1370, 230, 270, z0, 0, 1, 50)
 
 	# --- back bedroom ---
 	if t == 0:
@@ -1071,8 +1163,28 @@ func build_furniture(f: int, s: int, t: int) -> void:
 		ubx("Fabric", s, 1640, DEPTH - 16, 194, 290, z0 + 38, z0 + 46)
 	else:
 		_bed(s, 1570, 1770, UW - 108, UW - 14, z0, "Quilt")
-		ubx("Wood", s, 1530, 1640, 300, UW - 120, z0, z0 + 76)
-		ubx("Wood", s, 1660, 1770, 136, 180, z0, z0 + 190)
+		if not uprop("Drawers", s, 1530, 1640, 296, UW - 118, z0, 0, -1, 80):
+			ubx("Wood", s, 1530, 1640, 300, UW - 120, z0, z0 + 76)
+		if not uprop("Wardrobe", s, 1660, 1770, 136, 184, z0, 0, 1, 190):
+			ubx("Wood", s, 1660, 1770, 136, 180, z0, z0 + 190)
+		uprop("Books", s, 1545, 1585, 300, 326, z0 + 80, 0, -1, 22, false, 1.0)
+	_unit_sounds(f, s, t, z0)
+
+## What you hear in each flat: a dripping tap, a fan nobody switched off, a television, the mahjong table.
+func _unit_sounds(f: int, s: int, t: int, z0: float) -> void:
+	if (f + s) % 2 == 0 or f == 1:
+		sound3d("Drip", G(1120, UY(s, 330), z0 + 60), -13.0, 8.0)
+	if f == 2 and s == 1:
+		sound3d("FanHum", G(300, UY(s, 230), z0 + FH - 50), -16.0, 8.0)
+	if f == 1 and s == -1:
+		# the CRT in 2F unit A was left on: snow on the screen, and a drama nobody is watching
+		tv_at = G(182, UY(s, 60), z0 + 100)
+		sound3d("TVStatic", tv_at, -11.0, 9.0)
+		omni(G(182, UY(s, 90), z0 + 100), Color(0.55, 0.65, 1.0), 0.7, 3.2, false, 0.55)
+	if f == 2 and s == -1:
+		# 3F unit A: behind the back bedroom wall, someone is still playing
+		mahjong_at = G(1650, UY(s, 300), z0 + 90)
+		sound3d("Mahjong", mahjong_at, -9.0, 11.0)
 
 ## Wooden bed frame, mattress, folded quilt and a pillow (sizes in cm, head end at x0).
 func _bed(s: int, x0: float, x1: float, o0: float, o1: float, z0: float, quilt: String) -> void:
@@ -1131,6 +1243,17 @@ func build_roof() -> void:
 		cy("PlasticRed", px, UY(ys, UW - 45), rz, px, UY(ys, UW - 45), rz + 30, 16)
 		sp("Leaf", px, UY(ys, UW - 45), rz + 46, 22)
 	cy("Steel", 470, UY(ys, 340), rz, 470, UY(ys, 340), rz + 70, 24)   # 金爐 burn can
+	uprop("PlasticChair", ys, 370, 430, 290, 350, rz, -1, 0, 85)
+	uprop("Jerrycan", ys, 560, 590, 380, 420, rz, -1, 0, 45, true, 1.0)
+	# unit A side, before the additions start: what the builders left behind
+	uprop("Drum", -1, 40, 100, 360, 420, rz, 1, 0, 90)
+	uprop("Tyre", -1, 120, 190, 370, 432, rz, 0, -1, 25, false)
+	uprop("CementBag", -1, 205, 265, 380, 430, rz, 1, 0, 20, false)
+	uprop("CementBag", -1, 205, 265, 380, 430, rz + 14, 0.9, 0.3, 20, false)
+	uprop("Rack", -1, 40, 160, 30, 75, rz, 0, 1, 180)
+	sound3d("Pump", G(570, 70, rz + 300), -15.0, 14.0)
+	sound3d("Wind", G(1100, UY(1, 225), rz + 160), -9.0, 26.0)
+	sound3d("Wind", G(300, UY(-1, 225), rz + 160), -11.0, 22.0)
 	var tb := [[600.0, 1700.0, 30.0, 420.0]]
 	for r in tb:
 		var x0: float = r[0]; var x1: float = r[1]; var o0: float = r[2]; var o1: float = r[3]
@@ -1423,6 +1546,7 @@ func _spawn_resident(a: Dictionary) -> void:
 func _spawn_debris(c: Vector3) -> void:
 	for i in (10 if mobile else 22):
 		var rb := RigidBody3D.new()
+		rb.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 		var sz := Vector3(rng.randf_range(0.08, 0.28), rng.randf_range(0.05, 0.2), rng.randf_range(0.08, 0.25))
 		var mi := MeshInstance3D.new()
 		var bm := BoxMesh.new()
@@ -1502,6 +1626,33 @@ func _process(dt: float) -> void:
 			fl.glow.emission_energy_multiplier = fl.glow_base * k
 	if finished and dawn < 1.0:
 		dawn = minf(1.0, dawn + dt / 14.0)
+	_ambient_events(dt)
+
+## Now and then: a scooter down 永泰街, a dog streets away, a knock from inside the wall.
+func _ambient_events(dt: float) -> void:
+	if player == null or finished:
+		return
+	var pp: Vector3 = player.global_position
+	if not _mahjong_said and mahjong_at != Vector3.INF and pp.distance_to(mahjong_at) < 5.0:
+		_mahjong_said = true
+		play_at("Tiles", mahjong_at, -6.0)
+		story.emit("mahjong")
+	if not _tv_said and tv_at != Vector3.INF and pp.distance_to(tv_at) < 3.5:
+		_tv_said = true
+		story.emit("tv")
+	_amb_t -= dt
+	if _amb_t > 0.0:
+		return
+	_amb_t = rng.randf_range(16.0, 42.0)
+	var r := rng.randf()
+	if r < 0.45:
+		play_at("Scooter", G(-560, rng.randf_range(-900, 900), 90), -4.0, rng.randf_range(0.9, 1.12))
+	elif r < 0.75:
+		play_at("Dog", G(rng.randf_range(-2200, 3000), rng.randf_range(-2000, 2000), 400), -8.0, rng.randf_range(0.85, 1.1))
+	elif cleared_count >= 1 and floor_at(pp.y + 0.3) >= 1:
+		# from inside the nearest wall, a little behind you
+		var back: Vector3 = player.global_transform.basis.z
+		play_at("Knock", pp + back * 1.6 + Vector3(0, 1.3, 0), -6.0, rng.randf_range(0.9, 1.05))
 
 ## How dark it is around a point (0 = lit, 1 = dark). Used by the resident to decide whether to show itself.
 func flickering_near(pos: Vector3, radius: float) -> bool:

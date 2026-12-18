@@ -1,0 +1,321 @@
+{
+ "_about": "Free CC0 textures and models from Poly Haven (polyhaven.com), fetched at build time by tools/fetch_assets.py. Each slot lists Poly Haven ids to try in order.",
+ "textures": {
+  "T_Plaster": {
+   "try": [
+    "painted_plaster_wall",
+    "beige_wall_001",
+    "grey_plaster_02"
+   ],
+   "tile": 2.0
+  },
+  "T_Concrete": {
+   "try": [
+    "concrete_wall_008",
+    "dirty_concrete",
+    "concrete_wall_003"
+   ],
+   "tile": 2.5
+  },
+  "T_Asphalt": {
+   "try": [
+    "asphalt_02",
+    "road_damaged",
+    "asphalt_01"
+   ],
+   "tile": 4.0
+  },
+  "T_Wood": {
+   "try": [
+    "old_wooden_floor_02",
+    "dark_wooden_planks",
+    "brown_planks_03"
+   ],
+   "tile": 1.6
+  },
+  "T_Iron": {
+   "try": [
+    "rusty_metal_02",
+    "rusty_painted_metal",
+    "rust_coarse_01"
+   ],
+   "tile": 1.4
+  },
+  "T_TinBlue": {
+   "try": [
+    "corrugated_iron_02",
+    "corrugated_iron",
+    "worn_corrugated_iron"
+   ],
+   "tile": 1.6,
+   "tint": [
+    0.55,
+    0.72,
+    0.95
+   ]
+  },
+  "T_TinGreen": {
+   "try": [
+    "rusty_corrugated_iron",
+    "corrugated_iron_03",
+    "corrugated_iron"
+   ],
+   "tile": 1.6,
+   "tint": [
+    0.7,
+    0.85,
+    0.7
+   ]
+  },
+  "T_Shutter": {
+   "try": [
+    "rusty_metal_shutter",
+    "painted_metal_shutter",
+    "rusted_shutter"
+   ],
+   "tile": 1.6
+  }
+ },
+ "models": {
+  "Sofa": {
+   "try": [
+    "chinese_sofa",
+    "painted_wooden_sofa",
+    "sofa_02"
+   ]
+  },
+  "TeaTable": {
+   "try": [
+    "chinese_tea_table",
+    "CoffeeTable_01"
+   ]
+  },
+  "Armchair": {
+   "try": [
+    "chinese_armchair",
+    "ArmChair_01"
+   ]
+  },
+  "TV": {
+   "try": [
+    "Television_01"
+   ]
+  },
+  "Cabinet": {
+   "try": [
+    "chinese_cabinet",
+    "painted_wooden_cabinet"
+   ]
+  },
+  "Wardrobe": {
+   "try": [
+    "painted_wooden_cabinet_02",
+    "modern_wooden_cabinet"
+   ]
+  },
+  "Drawers": {
+   "try": [
+    "vintage_wooden_drawer_01",
+    "drawer_cabinet",
+    "chinese_commode"
+   ]
+  },
+  "Console": {
+   "try": [
+    "chinese_console_table",
+    "painted_wooden_table"
+   ]
+  },
+  "Desk": {
+   "try": [
+    "SchoolDesk_01",
+    "metal_office_desk"
+   ]
+  },
+  "DeskChair": {
+   "try": [
+    "SchoolChair_01",
+    "WoodenChair_01"
+   ]
+  },
+  "Stool": {
+   "try": [
+    "chinese_stool",
+    "wooden_stool_01",
+    "painted_wooden_stool"
+   ]
+  },
+  "MetalStool": {
+   "try": [
+    "metal_stool_02",
+    "metal_stool_01"
+   ]
+  },
+  "PlasticChair": {
+   "try": [
+    "plastic_monobloc_chair_01"
+   ]
+  },
+  "DiningTable": {
+   "try": [
+    "round_wooden_table_01",
+    "dining_table"
+   ]
+  },
+  "Nightstand": {
+   "try": [
+    "painted_wooden_nightstand",
+    "ClassicNightstand_01"
+   ]
+  },
+  "BedFrame": {
+   "try": [
+    "old_bed_frame"
+   ]
+  },
+  "CeilingFan": {
+   "try": [
+    "ceiling_fan"
+   ]
+  },
+  "Box": {
+   "try": [
+    "cardboard_box_01"
+   ]
+  },
+  "Crate": {
+   "try": [
+    "old_military_crate"
+   ]
+  },
+  "Cassette": {
+   "try": [
+    "cassette_player",
+    "boombox"
+   ]
+  },
+  "Clock": {
+   "try": [
+    "alarm_clock_01"
+   ]
+  },
+  "Jug": {
+   "try": [
+    "jug_01"
+   ]
+  },
+  "Bleach": {
+   "try": [
+    "bleach_bottle",
+    "multi_cleaner_bottle"
+   ]
+  },
+  "Cleaner": {
+   "try": [
+    "multi_cleaner_5_litre",
+    "all_purpose_cleaner"
+   ]
+  },
+  "Dustpan": {
+   "try": [
+    "dustpan"
+   ]
+  },
+  "Drum": {
+   "try": [
+    "Barrel_02",
+    "barrel_03"
+   ]
+  },
+  "Tyre": {
+   "try": [
+    "old_tyre"
+   ]
+  },
+  "CementBag": {
+   "try": [
+    "cement_bag"
+   ]
+  },
+  "Jerrycan": {
+   "try": [
+    "metal_jerrycan",
+    "metal_jerrycan_green"
+   ]
+  },
+  "Can": {
+   "try": [
+    "can_rusted",
+    "oil_tin"
+   ]
+  },
+  "Rack": {
+   "try": [
+    "steel_frame_shelves_01",
+    "worn_metal_rack",
+    "steel_frame_shelves_02"
+   ]
+  },
+  "Shelves": {
+   "try": [
+    "painted_wooden_shelves",
+    "wooden_display_shelves_01"
+   ]
+  },
+  "Bookshelf": {
+   "try": [
+    "wooden_bookshelf_worn",
+    "Shelf_01"
+   ]
+  },
+  "Books": {
+   "try": [
+    "book_encyclopedia_set_01",
+    "decorative_book_set_01"
+   ]
+  },
+  "Pot": {
+   "try": [
+    "ceramic_pot",
+    "brass_pot_01"
+   ]
+  },
+  "Vase": {
+   "try": [
+    "ceramic_vase_01",
+    "antique_ceramic_vase_01"
+   ]
+  },
+  "Clipboard": {
+   "try": [
+    "clipboard"
+   ]
+  },
+  "Stove": {
+   "try": [
+    "electric_stove"
+   ]
+  },
+  "Extinguisher": {
+   "try": [
+    "korean_fire_extinguisher_01"
+   ]
+  },
+  "ToolCart": {
+   "try": [
+    "tool_cart",
+    "metal_tool_chest"
+   ]
+  },
+  "MedBox": {
+   "try": [
+    "medical_box"
+   ]
+  },
+  "Cigarettes": {
+   "try": [
+    "cigarette_pack"
+   ]
+  }
+ }
+}

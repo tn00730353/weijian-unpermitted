@@ -12,9 +12,13 @@ func _init(is_mobile: bool) -> void:
 	v = defaults()
 	var cf := ConfigFile.new()
 	if cf.load(PATH) == OK:
+		var old_ver := int(cf.get_value("s", "ver", 0))
 		for k in v.keys():
 			if cf.has_section_key("s", k):
 				v[k] = cf.get_value("s", k)
+		if old_ver < 6 and int(v.fps) == 60:
+			v.fps = 0   # build 6: high refresh screens run at their full rate unless the player caps it
+	v.ver = 6
 
 func defaults() -> Dictionary:
 	var d := {
@@ -26,7 +30,9 @@ func defaults() -> Dictionary:
 		"gi": true,                        # desktop only: SDFGI + SSIL
 		"ssao": true,                      # desktop only
 		"reflections": true,               # desktop only: SSR
-		"fps": 60 if mobile else 0,        # 0 = no cap
+		"fps": 0,                          # 0 = as fast as the screen refreshes
+		"vsync": true,
+		"ver": 6,
 		"fov": 72.0,
 		"sens": 1.0,
 		"invert_y": false,
@@ -95,6 +101,8 @@ func apply(main: Node) -> void:
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("SFX"), _db(v.vol_sfx))
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Voice"), _db(v.vol_voice))
 	Engine.max_fps = int(v.fps)
+	if not mobile and DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if bool(v.get("vsync", true)) else DisplayServer.VSYNC_DISABLED)
 	if main == null or not main.is_inside_tree():
 		return
 	var vp: Viewport = main.get_viewport()

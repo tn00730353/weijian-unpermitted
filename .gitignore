@@ -4,3 +4,5 @@ build/
 export_credentials.cfg
 voice/*.wav
 voice/*.wav.import
+hd/
+__pycache__/

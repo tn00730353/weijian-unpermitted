@@ -104,7 +104,8 @@ func _choice(key: String, label: String, names: Array, values: Array, after: Cal
 		b.toggle_mode = true
 		b.button_group = group
 		b.add_theme_font_size_override("font_size", _fs)
-		b.custom_minimum_size = Vector2(110 if touch_ui else 96, 56 if touch_ui else 40)
+		var bw := (110 if touch_ui else 96) if names.size() <= 4 else (84 if touch_ui else 74)
+		b.custom_minimum_size = Vector2(bw, 56 if touch_ui else 40)
 		b.button_pressed = settings.v[key] == values[i]
 		var on := StyleBoxFlat.new()
 		on.bg_color = Color(0.55, 0.07, 0.05)
@@ -172,7 +173,9 @@ func _build_rows() -> void:
 		_toggle("gi", "全域光照")
 		_toggle("ssao", "環境光遮蔽")
 		_toggle("reflections", "地面反光")
-	_choice("fps", "幀率上限", ["30", "60", "120", "不限"], [30, 60, 120, 0])
+	_choice("fps", "幀率上限", ["30", "60", "90", "120", "144", "跟螢幕"], [30, 60, 90, 120, 144, 0])
+	if not m:
+		_toggle("vsync", "垂直同步")
 	_slider("fov", "視野", 55.0, 100.0, 1.0, func(x: float) -> String: return "%d°" % roundi(x))
 	_section("操作")
 	_slider("sens", "視角靈敏度", 0.3, 2.5, 0.05, func(x: float) -> String: return "%.2f" % x)

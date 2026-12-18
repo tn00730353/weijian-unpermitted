@@ -2,6 +2,7 @@ class_name MatLib
 extends RefCounted
 ## Material library: every surface in the game comes from here.
 ## Textures are the project's own (tools/make_textures.py); normal maps are in Godot's OpenGL convention.
+## When the build fetched Poly Haven's CC0 scans (tools/fetch_assets.py -> res://hd/), those are used instead.
 
 const TEX := "res://textures/"
 
@@ -73,16 +74,55 @@ const PICTURES := {
 	"Flyers": ["T_Flyers_D.png", 0.0],
 }
 
+const HD_INDEX := "res://hd/index.json"
+const NO_HD := ["Steel"]   # stainless water tanks keep the clean procedural metal
+
 var _cache := {}
+var _scenes := {}
 var mobile := false
+var hd := {"textures": {}, "models": {}}
 
 func _init(is_mobile: bool) -> void:
 	mobile = is_mobile
+	if FileAccess.file_exists(HD_INDEX):
+		var j: Variant = JSON.parse_string(FileAccess.get_file_as_string(HD_INDEX))
+		if j is Dictionary:
+			hd = j
+			if not hd.has("textures"):
+				hd["textures"] = {}
+			if not hd.has("models"):
+				hd["models"] = {}
+
+func _hd_tex(key: String) -> Dictionary:
+	if not SURFACES.has(key) or key in NO_HD:
+		return {}
+	var base: String = SURFACES[key][0]
+	var t: Variant = hd["textures"].get(base)
+	return t if t is Dictionary else {}
 
 func tile(key: String) -> float:
+	var h := _hd_tex(key)
+	if not h.is_empty():
+		return float(h.get("tile", 1.0))
 	if SURFACES.has(key):
 		return SURFACES[key][1]
 	return 1.0
+
+## A Poly Haven model fetched at build time, or null when the build has none.
+func hd_scene(name: String) -> PackedScene:
+	if _scenes.has(name):
+		return _scenes[name]
+	var ps: PackedScene = null
+	var m: Variant = hd["models"].get(name)
+	if m is Dictionary and ResourceLoader.exists(str(m.get("file", ""))):
+		var r := load(str(m["file"]))
+		if r is PackedScene:
+			ps = r
+	_scenes[name] = ps
+	return ps
+
+func hd_count() -> int:
+	return hd["textures"].size() + hd["models"].size()
 
 func is_glow(key: String) -> bool:
 	return GLOWS.has(key) or (PICTURES.has(key) and PICTURES[key][1] > 0.0)
@@ -90,6 +130,11 @@ func is_glow(key: String) -> bool:
 func _tex(name: String) -> Texture2D:
 	var path := TEX + name
 	if ResourceLoader.exists(path):
+		return load(path)
+	return null
+
+func _load_any(path: String) -> Texture2D:
+	if path != "" and ResourceLoader.exists(path):
 		return load(path)
 	return null
 
@@ -111,6 +156,21 @@ func get_mat(key: String) -> Material:
 		m.roughness = d[3]
 		m.metallic = d[4]
 		m.metallic_specular = 0.5
+		var h := _hd_tex(key)
+		if not h.is_empty():
+			var fl: Dictionary = h.get("files", {})
+			var tint: Array = h.get("tint", [1, 1, 1])
+			var td := _load_any(str(fl.get("_D", "")))
+			if td:
+				m.albedo_texture = td
+				m.albedo_color = d[2] * Color(float(tint[0]), float(tint[1]), float(tint[2]))
+				var tn := _load_any(str(fl.get("_N", "")))
+				var tr := _load_any(str(fl.get("_R", "")))
+				if tn:
+					m.normal_texture = tn
+				if tr:
+					m.roughness_texture = tr
+					m.roughness = 1.0
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	elif FLATS.has(key):
 		var f: Array = FLATS[key]

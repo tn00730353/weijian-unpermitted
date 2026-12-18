@@ -63,6 +63,10 @@ func _ready() -> void:
 	cam.far = 220.0
 	head.add_child(cam)
 	cam.current = true
+	# The body moves on physics ticks and is drawn in between them (physics interpolation),
+	# so the camera follows the interpolated body every rendered frame: smooth at 90, 120, 144 Hz.
+	cam.top_level = true
+	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
 	flash = SpotLight3D.new()
 	flash.position = Vector3(0.18, -0.16, -0.05)
@@ -124,10 +128,31 @@ func place(t: Transform3D) -> void:
 	pitch = 0.0
 	velocity = Vector3.ZERO
 	_apply_look()
+	snap()
 
 func _apply_look() -> void:
 	rotation = Vector3(0, yaw, 0)
 	head.rotation = Vector3(pitch, 0, 0)
+
+## Camera at the interpolated eye position, looking where the player looks right now.
+func _sync_cam(interpolated: bool = true) -> void:
+	var t := get_global_transform_interpolated() if interpolated and is_inside_tree() else global_transform
+	var yb := Basis(Vector3.UP, yaw)
+	cam.global_transform = Transform3D(yb * Basis(Vector3.RIGHT, pitch), t.origin + yb * head.position)
+
+func _process(_dt: float) -> void:
+	# touch look every rendered frame, not every physics tick
+	if touch_look != Vector2.ZERO and not frozen:
+		yaw -= touch_look.x * 0.005 * sens_mult
+		pitch = clampf(pitch - touch_look.y * 0.005 * sens_mult * (-1.0 if invert_y else 1.0), -1.45, 1.45)
+		touch_look = Vector2.ZERO
+		_apply_look()
+	_sync_cam()
+
+## After a jump in position (spawn, respawn, tests): no gliding from the old place.
+func snap() -> void:
+	reset_physics_interpolation()
+	_sync_cam(false)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if frozen:
@@ -185,12 +210,6 @@ func _physics_process(dt: float) -> void:
 	if frozen:
 		velocity = Vector3.ZERO
 		return
-	# look from the touch pad
-	if touch_look != Vector2.ZERO:
-		yaw -= touch_look.x * 0.005 * sens_mult
-		pitch = clampf(pitch - touch_look.y * 0.005 * sens_mult * (-1.0 if invert_y else 1.0), -1.45, 1.45)
-		touch_look = Vector2.ZERO
-		_apply_look()
 	# move
 	var inp := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	if touch_move.length() > 0.05:
@@ -377,6 +396,7 @@ func respawn() -> void:
 	yaw = PI * 0.5
 	pitch = 0.0
 	_apply_look()
+	snap()
 	_grace = 6.0
 	flashlight_on = true
 	frozen = false

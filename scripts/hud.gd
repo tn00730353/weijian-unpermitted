@@ -47,8 +47,11 @@ var _intro_text: Label
 var _intro_i := -1
 var _intro_t := 0.0
 var _intro_voice: AudioStreamPlayer
+var _intro_inner: Control
 
 var _msg_t := 0.0
+var safe_margins := Vector4.ZERO      # left, top, right, bottom in canvas units (notch, rounded corners)
+var safe_override := Vector4(-1, -1, -1, -1)   # tests set this to fake a notch
 var _obj_t := 0.0
 var _ending := false
 
@@ -172,11 +175,47 @@ func _ready() -> void:
 		root.add_child(menu)
 		menu.closed.connect(_on_menu_closed)
 
+	get_viewport().size_changed.connect(update_safe_area)
+	update_safe_area()
+
 	if building:
 		building.message.connect(show_message)
 		building.ending_started.connect(_on_ending)
 	if player:
 		player.caught_by_resident.connect(_on_caught)
+
+## Keep text and buttons clear of notches, punch holes and rounded corners, on any screen shape.
+## The dark backdrops still reach the very edge of the screen.
+func update_safe_area() -> void:
+	var m := Vector4.ZERO
+	if safe_override.x >= 0.0:
+		m = safe_override
+	elif DisplayServer.get_name() != "headless" and touch_ui:
+		var win := Vector2(DisplayServer.window_get_size())
+		var wpos := Vector2(DisplayServer.window_get_position())
+		var safe := Rect2(DisplayServer.get_display_safe_area())
+		if win.x > 0.0 and win.y > 0.0 and safe.size.x > 0.0:
+			var k := get_viewport().get_visible_rect().size / win
+			m = Vector4(maxf(safe.position.x - wpos.x, 0.0) * k.x, maxf(safe.position.y - wpos.y, 0.0) * k.y,
+				maxf(wpos.x + win.x - safe.end.x, 0.0) * k.x, maxf(wpos.y + win.y - safe.end.y, 0.0) * k.y)
+		# a little room for rounded corners even where the system reports none
+		m = Vector4(maxf(m.x, 24.0), maxf(m.y, 8.0), maxf(m.z, 24.0), maxf(m.w, 8.0))
+	safe_margins = m
+	root.offset_left = m.x
+	root.offset_top = m.y
+	root.offset_right = -m.z
+	root.offset_bottom = -m.w
+	for c in [vignette, caught_layer, end_layer, title_layer, intro_layer, menu]:
+		if c:
+			(c as Control).offset_left = -m.x
+			(c as Control).offset_top = -m.y
+			(c as Control).offset_right = m.z
+			(c as Control).offset_bottom = m.w
+	if _intro_inner:
+		_intro_inner.offset_left = m.x
+		_intro_inner.offset_top = m.y
+		_intro_inner.offset_right = -m.z
+		_intro_inner.offset_bottom = -m.w
 
 ## Place an anchored control by its offsets from the anchor (position would be in parent pixels).
 func _offsets(c: Control, off: Vector2, sz: Vector2) -> void:
@@ -276,7 +315,11 @@ func _build_intro() -> void:
 	_intro_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_intro_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_offsets(_intro_text, Vector2(-640, -120), Vector2(1280, 240))
-	var hint := _label("點畫面看下一段" if touch_ui else "點滑鼠或按空白鍵看下一段", 18, Color(0.5, 0.5, 0.48), intro_layer)
+	_intro_inner = Control.new()
+	_intro_inner.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_intro_inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	intro_layer.add_child(_intro_inner)
+	var hint := _label("點畫面看下一段" if touch_ui else "點滑鼠或按空白鍵看下一段", 18, Color(0.5, 0.5, 0.48), _intro_inner)
 	hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_offsets(hint, Vector2(-400, -70), Vector2(800, 30))
@@ -286,7 +329,7 @@ func _build_intro() -> void:
 	skip.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_offsets(skip, Vector2(-190, 30), Vector2(150, 64))
 	skip.pressed.connect(_end_intro)
-	intro_layer.add_child(skip)
+	_intro_inner.add_child(skip)
 	_intro_voice = AudioStreamPlayer.new()
 	_intro_voice.bus = "Voice"
 	add_child(_intro_voice)
@@ -631,9 +674,10 @@ class TouchPad extends Control:
 				return b.id
 		return ""
 
-	func _input(e: InputEvent) -> void:
+	func _input(ev: InputEvent) -> void:
 		if not visible:
 			return
+		var e := make_input_local(ev)   # the pad sits inside the safe area, not at the screen corner
 		if e is InputEventScreenTouch:
 			if e.pressed:
 				var id := _hit(e.position)
