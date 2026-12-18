@@ -63,7 +63,7 @@
 
 ## 場景素材
 
-打包時會從 [Poly Haven](https://polyhaven.com) 下載免費的 CC0 掃描材質和家具模型（`tools/fetch_assets.py`，清單在 `assets/manifest.json`）：牆面、水泥、柏油、木頭、鐵皮、鐵捲門，以及沙發、茶几、電視、衣櫃、吊扇、紙箱、水桶、輪胎、水泥袋等四十多件。手機版用 2K 材質和 1K 模型，Mac 版用 4K 材質和 2K 模型。這些檔案不放在 repo 裡；下載失敗時遊戲改用自己畫的材質和家具。
+打包時會從 [Poly Haven](https://polyhaven.com) 下載免費的 CC0 掃描材質和家具模型（`tools/fetch_assets.py`，清單在 `assets/manifest.json`）：牆面、水泥、柏油、木頭、鐵皮、鐵捲門，以及沙發、茶几、電視、衣櫃、吊扇、紙箱、水桶、輪胎、水泥袋等四十多件。手機版和 Mac 版都用 4K 材質和 2K 模型，錄音和配音都不壓縮。這些檔案不放在 repo 裡；下載失敗時遊戲改用自己畫的材質和家具。
 
 音效是真實錄音（`tools/fetch_sounds.py`，打包時下載）：腳步聲、開關門、木頭和鐵門撞擊來自 Kenney 的音效包（CC0）；機車、狗叫、滴水、風、心跳、麻將、電風扇、水塔馬達、噴漆和夜晚街道來自維基共享資源（CC0、公共領域或 CC BY）。每個檔案都轉成單聲道、裁切、淡入淡出並統一音量，作者和授權列在 Release 附的 `sound-credits.txt`。錄音不放在 repo 裡；下載失敗的那幾個聲音改用 `tools/make_sounds.py` 合成的版本。
 

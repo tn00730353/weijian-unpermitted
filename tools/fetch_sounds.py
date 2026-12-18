@@ -106,7 +106,7 @@ def write_import(path, loop):
         "[remap]\n\nimporter=\"wav\"\ntype=\"AudioStreamWAV\"\n\n[deps]\n\nsource_file=\"%s\"\n\n[params]\n\n"
         "force/8_bit=false\nforce/mono=false\nforce/max_rate=false\nforce/max_rate_hz=44100\n"
         "edit/trim=false\nedit/normalize=false\nedit/loop_mode=%d\nedit/loop_begin=0\nedit/loop_end=-1\n"
-        "compress/mode=2\n" % (rel, 2 if loop else 0))
+        "compress/mode=0\n" % (rel, 2 if loop else 0))
 
 
 def kenney(credits, index):

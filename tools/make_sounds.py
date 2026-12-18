@@ -74,7 +74,7 @@ def save(name, x, peak=0.8, loop=False):
     with open(path + ".import", "w") as f:
         f.write('[remap]\n\nimporter="wav"\ntype="AudioStreamWAV"\n\n[params]\n\n')
         f.write("force/8_bit=false\nforce/mono=false\nforce/max_rate=false\nforce/max_rate_hz=44100\n")
-        f.write("edit/trim=false\nedit/normalize=false\nedit/loop_mode=%d\nedit/loop_begin=0\nedit/loop_end=-1\ncompress/mode=2\n" % (2 if loop else 0))
+        f.write("edit/trim=false\nedit/normalize=false\nedit/loop_mode=%d\nedit/loop_begin=0\nedit/loop_end=-1\ncompress/mode=0\n" % (2 if loop else 0))
     print("S_%s.wav  %.1f s" % (name, len(x) / SR))
 
 

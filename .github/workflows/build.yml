@@ -97,9 +97,11 @@ jobs:
           rm -rf "$RUNNER_TEMP/breeze2"
           ls -la voice
 
-      - name: Fetch high-detail textures and models for the phone build (Poly Haven, CC0)
+      - name: Fetch the sharpest textures and models (Poly Haven, CC0), the same for the phone and the Mac
         continue-on-error: true
-        run: python3 tools/fetch_assets.py --tex 2k --model 1k
+        run: |
+          python3 tools/fetch_assets.py --tex 4k --model 2k
+          du -sh hd || true
 
       - name: Fetch real recorded sounds (Kenney CC0 and Wikimedia Commons)
         continue-on-error: true
@@ -148,13 +150,6 @@ jobs:
           mkdir -p shots
           SHOT_DIR="$PWD/shots" timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" ~/godot/godot --path . --resolution 1280x720 --script res://tests/shots.gd || true
           cd shots && zip -q ../build/shots.zip *.png && ls
-
-      - name: Fetch sharper textures and models for the Mac build
-        continue-on-error: true
-        run: |
-          python3 tools/fetch_assets.py --tex 4k --model 2k
-          ~/godot/godot --headless --path . --import || true
-          ~/godot/godot --headless --path . --script res://tests/smoke.gd
 
       - name: Export macOS app
         run: |

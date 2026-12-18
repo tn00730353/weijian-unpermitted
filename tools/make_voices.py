@@ -171,6 +171,13 @@ def main():
         samples = samples / peak * 0.89
         path = os.path.join(OUT, line["id"] + ".wav")
         sf.write(path, samples, rate, subtype="PCM_16")
+        # keep every line uncompressed: QOA's small loss is audible on a quiet voice in headphones
+        with open(path + ".import", "w") as imp:
+            imp.write("[remap]\n\nimporter=\"wav\"\ntype=\"AudioStreamWAV\"\n\n[deps]\n\n"
+                      "source_file=\"res://voice/%s.wav\"\n\n[params]\n\n"
+                      "force/8_bit=false\nforce/mono=false\nforce/max_rate=false\nforce/max_rate_hz=44100\n"
+                      "edit/trim=false\nedit/normalize=false\nedit/loop_mode=0\nedit/loop_begin=0\nedit/loop_end=-1\n"
+                      "compress/mode=0\n" % line["id"])
         made += 1
         print("  %s  %.1fs  pitch range %.2f st (first take %.2f)  ns=%.2f nsw=%.2f  %s"
               % (line["id"], samples.size / rate, spread, base_spread or 0.0, ns, nsw, text))
