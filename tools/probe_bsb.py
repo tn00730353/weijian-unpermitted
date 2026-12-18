@@ -50,9 +50,28 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ids", nargs="*", default=[])
     ap.add_argument("--search", nargs="*", default=[])
+    ap.add_argument("--sitemap", nargs="*", default=[], help="words to look for in the site map's page names")
     a = ap.parse_args()
     for sid in a.ids:
         print("%s: %s" % (sid, title(sid)))
+    if a.sitemap:
+        pages = set()
+        for url in ("https://bigsoundbank.com/sitemap.xml", "https://bigsoundbank.com/sitemap_index.xml", "https://bigsoundbank.com/sitemap-sounds.xml"):
+            try:
+                x = get(url)
+            except Exception as e:
+                print("  (%s: %s)" % (url, e))
+                continue
+            for sub in re.findall(r"<loc>([^<]+\.xml)</loc>", x)[:30]:
+                try:
+                    x += get(sub)
+                except Exception:
+                    pass
+            pages |= set(re.findall(r"<loc>([^<]+)</loc>", x))
+        print("site map: %d pages" % len(pages))
+        for w in a.sitemap:
+            hits = sorted(p for p in pages if w.lower().replace(" ", "-") in p.lower())
+            print("map '%s': %s" % (w, " ".join(hits[:25])))
     for q in a.search:
         print("search '%s':" % q)
         hits = search(q)

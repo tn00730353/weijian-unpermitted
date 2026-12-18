@@ -61,10 +61,11 @@ BSB_SLOTS = {
     "Footsteps_Run": (["1318", "1319"], False, 6.0, -16, 3.0),
     "Spray": (["1486"], False, 3.0, -16, 0.0),
     "Burning": (["0030", "2857", "2855"], False, 10.0, -24, 5.0),   # 燒金紙 in a bucket
+    "Bell": (["0292", "0294", "0293"], False, 6.0, -16, 0.0),        # 帝鐘: BigSoundBank "Small Bell"
 }
 # BigSoundBank recordings cut into single footsteps: kind -> (ids, how many steps, loudness)
 STEP_SOURCES = {
-    "Concrete": (["0606", "0514"], 5, -20),
+    "Concrete": (["0514", "0606"], 5, -20),   # shoe on concrete, shoe on a stone staircase
     "Wood": (["0376", "0165", "1515"], 5, -21),
 }
 
@@ -76,8 +77,8 @@ COMMONS_SLOTS = {
     "Tiles": (["mahjong tiles shuffling", "mahjong", "麻將"], ["mahjong", "majiang", "mah-jong", "麻將", "麻雀"], 2.5, False, -18, False),
     "Suona": (["suona", "嗩吶", "suona horn", "chinese funeral procession", "chinese wedding procession"],
               ["suona", "sona", "嗩吶", "唢呐", "funeral", "wedding", "procession"], 12, False, -16, False),
-    "Chant": (["buddhist chanting", "sutra chanting", "monks chanting", "念經", "chanting temple"],
-              ["chant", "sutra", "buddhist", "monk", "念", "經"], 30, True, -20, False),
+    "Chant": (["heart sutra mandarin", "般若心经", "sutra chanting", "buddhist chanting", "念經"],
+              ["sutra", "心经", "心經", "經", "chant", "buddhist"], 30, True, -20, False),
     "Stinger": (["temple bell", "bonsho", "buddhist bell", "gong strike", "chinese gong"],
                 ["bell", "bonsho", "gong", "鐘", "鑼"], 6, False, -10, False),
     "Garbage": (["垃圾車", "taiwan garbage truck", "garbage truck music", "Für Elise", "Fur Elise piano"],
@@ -88,10 +89,8 @@ COMMONS_SLOTS = {
     # Taiwanese folk sounds for the dark: dogs howling at night (狗吠螺), a wooden fish
     # (木魚) upstairs, a Taoist hand bell (帝鐘), funeral firecrackers far off.
     "Howl": (["dog howling", "dogs howling night", "dog howl"], ["howl"], 7, False, -16, False),
-    "Muyu": (["muyu", "wooden fish percussion", "木魚", "mokugyo", "temple block", "wood block"],
+    "Muyu": (["muyu", "wooden fish percussion", "木魚", "木鱼", "mokugyo", "moktak", "temple blocks", "temple block", "woodblock percussion", "wood block"],
              ["muyu", "wooden fish", "木魚", "mokugyo", "moktak", "temple block", "woodblock", "wood block"], 10, False, -16, False),
-    "Bell": (["taoist bell", "帝鐘", "buddhist hand bell", "hand bell ringing", "tibetan bell"],
-             ["bell", "鐘", "鈴"], 6, False, -16, False),
     "Firecracker": (["firecrackers", "鞭炮", "chinese new year firecrackers", "firecracker"],
                     ["firecracker", "鞭炮", "爆竹", "petard"], 8, False, -18, False),
     "Scooter": (["taiwan scooter", "scooter passing", "moped passing", "motorcycle passing", "機車"],
@@ -99,12 +98,24 @@ COMMONS_SLOTS = {
 }
 MIN_S = {"Mahjong": 6.0, "Tiles": 1.5, "Suona": 5.0, "Chant": 10.0, "Muyu": 2.0, "Bell": 2.0, "Firecracker": 2.0,
          "Whisper": 4.0, "Garbage": 10.0, "Stinger": 2.0, "Howl": 1.5, "Scooter": 3.0}
+# Commons files checked by hand and kept for good (search results change from day to day): tried first.
+COMMONS_PIN = {
+    "Suona": ["File:Suona.ogg"],
+    "Chant": ["File:Bore Xinjing 般若心经 (Heart Sutra) in Mandarin recited by a Chinese Buddhist layperson 2.ogg"],
+    "Garbage": ["File:For Elise (Für Elise) Beethoven JMC Han.ogg"],
+    "Firecracker": ["File:Firecracker sounds 2022-12-31T23-13-02.ogg", "File:Firecracker sounds 2022-12-31T23-25-40.ogg"],
+    "Spray": ["File:Deodorant spray short.ogg"],
+    "Howl": ["File:Jem howls.ogg"],
+    "Scream": ["File:Nick121087 - Demonic Woman Scream (cc0) (freesound).mp3", "File:Scream-c.wav"],
+}
+# never these: songs and album tracks that only share a word with what we want
+COMMONS_REJECT = re.compile(r" - \d\d - |\bsong\b|\balbum\b|remix|feat\.|paint it|only whispering", re.I)
 # BigSoundBank stands in when Commons has nothing for these
 BSB_BACKUP = {"Stinger": (["0830", "0135"], False, 6.0, -10, 0.0),
               "Howl": (["2450", "2451"], False, 3.0, -16, 0.0),
               "Whisper": (["3255", "3256"], True, 10.0, -20, 2.0),
               "Muyu": (["1970", "1588"], False, 4.0, -16, 0.0),
-              "Bell": (["0292", "0294", "0293"], False, 6.0, -16, 0.0),
+              "Bell": (["0292", "0294", "0293"], False, 6.0, -16, 0.0),   # "Small Bell": a brass hand bell, as 帝鐘
               "Burning": (["0030", "2857"], False, 10.0, -24, 5.0),
               "Garbage": (["3577", "3578"], False, 20.0, -16, 0.0)}
 OK_LICENCES = ("cc0", "public domain", "pd", "cc by", "cc-by", "attribution")
@@ -252,7 +263,7 @@ def steps(credits, index):
                 continue
             for o in onsets(x):
                 a = max(0, o - int(0.015 * sr))
-                b = min(len(x), a + int(0.42 * sr))
+                b = min(len(x), a + int(0.36 * sr))
                 seg = x[a:b]
                 if len(seg) < int(0.25 * sr) or np.max(np.abs(seg)) > 0.995:
                     continue
@@ -274,8 +285,12 @@ def steps(credits, index):
                 raw = os.path.join(td, "s.f32")
                 seg.astype(np.float32).tofile(raw)
                 dst = os.path.join(OUT, "S_Step_%s_%d.wav" % (kind, i))
+                # A single footfall is short and quiet: loudness-matching it alone lifts the room's hiss
+                # to the level of the step (it sizzled). Take the hiss out, gate the tail, then set the
+                # level by the peak.
                 subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "f32le", "-ar", str(sr), "-ac", "1", "-i", raw,
-                                "-af", "loudnorm=I=%d:TP=-1.5:LRA=11" % loud, "-ar", str(sr), "-c:a", "pcm_s16le", dst], check=True)
+                                "-af", "highpass=f=55,lowpass=f=9000,afftdn=nf=-45:tn=1,agate=threshold=0.02:ratio=6:attack=2:release=90,"
+                                "volume=%.1fdB,alimiter=limit=0.7" % (loud + 26), "-ar", str(sr), "-c:a", "pcm_s16le", dst], check=True)
             write_import(dst, False)
             index["Step_%s_%d" % (kind, i)] = {"src": "bigsoundbank:%s" % sid, "loop": False, "licence": "CC0"}
             if i == 0 and kind == "Concrete":
@@ -308,13 +323,27 @@ def licence_ok(lic):
     return l.startswith(OK_LICENCES)
 
 
+def commons_titles(titles):
+    params = {
+        "action": "query", "format": "json", "titles": "|".join(titles), "prop": "imageinfo",
+        "iiprop": "url|size|mime|extmetadata", "iiextmetadatafilter": "LicenseShortName|Artist|UsageTerms",
+    }
+    data = json.loads(get(COMMONS + "?" + urllib.parse.urlencode(params)))
+    pages = {p.get("title"): p for p in data.get("query", {}).get("pages", {}).values()}
+    return [pages[t] for t in titles if t in pages and pages[t].get("imageinfo")]
+
+
 def commons_slot(slot, spec, credits, index, used):
     queries, words, keep, loop, loud, speaker = spec
-    for q in queries:
+    batches = []
+    if slot in COMMONS_PIN:
+        batches.append(("pinned", None))
+    batches += [(q, q) for q in queries]
+    for label, q in batches:
         try:
-            pages = commons_search(q)
+            pages = commons_titles(COMMONS_PIN[slot]) if q is None else commons_search(q)
         except Exception as e:
-            print("  ! %s search '%s': %s" % (slot, q, e))
+            print("  ! %s search '%s': %s" % (slot, label, e))
             continue
         for p in pages:
             title = p.get("title", "")
@@ -323,7 +352,9 @@ def commons_slot(slot, spec, credits, index, used):
             ii = (p.get("imageinfo") or [{}])[0]
             meta = ii.get("extmetadata", {})
             lic = strip_html(meta.get("LicenseShortName", {}).get("value", ""))
-            if not any(w in title.lower() for w in words) or not licence_ok(lic):
+            if q is not None and (not any(w in title.lower() for w in words) or COMMONS_REJECT.search(title)):
+                continue
+            if not licence_ok(lic):
                 continue
             if re.match(r"^File:[A-Z][a-z]{1,3}(-[A-Za-z]{2,4})*-", title) or "pronunciation" in title.lower():
                 continue   # a spoken word ("En-us-mahjong.oga"), not the sound

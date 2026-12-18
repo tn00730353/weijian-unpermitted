@@ -17,7 +17,7 @@ jobs:
         continue-on-error: true
         run: |
           python3 tools/probe_bsb.py --ids $(python3 -c "import re;s=open('tools/fetch_sounds.py').read();print(' '.join(sorted(set(re.findall(r'\"(\d{4})(?:\+\d{4})?\"',s)))))") \
-            --search "wooden fish" "temple block" "bell" "hand bell" "spray" "aerosol" "mahjong" "tiles" "footsteps tiles" "footsteps stone" "footsteps stairs" "door opening" "door handle" "apartment door" "firecracker" "fire paper" "dog howling" "gong" "cymbal"
+            --sitemap mahjong domino dice tiles "wood-block" woodblock "wooden" temple gong bell drum footstep step howl firecracker spray fire paper knock
       - name: Fetch real recorded sounds
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
