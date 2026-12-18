@@ -57,7 +57,7 @@ BSB_SLOTS = {
     "Breath": (["2195", "1103"], True, 10.0, -20, 3.0),
     "Scooter": (["0533"], False, 6.0, -16, 0.0),
     "Dog": (["2954", "0288", "2955"], False, 6.0, -18, 0.0),
-    "Ambience": (["0680", "2722", "1713"], True, 40.0, -30, 10.0),
+    "Ambience": (["0680+1470", "0680", "2722"], True, 40.0, -30, 10.0),   # a night street, insects close by
     "Footsteps_Run": (["1318", "1319"], False, 6.0, -16, 3.0),
     "Spray": (["1486"], False, 3.0, -16, 0.0),
     "Burning": (["0030", "2857", "2855"], False, 10.0, -24, 5.0),   # 燒金紙 in a bucket
@@ -69,6 +69,7 @@ STEP_SOURCES = {
 }
 
 # Commons: slot -> (searches, words the title must hold (any), keep s, loop?, loudness, band-pass?)
+# A file shorter than MIN_S[slot] after trimming is passed over (a spoken word, not the sound).
 # Commons wins over BigSoundBank for these when it has something.
 COMMONS_SLOTS = {
     "Mahjong": (["mahjong", "mahjong tiles", "麻將", "majiang"], ["mahjong", "majiang", "mah-jong", "麻將", "麻雀"], 14, True, -22, False),
@@ -87,19 +88,21 @@ COMMONS_SLOTS = {
     # Taiwanese folk sounds for the dark: dogs howling at night (狗吠螺), a wooden fish
     # (木魚) upstairs, a Taoist hand bell (帝鐘), funeral firecrackers far off.
     "Howl": (["dog howling", "dogs howling night", "dog howl"], ["howl"], 7, False, -16, False),
-    "Muyu": (["muyu", "wooden fish percussion", "木魚", "mokugyo"], ["muyu", "wooden fish", "木魚", "mokugyo", "moktak"], 10, False, -16, False),
+    "Muyu": (["muyu", "wooden fish percussion", "木魚", "mokugyo", "temple block", "wood block"],
+             ["muyu", "wooden fish", "木魚", "mokugyo", "moktak", "temple block", "woodblock", "wood block"], 10, False, -16, False),
     "Bell": (["taoist bell", "帝鐘", "buddhist hand bell", "hand bell ringing", "tibetan bell"],
              ["bell", "鐘", "鈴"], 6, False, -16, False),
     "Firecracker": (["firecrackers", "鞭炮", "chinese new year firecrackers", "firecracker"],
                     ["firecracker", "鞭炮", "爆竹", "petard"], 8, False, -18, False),
-    "Ambience": (["taiwan night street", "taipei night", "taiwan street ambience", "kaohsiung", "台灣 夜"],
-                 ["taiwan", "taipei", "kaohsiung", "台灣", "臺灣", "台北", "臺北", "高雄", "tainan"], 40, True, -30, False),
     "Scooter": (["taiwan scooter", "scooter passing", "moped passing", "motorcycle passing", "機車"],
                 ["scooter", "moped", "motorcycle", "motorbike", "vespa", "機車"], 9, False, -16, False),
 }
+MIN_S = {"Mahjong": 6.0, "Tiles": 1.5, "Suona": 5.0, "Chant": 10.0, "Muyu": 2.0, "Bell": 2.0, "Firecracker": 2.0,
+         "Whisper": 4.0, "Garbage": 10.0, "Stinger": 2.0, "Howl": 1.5, "Scooter": 3.0}
 # BigSoundBank stands in when Commons has nothing for these
 BSB_BACKUP = {"Stinger": (["0830", "0135"], False, 6.0, -10, 0.0),
               "Howl": (["2450", "2451"], False, 3.0, -16, 0.0),
+              "Whisper": (["3255", "3256"], True, 10.0, -20, 2.0),
               "Muyu": (["1970", "1588"], False, 4.0, -16, 0.0),
               "Bell": (["0292", "0294", "0293"], False, 6.0, -16, 0.0),
               "Burning": (["0030", "2857"], False, 10.0, -24, 5.0),
@@ -167,20 +170,36 @@ def bsb_fetch(sid):
     raise IOError("no file for %s (%s)" % (sid, last))
 
 
+def bsb_mix(ids):
+    """Several recordings laid over each other (the first one loudest), as one file."""
+    parts = [bsb_fetch(i) for i in ids]
+    with tempfile.TemporaryDirectory() as td:
+        cmd = ["ffmpeg", "-loglevel", "error", "-y"]
+        for k, (data, ext) in enumerate(parts):
+            f = os.path.join(td, "in%d%s" % (k, ext))
+            open(f, "wb").write(data)
+            cmd += ["-stream_loop", "-1", "-i", f]
+        w = " ".join(["1"] + ["0.6"] * (len(parts) - 1))
+        out = os.path.join(td, "mix.wav")
+        cmd += ["-filter_complex", "amix=inputs=%d:duration=first:weights=%s" % (len(parts), w), "-t", "120", "-ac", "1", out]
+        subprocess.run(cmd, check=True)
+        return open(out, "rb").read(), ".wav"
+
+
 def bsb_slot(slot, spec, credits, index):
     ids, loop, keep, loud, start = spec
     for sid in ids:
         try:
-            data, ext = bsb_fetch(sid)
+            data, ext = bsb_mix(sid.split("+")) if "+" in sid else bsb_fetch(sid)
             dst = os.path.join(OUT, "S_%s.wav" % slot)
             ffmpeg_to_wav(data, ext, dst, keep, loop, loud, start)
         except Exception as e:
             print("  ! %s <- bsb %s: %s" % (slot, sid, e))
             continue
         write_import(dst, loop)
-        page = "https://bigsoundbank.com/sound-%s.html" % sid
         index[slot] = {"src": "bigsoundbank:%s" % sid, "loop": loop, "licence": "CC0"}
-        credits.append("S_%s: BigSoundBank sound %s (%s%s), Joseph Sardin, CC0, %s" % (slot, sid, ext[1:], "", page))
+        for one in sid.split("+"):
+            credits.append("S_%s: BigSoundBank sound %s, Joseph Sardin, CC0, https://bigsoundbank.com/sound-%s.html" % (slot, one, one))
         print("  + %s <- bigsoundbank %s%s" % (slot, sid, ext))
         return True
     return False
@@ -306,6 +325,8 @@ def commons_slot(slot, spec, credits, index, used):
             lic = strip_html(meta.get("LicenseShortName", {}).get("value", ""))
             if not any(w in title.lower() for w in words) or not licence_ok(lic):
                 continue
+            if re.match(r"^File:[A-Z][a-z]{1,3}(-[A-Za-z]{2,4})*-", title) or "pronunciation" in title.lower():
+                continue   # a spoken word ("En-us-mahjong.oga"), not the sound
             if ii.get("size", 0) > 80_000_000 or not ii.get("url"):
                 continue
             url = ii["url"]
@@ -314,6 +335,11 @@ def commons_slot(slot, spec, credits, index, used):
                 data = get(url, 180)
                 dst = os.path.join(OUT, "S_%s.wav" % slot)
                 ffmpeg_to_wav(data, ext, dst, keep, loop, loud, 0.0, speaker)
+                secs = (os.path.getsize(dst) - 44) / 88200.0
+                if secs < MIN_S.get(slot, 0.0):
+                    os.remove(dst)
+                    print("  . %s: %s is only %.1fs" % (slot, title[5:], secs))
+                    continue
             except Exception as e:
                 print("  ! %s <- %s: %s" % (slot, title, e))
                 continue
