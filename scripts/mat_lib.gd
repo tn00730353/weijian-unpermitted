@@ -12,8 +12,15 @@ const SURFACES := {
 	"Plaster": ["T_Plaster", 1.6, Color(1, 1, 1), 1.0, 0.0],
 	"PlasterGreen": ["T_Plaster", 1.6, Color(0.62, 0.86, 0.72), 1.0, 0.0],
 	"PlasterBlue": ["T_Plaster", 1.6, Color(0.66, 0.78, 0.9), 1.0, 0.0],
+	"PlasterPink": ["T_Plaster", 1.6, Color(0.95, 0.76, 0.74), 1.0, 0.0],
+	"PlasterCream": ["T_Plaster", 1.6, Color(0.98, 0.9, 0.72), 1.0, 0.0],
+	"PlasterMint": ["T_Plaster", 1.6, Color(0.78, 0.93, 0.86), 1.0, 0.0],
 	"Terrazzo": ["T_Terrazzo", 1.2, Color(1, 1, 1), 0.8, 0.0],
 	"Mosaic": ["T_Mosaic", 0.6, Color(1, 1, 1), 0.7, 0.0],
+	"TerrazzoWarm": ["T_Terrazzo", 1.2, Color(1.0, 0.86, 0.72), 0.8, 0.0],
+	"TerrazzoGreen": ["T_Terrazzo", 1.2, Color(0.8, 0.95, 0.84), 0.8, 0.0],
+	"FloorTile": ["T_Tile2", 0.6, Color(0.96, 0.9, 0.82), 0.6, 0.0],
+	"WoodDark": ["T_Wood", 1.0, Color(0.55, 0.42, 0.34), 0.9, 0.0],
 	"Concrete": ["T_Concrete", 2.2, Color(1, 1, 1), 1.0, 0.0],
 	"TinBlue": ["T_TinBlue", 1.2, Color(1, 1, 1), 1.0, 0.3],
 	"TinGreen": ["T_TinGreen", 1.2, Color(1, 1, 1), 1.0, 0.3],
@@ -41,6 +48,10 @@ const FLATS := {
 	"Leaf": [Color(0.06, 0.16, 0.05), 0.8, 0.0],
 	"Rubber": [Color(0.03, 0.03, 0.03), 0.85, 0.0],
 	"Brass": [Color(0.55, 0.4, 0.15), 0.35, 0.9],
+	"CurtainRed": [Color(0.4, 0.07, 0.06), 0.95, 0.0],
+	"CurtainGreen": [Color(0.15, 0.28, 0.19), 0.95, 0.0],
+	"CurtainBeige": [Color(0.58, 0.5, 0.36), 0.95, 0.0],
+	"CurtainBlue": [Color(0.12, 0.19, 0.38), 0.95, 0.0],
 }
 
 # key: [colour, energy]

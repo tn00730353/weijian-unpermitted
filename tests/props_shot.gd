@@ -19,7 +19,7 @@ func _initialize() -> void:
 	root.add_child(cam)
 	cam.current = true
 	var lamp := OmniLight3D.new()
-	lamp.omni_range = 4.0
+	lamp.omni_range = 9.0
 	lamp.light_energy = 1.6
 	lamp.shadow_enabled = true
 	cam.add_child(lamp)
@@ -33,6 +33,10 @@ func _initialize() -> void:
 		"altar": [b.G(360, b.UY(1, 290), z + 160), b.G(360, b.UY(1, 400), z + 95)],
 		"gate": [b.G(450, -50, z + 125), b.G(402, -80, z + 98)],
 	}
+	for f in [1, 2, 3]:
+		for sd in [-1, 1]:
+			var zz: float = f * b.FH
+			views["flat_%d_%d" % [f, sd]] = [b.G(560, b.UY(sd, 120), zz + 165), b.G(60, b.UY(sd, 330), zz + 90)]
 	var out := OS.get_environment("SHOT_DIR")
 	for k in views:
 		cam.look_at_from_position(views[k][0], views[k][1])

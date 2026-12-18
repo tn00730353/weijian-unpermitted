@@ -1172,34 +1172,42 @@ func build_unit(f: int, s: int) -> void:
 	var z0 := f * FH
 	var zc := z0 + FH - 15.0
 	var t := anomaly_type(f, s)
+	# every flat was done up by a different family: its own wall paint, floors and curtains
+	var st := RandomNumberGenerator.new()
+	st.seed = hash(Vector3i(f, s, 99))
+	var walls := ["Plaster", "PlasterCream", "PlasterBlue", "PlasterPink", "PlasterMint", "PlasterGreen"]
+	var wk: String = walls[(f * 2 + (s + 1) / 2 + st.randi() % 2) % walls.size()]
+	var front_floor: String = ["Terrazzo", "TerrazzoWarm", "TerrazzoGreen", "FloorTile"][st.randi() % 4]
+	var room_wood: String = ["Wood", "WoodDark"][st.randi() % 2]
+	var kitchen_floor: String = ["Terrazzo", "FloorTile", "Mosaic"][st.randi() % 3]
 	# slab and floor finishes
 	ubx("Plaster", s, 0, DEPTH, 0, UW, z0 - 15, z0 - 2)
-	ubx("Terrazzo", s, 0, 606, 0, UW, z0 - 2, z0)
-	ubx("Terrazzo", s, 606, DEPTH, 0, 126, z0 - 2, z0)
-	ubx("Wood", s, 606, 1006, 126, UW, z0 - 2, z0)
+	ubx(front_floor, s, 0, 606, 0, UW, z0 - 2, z0)
+	ubx(front_floor, s, 606, DEPTH, 0, 126, z0 - 2, z0)
+	ubx(room_wood, s, 606, 1006, 126, UW, z0 - 2, z0)
 	ubx("Mosaic", s, 1006, 1256, 126, UW, z0 - 2, z0)
-	ubx("Terrazzo", s, 1256, 1506, 126, UW, z0 - 2, z0)
-	ubx("Wood", s, 1506, DEPTH, 126, UW, z0 - 2, z0)
+	ubx(kitchen_floor, s, 1256, 1506, 126, UW, z0 - 2, z0)
+	ubx(room_wood if st.randf() < 0.6 else front_floor, s, 1506, DEPTH, 126, UW, z0 - 2, z0)
 	# skirting tiles in the living room
 	ubx("Tile2", s, 12, 600, UW - 13, UW - 12, z0, z0 + 10, 0)
 
 	# facade: tile skin + plaster inside, one wide window
 	var win := [[UY(s, 80), UY(s, 380), z0 + 90, z0 + 230]]
 	wall_y("Tile2", 0, 4, UY(s, 0), UY(s, UW), z0, zc, win, -1, L_WORLD)
-	wall_y("Plaster", 4, 12, UY(s, 12), UY(s, UW - 12), z0, zc, win, f)
+	wall_y(wk, 4, 12, UY(s, 12), UY(s, UW - 12), z0, zc, win, f)
 	ubx("Concrete", s, -6, 12, 78, 382, z0 + 84, z0 + 90)
 	ubx("Steel", s, 2, 10, 80, 382, z0 + 226, z0 + 230)
 	ubx("Steel", s, 2, 10, 228, 232, z0 + 90, z0 + 230)
 	ubx("Glass", s, 6, 7, 80, 230, z0 + 92, z0 + 228, 0)
 	# back wall with the back bedroom window
 	var bwin := [[UY(s, 200), UY(s, 380), z0 + 90, z0 + 220]]
-	wall_y("Plaster", DEPTH - 12, DEPTH - 4, UY(s, 12), UY(s, UW - 12), z0, zc, bwin, f)
+	wall_y(wk, DEPTH - 12, DEPTH - 4, UY(s, 12), UY(s, UW - 12), z0, zc, bwin, f)
 	wall_y("Concrete", DEPTH - 4, DEPTH, UY(s, 0), UY(s, UW), z0, zc, bwin, -1, L_WORLD)
 	var ba := UY(s, 200)
 	var bb := UY(s, 380)
 	bars(DEPTH + 2, DEPTH + 6, minf(ba, bb), maxf(ba, bb), z0 + 90, z0 + 220, false)
 	# party wall with the neighbour
-	wall_x("Plaster", UY(s, UW - 12), UY(s, UW - 4), 12, DEPTH - 12, z0, zc, [], f)
+	wall_x(wk, UY(s, UW - 12), UY(s, UW - 4), 12, DEPTH - 12, z0, zc, [], f)
 	wall_x("Concrete", UY(s, UW - 4), UY(s, UW), 0, DEPTH, z0, zc, [], -1, L_WORLD)
 	# stairwell / light-well wall: green paint toward the stairs, concrete toward the wells
 	var ops := [[80.0, 220.0, z0 + 90, z0 + 220], [310.0, 390.0, z0, z0 + 210],
@@ -1207,18 +1215,19 @@ func build_unit(f: int, s: int) -> void:
 	wall_x("Concrete", UY(s, 0), UY(s, 4), 0, 288, z0, zc, ops, -1, L_WORLD)
 	wall_x("PlasterGreen", UY(s, 0), UY(s, 4), 288, 812, z0, zc, ops, -1, L_WORLD)
 	wall_x("Concrete", UY(s, 0), UY(s, 4), 812, DEPTH, z0, zc, ops, -1, L_WORLD)
-	wall_x("Plaster", UY(s, 4), UY(s, 12), 0, DEPTH, z0, zc, ops, f)
+	wall_x(wk, UY(s, 4), UY(s, 12), 0, DEPTH, z0, zc, ops, f)
 	for o in [ops[0], ops[2], ops[3], ops[4]]:
 		bars(o[0], o[1], UY(s, 1), UY(s, 3), o[2], o[3], true)
 	# living room / corridor wall, corridor wall with four doors, room dividers
-	wall_y("Plaster", 600, 612, UY(s, 12), UY(s, UW - 12), z0, zc, [[UY(s, 20), UY(s, 100), z0, z0 + 210]], f)
+	wall_y(wk, 600, 612, UY(s, 12), UY(s, UW - 12), z0, zc, [[UY(s, 20), UY(s, 100), z0, z0 + 210]], f)
 	var rooms := [612.0, 1012.0, 1262.0, 1512.0]
 	var dops: Array = []
 	for r in rooms:
 		dops.append([r + 30.0, r + 110.0, z0, z0 + 208])
-	wall_x("Plaster", UY(s, 120), UY(s, 132), 612, DEPTH - 12, z0, zc, dops, f)
+	wall_x(wk, UY(s, 120), UY(s, 132), 612, DEPTH - 12, z0, zc, dops, f)
 	for dx in [1000.0, 1250.0, 1500.0]:
-		wall_y("Plaster", dx, dx + 12, UY(s, 132), UY(s, UW - 12), z0, zc, [], f)
+		wall_y(wk, dx, dx + 12, UY(s, 132), UY(s, UW - 12), z0, zc, [], f)
+	curtains(s, z0, ["CurtainRed", "CurtainGreen", "CurtainBeige", "CurtainBlue"][st.randi() % 4], st)
 	# ceiling cornice
 	ubx("PaintWhite", s, 12, 600, UW - 18, UW - 12, zc - 8, zc, 0)
 
@@ -1373,6 +1382,38 @@ func _obox(b: MeshBuilder, key: String, c: Vector3, fwd: Vector3, right: Vector3
 	var hy := h * 0.005
 	b.box(key, c - Vector3(hx, hy, hz), c + Vector3(hx, hy, hz), layer)
 
+## Pleated curtains on a rod across the front window, drawn back by a different amount in each flat.
+func curtains(s: int, z0: float, key: String, r: RandomNumberGenerator) -> void:
+	var x := 16.0
+	cy("Steel", x, UY(s, 70), z0 + 242, x, UY(s, 390), z0 + 242, 1.0, 0, null, 8)
+	var gap := r.randf_range(0.15, 0.8)
+	var spans := [[70.0, 70.0 + 160.0 * (1.0 - gap)], [390.0 - 160.0 * (1.0 - gap) * r.randf_range(0.6, 1.2), 390.0]]
+	for sp2 in spans:
+		var o0: float = sp2[0]; var o1: float = sp2[1]
+		if o1 - o0 < 12.0:
+			o1 = o0 + 12.0
+		var n := maxi(4, int((o1 - o0) / 7.0))
+		for i in n:
+			var oa := lerpf(o0, o1, float(i) / n)
+			var ob := lerpf(o0, o1, float(i + 1) / n)
+			var xa := x + (2.5 if i % 2 == 0 else -2.5)
+			var xb := x + (-2.5 if i % 2 == 0 else 2.5)
+			var a0 := G(xa, UY(s, oa), z0 + 8); var b0 := G(xb, UY(s, ob), z0 + 8)
+			var a1 := G(xa, UY(s, oa), z0 + 240); var b1 := G(xb, UY(s, ob), z0 + 240)
+			var nrm := (b0 - a0).cross(Vector3.UP).normalized()
+			world.face(key, a0, b0, b1, a1, nrm, (b0 - a0).normalized(), Vector2(0, 0), Vector2(0.1, 0), Vector2(0.1, 1), Vector2(0, 1))
+			world.face(key, a0, b0, b1, a1, -nrm, (b0 - a0).normalized(), Vector2(0, 0), Vector2(0.1, 0), Vector2(0.1, 1), Vector2(0, 1))
+
+## One of a slot's model variants (Sofa, Sofa2, ...) that this build has, different flat to flat.
+func vary(base: String, f: int, s: int) -> String:
+	var have: Array = []
+	for n in [base, base + "2", base + "3"]:
+		if lib.hd_scene(n) != null:
+			have.append(n)
+	if have.is_empty():
+		return base
+	return have[absi(hash(Vector3i(f, s, base.length()))) % have.size()]
+
 func build_furniture(f: int, s: int, t: int) -> void:
 	var z0 := f * FH
 	var abandoned := (f + s) % 2 == 0
@@ -1388,7 +1429,7 @@ func build_furniture(f: int, s: int, t: int) -> void:
 		ubx("RedWood", s, 250, 370, UW - 62, UW - 12, z0, z0 + 92)
 	# sofa, coffee table, the old CRT on its cabinet
 	# 1980s three-seater: wooden frame, three seat cushions, back cushions, rolled arms
-	if not uprop("Sofa", s, 90, 280, UW - 100, UW - 16, z0, 0, -1, 100):
+	if not uprop(vary("Sofa", f, s), s, 90, 280, UW - 100, UW - 16, z0, 0, -1, 100):
 		ubx("Wood", s, 90, 280, UW - 95, UW - 22, z0 + 8, z0 + 34)
 		for lx in [94.0, 270.0]:
 			for lo in [UW - 92.0, UW - 28.0]:
@@ -1401,7 +1442,7 @@ func build_furniture(f: int, s: int, t: int) -> void:
 			urbox("Fabric", s, ax, ax + 14, UW - 95, UW - 22, z0 + 30, z0 + 64, 6, L_WORLD)
 		# lace doily on the back, the kind every grandmother has
 		ubx("PaintWhite", s, 160, 210, UW - 37, UW - 30, z0 + 74, z0 + 90, 0)
-	if not uprop("TeaTable", s, 135, 245, 225, 305, z0, 0, -1, 48):
+	if not uprop(vary("TeaTable", f, s), s, 135, 245, 225, 305, z0, 0, -1, 48):
 		ubx("Wood", s, 140, 240, 230, 300, z0 + 38, z0 + 42)
 		ubx("Glass", s, 140, 240, 230, 300, z0 + 42, z0 + 43, 0)
 		for k in 4:
@@ -1409,7 +1450,7 @@ func build_furniture(f: int, s: int, t: int) -> void:
 			var lo := 234.0 + floorf(k / 2.0) * 62.0
 			ubx("Wood", s, lx, lx + 4, lo, lo + 4, z0, z0 + 38)
 	var tv_z := z0 + 70.0
-	var cab := uprop("Cabinet", s, 115, 265, 12, 60, z0, 0, 1, 80)
+	var cab := uprop(vary("Cabinet", f, s), s, 115, 265, 12, 60, z0, 0, 1, 80)
 	if cab:
 		tv_z = cab.get_meta("top", z0 + 70.0)
 	else:
@@ -1436,7 +1477,7 @@ func build_furniture(f: int, s: int, t: int) -> void:
 	if t != 1:
 		var cx := 500.0
 		var co := 270.0
-		if not uprop("DiningTable", s, cx - 55, cx + 55, co - 55, co + 55, z0, -1, 0, 76):
+		if not uprop(vary("DiningTable", f, s), s, cx - 55, cx + 55, co - 55, co + 55, z0, -1, 0, 76):
 			cy("Wood", cx, UY(s, co), z0 + 72, cx, UY(s, co), z0 + 75, 55, L_WORLD, null, 16)
 			cy("Steel", cx, UY(s, co), z0, cx, UY(s, co), z0 + 72, 3)
 		for k in 4:
@@ -1448,7 +1489,7 @@ func build_furniture(f: int, s: int, t: int) -> void:
 			else:
 				cy("PlasticRed", sx, UY(s, so), z0, sx, UY(s, so), z0 + 45, 15, L_WORLD, null, 10)
 	# calendar and moving boxes (都更 is coming)
-	qd("CalendarNew", 13, UY(s, 300), z0 + 170, 30, 43, 0)
+	qd("CalendarNew", 13, UY(s, 42), z0 + 160, 30, 43, 0)   # on the wall beside the window, not in it
 	for k in (4 if abandoned else 1):
 		var bxp := 420.0 + rng.randf_range(-40, 120)
 		var bo := rng.randf_range(40, 120)
@@ -1465,7 +1506,7 @@ func build_furniture(f: int, s: int, t: int) -> void:
 	# --- front bedroom ---
 	var xe := 830.0 if t == 2 else 1000.0
 	_bed(s, xe - 205, xe - 12, UW - 105, UW - 12, z0, "Quilt" if s > 0 else "Fabric")
-	if not uprop("Wardrobe", s, xe - 112, xe - 14, 136, 196, z0, 0, 1, 200):
+	if not uprop(vary("Wardrobe", f, s), s, xe - 112, xe - 14, 136, 196, z0, 0, 1, 200):
 		ubx("Wood", s, xe - 112, xe - 14, 136, 196, z0, z0 + 200)
 		bx("Black", xe - 63, xe - 61, UY(s, 196.2), UY(s, 196.6), z0 + 10, z0 + 190, 0)
 	uprop("Clock", s, xe - 100, xe - 80, 150, 180, z0 + 200, 0, 1, 14, false, 1.0)
@@ -1500,10 +1541,10 @@ func build_furniture(f: int, s: int, t: int) -> void:
 		ubx("Fabric", s, 1640, DEPTH - 16, 194, 290, z0 + 38, z0 + 46)
 	else:
 		_bed(s, 1570, 1770, UW - 108, UW - 14, z0, "Quilt")
-		var drawers := uprop("Drawers", s, 1530, 1640, 296, UW - 118, z0, 0, -1, 80)
+		var drawers := uprop(vary("Drawers", f, s), s, 1530, 1640, 296, UW - 118, z0, 0, -1, 80)
 		if not drawers:
 			ubx("Wood", s, 1530, 1640, 300, UW - 120, z0, z0 + 76)
-		if not uprop("Wardrobe", s, 1660, 1770, 136, 184, z0, 0, 1, 190):
+		if not uprop(vary("Wardrobe", f, s), s, 1660, 1770, 136, 184, z0, 0, 1, 190):
 			ubx("Wood", s, 1660, 1770, 136, 180, z0, z0 + 190)
 		uprop("Books", s, 1545, 1585, 300, 326, top_of(drawers, z0 + 76), 0, -1, 22, false, 1.0)
 	_floor_items(f, s, t, z0)

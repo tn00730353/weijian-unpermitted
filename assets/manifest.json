@@ -454,6 +454,48 @@
    "try": [
     "throw_pillows_01"
    ]
+  },
+  "Sofa2": {
+   "try": [
+    "painted_wooden_sofa",
+    "sofa_02"
+   ]
+  },
+  "Sofa3": {
+   "try": [
+    "sofa_02",
+    "sofa_03"
+   ]
+  },
+  "TeaTable2": {
+   "try": [
+    "CoffeeTable_01",
+    "wooden_table_02"
+   ]
+  },
+  "Cabinet2": {
+   "try": [
+    "vintage_cabinet_01",
+    "painted_wooden_cabinet"
+   ]
+  },
+  "Wardrobe2": {
+   "try": [
+    "modern_wooden_cabinet",
+    "painted_wooden_cabinet"
+   ]
+  },
+  "Drawers2": {
+   "try": [
+    "chinese_commode",
+    "drawer_cabinet"
+   ]
+  },
+  "DiningTable2": {
+   "try": [
+    "dining_table",
+    "round_wooden_table_02"
+   ]
   }
  }
 }
