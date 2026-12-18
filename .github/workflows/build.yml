@@ -31,15 +31,48 @@ jobs:
           mv tpl/templates/android_release.apk tpl/templates/android_debug.apk tpl/templates/macos.zip tpl/templates/version.txt ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
           rm -rf tpl tpl.tpz godot.zip
 
-      - name: Android signing key (made fresh for this build only) and editor settings
+      - name: Android signing key and editor settings
+        env:
+          SIGN_PASS: ${{ secrets.WEIJIAN_SIGNING_PASSWORD }}
         run: |
           set -e
-          # A new throwaway key every build: nothing secret is stored in the repo or in caches.
-          PASS="$(openssl rand -hex 16)"
-          echo "::add-mask::$PASS"
-          echo "KEYSTORE_PASS=$PASS" >> "$GITHUB_ENV"
-          keytool -genkeypair -keystore "$RUNNER_TEMP/weijian.keystore" -alias weijian -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass "$PASS" -keypass "$PASS" -dname "CN=Weijian, O=Weijian, C=TW"
+          KS="$RUNNER_TEMP/weijian.keystore"
+          ENC="signing/weijian.keystore.enc"
+          if [ -n "$SIGN_PASS" ]; then
+            # Fixed key, so a new version installs over the old one.
+            # The repo holds only the key file locked twice with the secret password
+            # (AES-256 with PBKDF2, and the keystore's own password); the password itself
+            # lives only in the repo's Actions secrets.
+            echo "KEYSTORE_PASS=$SIGN_PASS" >> "$GITHUB_ENV"
+            if [ -f "$ENC" ]; then
+              openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in "$ENC" -out "$KS" -pass env:SIGN_PASS
+              echo "Using the fixed signing key."
+            else
+              keytool -genkeypair -keystore "$KS" -alias weijian -keyalg RSA -keysize 4096 -validity 20000 \
+                -storepass "$SIGN_PASS" -keypass "$SIGN_PASS" -dname "CN=Weijian, O=Weijian, C=TW"
+              mkdir -p signing
+              openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -in "$KS" -out "$ENC" -pass env:SIGN_PASS
+              git config user.name "github-actions[bot]"
+              git config user.email "41898729+github-actions[bot]@users.noreply.github.com"
+              git add "$ENC"
+              git commit -m "Keep the app's fixed signing key (locked with the repo's secret password) [skip ci]"
+              git pull --rebase origin main && git push origin HEAD:main
+              echo "Made the fixed signing key and saved it locked in the repo."
+            fi
+          else
+            # No secret set yet: a throwaway key for this build only.
+            echo "::warning::WEIJIAN_SIGNING_PASSWORD is not set, so this APK has a one-off key and can't install over an earlier version."
+            PASS="$(openssl rand -hex 16)"
+            echo "::add-mask::$PASS"
+            echo "KEYSTORE_PASS=$PASS" >> "$GITHUB_ENV"
+            keytool -genkeypair -keystore "$KS" -alias weijian -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$PASS" -keypass "$PASS" -dname "CN=Weijian, O=Weijian, C=TW"
+          fi
+          # Each build gets a higher version number, so Android takes it as an update.
+          VC=$((100 + ${{ github.run_number }}))
+          sed -i "s/^version\/code=.*/version\/code=$VC/; s/^version\/name=.*/version\/name=\"0.$VC\"/" export_presets.cfg
+          sed -i "s/^application\/short_version=.*/application\/short_version=\"0.$VC\"/; s/^application\/version=.*/application\/version=\"$VC\"/" export_presets.cfg
+          grep -E "^version/|^application/(short_)?version" export_presets.cfg
           mkdir -p ~/.config/godot
           cat > ~/.config/godot/editor_settings-4.6.tres <<EOT
           [gd_resource type="EditorSettings" format=3]
@@ -89,6 +122,9 @@ jobs:
           mkdir -p build
           ~/godot/godot --headless --path . --export-release "Android" build/Weijian.apk
           ls -la build
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --verbose --print-certs build/Weijian.apk | grep -E "Verified|Signer #1 certificate SHA-256|Number of signers"
+          "$BT/aapt2" dump badging build/Weijian.apk | grep -E "^package|sdkVersion|native-code|application-icon-640" || true
 
       - name: Pictures of the level (software renderer)
         continue-on-error: true
