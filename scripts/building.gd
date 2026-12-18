@@ -197,6 +197,14 @@ func hang(inst: Node3D, top_cm: float) -> void:
 			inst.set_meta("top", bb.end.y * 100.0)
 			return
 
+## Give a low prop (placed without collision) a solid box, for something stacked on top of it.
+func _solid(inst: Node3D) -> void:
+	for e in placed_props:
+		if e.node == inst:
+			var bb: AABB = e.bb
+			world.col_box(L_WORLD, bb.position + Vector3(0.02, 0.0, 0.02), bb.end - Vector3(0.02, 0.0, 0.02))
+			return
+
 ## Where to set something down on a placed prop: its top, or fallback when it wasn't placed.
 func top_of(inst: Node3D, fallback: float) -> float:
 	return float(inst.get_meta("top")) if inst != null and inst.has_meta("top") else fallback
@@ -1373,6 +1381,7 @@ func build_roof() -> void:
 	uprop("Tyre", -1, 120, 190, 370, 432, rz, 0, -1, 25, false)
 	var bag := uprop("CementBag", -1, 205, 265, 380, 430, rz, 1, 0, 20, false)
 	if bag:
+		_solid(bag)   # the second bag lies on the first, so the first has to be something to lie on
 		uprop("CementBag", -1, 205, 265, 380, 430, top_of(bag, rz + 14), 0.9, 0.3, 20, false)
 	uprop("Rack", -1, 40, 160, 30, 75, rz, 0, 1, 180)
 	sound3d("Pump", G(570, 70, rz + 300), -15.0, 14.0)
