@@ -311,7 +311,12 @@ func _update_tools(dt: float) -> void:
 	var measured := Vector2(p.x - from.x, p.z - from.z).length()
 	var info := {"ok": true, "measured": measured, "plan": -1.0, "diff": 0.0, "mismatch": false, "ghost": false, "steep": false}
 	if building.eggs:
-		var fake: float = building.eggs.range_hook(hit, measured, current_floor(), dt)
+		# a false reading must never cover a real clue, so work out first whether this is one
+		var clue := false
+		if not (hit.collider is Area3D):
+			var pd0 := _plan_distance(Vector2(from.x, from.z), Vector2(fwd.x, fwd.z).normalized(), current_floor())
+			clue = pd0 < 0.0 or pd0 - measured > 0.25
+		var fake: float = building.eggs.range_hook(hit, measured, current_floor(), dt, clue)
 		if fake >= 0.0:
 			info.fake = true
 			info.measured = fake

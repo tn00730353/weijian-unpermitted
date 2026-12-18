@@ -1457,7 +1457,7 @@ func final_is_legal() -> bool:
 	return true_route
 
 ## The rangefinder: returns a fake reading in metres, or -1.
-func range_hook(hit: Dictionary, measured: float, f: int, dt: float) -> float:
+func range_hook(hit: Dictionary, measured: float, f: int, dt: float, clue: bool = false) -> float:
 	var rising := not _was_ranging
 	_was_ranging = true
 	var col: Object = hit.get("collider")
@@ -1467,6 +1467,9 @@ func range_hook(hit: Dictionary, measured: float, f: int, dt: float) -> float:
 			_beep_t = 0.26
 			_play2d(_beep_wav, -6.0)
 		return 0.15
+	if clue:
+		_fake_t = 0.0
+		return -1.0
 	if _fake_t > 0.0:
 		_fake_t -= dt
 		return 0.15
