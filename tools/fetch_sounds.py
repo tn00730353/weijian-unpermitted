@@ -109,9 +109,13 @@ COMMONS_PIN = {
     "Scream": ["File:Nick121087 - Demonic Woman Scream (cc0) (freesound).mp3", "File:Scream-c.wav"],
 }
 # never these: songs and album tracks that only share a word with what we want
-COMMONS_REJECT = re.compile(r" - \d\d - |\bsong\b|\balbum\b|remix|feat\.|paint it|only whispering", re.I)
+COMMONS_REJECT = re.compile(r" - \d\d - |\bsong\b|\balbum\b|remix|feat\.|paint it|only whispering"
+                            r"|^LL-|\bGT\b|^Zh |pronunciation", re.I)   # ...and people saying the word
 # BigSoundBank stands in when Commons has nothing for these
 BSB_BACKUP = {"Stinger": (["0830", "0135"], False, 6.0, -10, 0.0),
+              # mahjong: dice on a wooden table is the same clatter of hard tiles on wood
+              "Mahjong": (["0582+0583+0581"], True, 14.0, -22, 2.0),
+              "Tiles": (["0582", "0581"], False, 2.5, -18, 0.0),
               "Howl": (["2450", "2451"], False, 3.0, -16, 0.0),
               "Whisper": (["3255", "3256"], True, 10.0, -20, 2.0),
               "Muyu": (["1970", "1588"], False, 4.0, -16, 0.0),
@@ -353,7 +357,7 @@ def commons_slot(slot, spec, credits, index, used):
             ii = (p.get("imageinfo") or [{}])[0]
             meta = ii.get("extmetadata", {})
             lic = strip_html(meta.get("LicenseShortName", {}).get("value", ""))
-            if q is not None and (not any(w in title.lower() for w in words) or COMMONS_REJECT.search(title)):
+            if q is not None and (not any(w in title.lower() for w in words) or COMMONS_REJECT.search(title.split(":", 1)[-1])):
                 continue
             if not licence_ok(lic):
                 continue
