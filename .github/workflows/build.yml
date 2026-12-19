@@ -220,6 +220,7 @@ jobs:
         continue-on-error: true
         run: |
           set -e
+          python3 -m pip install --quiet pillow
           python3 tools/web_shrink.py
           ~/godot/godot --headless --path . --import || true
           rm -rf build/web && mkdir -p build/web
@@ -247,7 +248,5 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/configure-pages@v5
-        with:
-          enablement: true
       - id: deploy
         uses: actions/deploy-pages@v4
