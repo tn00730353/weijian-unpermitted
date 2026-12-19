@@ -1864,10 +1864,8 @@ func interact(body: Object) -> Variant:
 	if d.gate:
 		play_at("Gate", d.hinge.global_position, -4.0, rng.randf_range(0.85, 1.1))
 	else:
-		# a real latch and an old wooden door; only now and then does a hinge complain
-		play_at("DoorOpen" if now else "DoorClose", d.hinge.global_position, -5.0, rng.randf_range(0.94, 1.04))
-		if now and rng.randf() < 0.12:
-			play_at("Creak", d.hinge.global_position, -16.0, rng.randf_range(0.9, 1.0))
+		# a real latch and an old wooden door
+		play_at("DoorOpen" if now else "DoorClose", d.hinge.global_position, -5.0, rng.randf_range(0.97, 1.03))
 	return ""
 
 func anomaly_of(body: Object) -> int:

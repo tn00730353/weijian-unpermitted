@@ -205,7 +205,7 @@ func spray() -> void:
 	if msg != "":
 		_say(msg, 3.5)
 
-## 開門: doors, gates, the things you can pick up or ask.
+## 互動: doors, gates, the things you can pick up or ask.
 func open() -> void:
 	if frozen or building == null:
 		return

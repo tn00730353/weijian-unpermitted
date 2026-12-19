@@ -158,6 +158,52 @@ def ffmpeg_to_wav(src_bytes, ext, dst, keep_s, loop, loud, start=0.0, speaker=Fa
         raise ValueError("too short after conversion")
 
 
+# one-shots that must be a single clean event: loudnorm's dynamic mode, on a short clip, keeps
+# turning the gain up after the click is over and the room hiss swells in the tail
+ONESHOT = {"DoorOpen", "DoorClose", "DoorSlam", "Gate", "Knock", "Knock2", "Thud", "Click", "Muyu", "Bell",
+           "Debris1", "Debris2", "Debris3", "WoodDrop", "Tiles"}
+
+
+def oneshot_to_wav(src_bytes, ext, dst, keep_s, loud, start=0.0):
+    """Cut a one-shot to the event itself: from just before it starts until it has died away
+    (40 dB under its peak for 0.18 s), take out the steady hiss, set the level by the peak."""
+    import numpy as np
+    sr = 44100
+    x = decode(src_bytes, ext)
+    x = x[int(start * sr):]
+    if len(x) < sr * 0.1:
+        raise ValueError("too short")
+    hop = 441
+    n = len(x) // hop
+    env = np.sqrt(np.mean(x[: n * hop].reshape(n, hop) ** 2, axis=1) + 1e-12)
+    db = 20 * np.log10(env + 1e-9)
+    floor = np.percentile(db, 10)
+    peak = db.max()
+    on = int(np.argmax(db > max(floor + 12, peak - 30)))
+    a = max(0, on - 2)
+    end = n
+    quiet = 0
+    for i in range(on, n):
+        if db[i] < peak - 40 or db[i] < floor + 4:
+            quiet += 1
+            if quiet >= 18 and (i - on) * hop > 0.25 * sr:
+                end = i - quiet + 6
+                break
+        else:
+            quiet = 0
+    end = min(end, a + int(keep_s * sr / hop))
+    y = x[a * hop: end * hop]
+    with tempfile.TemporaryDirectory() as td:
+        raw = os.path.join(td, "in.f32")
+        y.astype(np.float32).tofile(raw)
+        gain = 10 ** ((loud + 12.0) / 20.0) / max(float(np.abs(y).max()), 1e-6)   # sample peak at loud + 12 dBFS
+        af = ("highpass=f=40,afftdn=nf=-50:tn=1,volume=%.4f,alimiter=limit=0.89,"
+              "afade=t=in:d=0.004,areverse,afade=t=in:d=0.12,areverse" % gain)
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "f32le", "-ar", str(sr), "-ac", "1", "-i", raw,
+                        "-af", af, "-ar", str(sr), "-c:a", "pcm_s16le", dst], check=True)
+    print("    %s: event %.2f s of %.2f s" % (os.path.basename(dst), len(y) / sr, len(x) / sr))
+
+
 def write_import(path, loop):
     rel = "res://" + os.path.relpath(path, ROOT).replace(os.sep, "/")
     open(path + ".import", "w").write(
@@ -208,7 +254,10 @@ def bsb_slot(slot, spec, credits, index):
         try:
             data, ext = bsb_mix(sid.split("+")) if "+" in sid else bsb_fetch(sid)
             dst = os.path.join(OUT, "S_%s.wav" % slot)
-            ffmpeg_to_wav(data, ext, dst, keep, loop, loud, start)
+            if slot in ONESHOT and not loop:
+                oneshot_to_wav(data, ext, dst, keep, loud, start)
+            else:
+                ffmpeg_to_wav(data, ext, dst, keep, loop, loud, start)
         except Exception as e:
             print("  ! %s <- bsb %s: %s" % (slot, sid, e))
             continue

@@ -318,9 +318,9 @@ func _build_title() -> void:
 	story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var ctl := ""
 	if touch_ui:
-		ctl = "左邊拖動：走路　右邊拖動：看　「跳」「蹲」在旁邊\n按住「測距」對牆，數字跟建照圖不一樣就按「噴漆」；門和神桌按「開門」\n地上的紅包不要撿"
+		ctl = "左邊拖動：走路　右邊拖動：看　「跳」「蹲」在旁邊\n按住「測距」對牆，數字跟建照圖不一樣就按「噴漆」；開門、神桌、信箱、對講機這些都按「互動」\n地上的紅包不要撿"
 	else:
-		ctl = "WASD 移動　滑鼠 看　Shift 跑　Ctrl 蹲　空白鍵 跳\n按住右鍵 測距　左鍵或 Q 噴漆　E 開門　F 手電筒　Tab 建照圖\n地上的紅包不要撿"
+		ctl = "WASD 移動　滑鼠 看　Shift 跑　Ctrl 蹲　空白鍵 跳\n按住右鍵 測距　左鍵或 Q 噴漆　E 互動　F 手電筒　Tab 建照圖\n地上的紅包不要撿"
 	var c := _label(ctl, 18, Color(0.7, 0.7, 0.66), box)
 	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var row := HBoxContainer.new()
@@ -622,7 +622,7 @@ func _tut_text(i: int) -> String:
 		3:
 			return "怎麼玩 4/6\n走到那面多出來的牆前面，噴上「拆」（%s）。" % k.call("左鍵或 Q", "噴漆")
 		4:
-			return "怎麼玩 5/6\n牆一拆，這棟樓就開始不對勁。沒有東西會追你，但東西會在你轉身時移動。\n地上的紅包不要撿。拆出來的神桌可以擲筊問神（%s）。" % k.call("E", "開門")
+			return "怎麼玩 5/6\n牆一拆，這棟樓就開始不對勁。沒有東西會追你，但東西會在你轉身時移動。\n地上的紅包不要撿。拆出來的神桌可以擲筊問神（%s）。" % k.call("E", "互動")
 		5:
 			return "怎麼玩 6/6\n一層清完，往上的鐵門就會打開。一路清到頂樓，那裡還有一間建照圖上沒有的房間。"
 	return ""
@@ -849,10 +849,10 @@ class TouchPad extends Control:
 		var rx := s.x - p
 		var by := s.y - p
 		return [
-			{"id": "spray", "label": "噴漆", "c": Vector2(rx - 1.05 * u, by - 1.05 * u), "r": u * 0.95},
+			{"id": "use", "label": "互動", "c": Vector2(rx - 1.05 * u, by - 1.05 * u), "r": u * 0.95},
 			{"id": "range", "label": "測距", "c": Vector2(rx - 3.4 * u, by - 0.9 * u), "r": u * 0.8},
 			{"id": "jump", "label": "跳", "c": Vector2(rx - 0.85 * u, by - 3.35 * u), "r": u * 0.7},
-			{"id": "use", "label": "開門", "c": Vector2(rx - 3.15 * u, by - 3.0 * u), "r": u * 0.7},
+			{"id": "spray", "label": "噴漆", "c": Vector2(rx - 3.15 * u, by - 3.0 * u), "r": u * 0.7},
 			{"id": "crouch", "label": "蹲", "c": Vector2(p + 0.65 * u, s.y * 0.5 + 0.5 * u), "r": u * 0.6},
 			{"id": "menu", "label": "暫停", "c": Vector2(rx - 0.5 * u, p * 0.4 + 0.5 * u), "r": u * 0.48},
 			{"id": "plan", "label": "建照圖", "c": Vector2(rx - 1.75 * u, p * 0.4 + 0.5 * u), "r": u * 0.48},

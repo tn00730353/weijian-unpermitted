@@ -1462,7 +1462,7 @@ func _show_paper(kind: String, at: Vector3) -> void:
 	_paper_at = at
 	_paper_t = 0.0
 	var touch: bool = building.player and building.player.hud and building.player.hud.touch_ui
-	_paper_label.text = pages[_paper_page] + ("\n\n（再按一次「開門」翻下一張）" if touch else "\n\n（再按一次 E 翻下一張）")
+	_paper_label.text = pages[_paper_page] + ("\n\n（再按一次「互動」翻下一張）" if touch else "\n\n（再按一次 E 翻下一張）")
 	_paper.visible = true
 	_paper.reset_size()
 	_paper.position = (_paper.get_parent_area_size() - _paper.size) * 0.5
