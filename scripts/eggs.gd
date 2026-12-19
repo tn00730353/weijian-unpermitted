@@ -124,6 +124,20 @@ var _pause_fig: MeshInstance3D = null
 var _pause_armed := false
 var ash_piles := 0
 
+# ---------------- the CRTs: every flat's set can be switched on ----------------
+const TV_LINES := [
+	"新聞快報：苓雅區一名稽查員夜間勘查失聯。\n新聞上的日期……是明天。",
+	"歌仔戲。台上的人一直背對著觀眾。\n她的後腦勺上，畫著一張臉。",
+	"布袋戲。尪仔吊在半空中晃。\n字幕寫著：三缺一，等你來坐。",
+	"家庭代工的廣告：在家輕鬆賺。\n材料那一欄，寫著「頭髮」。",
+	"收播的彩色條紋中間，站著一個穿紅衣服的人。\n「晚安，阿測。」",
+	"監視器畫面，四樓走廊。一個穿背心的人背對鏡頭。\n他身後站著一個長頭髮的女人。……那件背心，是你的。",
+]
+var tv_sets: Array = []        # {screen, mat, light, hum, on, seen, ch}
+var tv_all := false
+var _tv_t := 0.0
+var _tv_story := -1.0
+
 # roof
 var _cav_front: Node3D
 var _cav_body: StaticBody3D
@@ -143,6 +157,7 @@ var _end_hint: Label
 var _end_ready := false
 var be1_bride: Node3D = null   # 《入贅》: the bride standing past the slippers
 var leaving := false            # the player tapped the ending card: back to the title
+var _ne_out := false
 var _ne_flipped := false
 var _ne_t := 0.0
 var _shake := 0.0
@@ -193,6 +208,7 @@ func _ready() -> void:
 	_build_photos()
 	_build_roof_cavity()
 	_build_city_lights()
+	_build_tvs()
 	_notices = _make_notices()
 	_news = _make_news()
 
@@ -579,7 +595,7 @@ func _update_me_pose(p: Node3D) -> void:
 		return
 	var h = p.hands
 	if _me_items.is_empty():
-		for it in [h.rangefinder, h.can, h.sheet]:
+		for it in [h.rangefinder, h.can, h.sheet, h.torch]:
 			var c: Node3D = it.duplicate()
 			add_child(c)
 			c.top_level = true
@@ -617,28 +633,19 @@ func _update_me_pose(p: Node3D) -> void:
 	var inv: Transform3D = _me_sk.global_transform.affine_inverse()
 	var live := {"pitch": clampf(p.pitch, -0.9, 0.9) * 0.75}
 	var person: GDScript = load("res://scripts/person.gd")
-	if item != "" or plan:
+	var th: String = h.torch_hand
+	if item != "" or plan or th == "R" or h._ho_t >= 0.0:
 		live["r_wrist"] = inv * (h.right.global_transform * Vector3(0.005, 0.0096, 0.05))
 		live["r_dir"] = (inv.basis * (h.right.global_basis * Vector3(0, 0, -1))).normalized()
 		live["r_curl"] = 0.8
-	if plan:
+	if plan or th == "L" or h._ho_t >= 0.0:
+		# the torch (or the drawing) in the left hand: it follows the first-person hand
 		live["l_wrist"] = inv * (h.left.global_transform * Vector3(-0.005, 0.0096, 0.05))
 		live["l_dir"] = (inv.basis * (h.left.global_basis * Vector3(0, 0, -1))).normalized()
-		live["l_curl"] = 0.4
-	elif item != "":
-		# the right hand is busy: the torch goes to the left, ahead of the chest
-		live["l_wrist"] = Vector3(0.17, 1.075, 0.3) * (person.RB_HEIGHT / person.HEIGHT)
-		live["l_dir"] = Vector3(-0.04, -0.06, 1.0)
-		live["l_curl"] = 1.0
-	var g: Array = person.pose_live(_me_sk, live)
-	var pre := "Bip01 L " if (item != "" and not plan) else "Bip01 R "
-	var hb: Transform3D = g[_me_sk.find_bone(pre + "Hand")]
-	var mid: Vector3 = g[_me_sk.find_bone(pre + "Finger2")].origin
-	var off := Vector3(0.015, -0.01, 0.0) if pre == "Bip01 R " else Vector3(-0.015, -0.01, 0.0)
-	_me_torch.global_position = _me_sk.global_transform * (hb.origin.lerp(mid, 0.75) + off)
-	_me_torch.global_basis = _me.global_basis
-	_me_torch.visible = not (plan and item != "")
-	_me_lens.emission_energy_multiplier = 6.0 if p.flash.visible else 0.0
+		live["l_curl"] = 1.0 if th == "L" else 0.4
+	var _g: Array = person.pose_live(_me_sk, live)
+	# the torch itself is the first-person one, copied onto the mirror layer with the other items
+	_me_torch.visible = false
 	# the 拆 on your forehead goes with the head
 	var hd: int = _me_sk.find_bone("Bip01 Head")
 	var piv: Vector3 = _me_sk.global_transform * _me_sk.get_bone_global_pose(hd).origin
@@ -1253,28 +1260,61 @@ func _build_roof_cavity() -> void:
 	_cav_light.position = G(510, 200, rz + 150)
 
 func _crack_tex() -> ImageTexture:
-	var w := 96
-	var h := 176
+	var w := 256
+	var h := 470
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 15
 	for y in h:
 		for x in w:
 			# fog and mould creeping in from the edges
-			var e := minf(minf(x, w - x), minf(y, h - y)) / 20.0
-			var fog := clampf(1.0 - e, 0.0, 1.0) * 0.6 + 0.22 + rng.randf_range(-0.04, 0.04)
+			var e := minf(minf(x, w - x), minf(y, h - y)) / 52.0
+			var fog := clampf(1.0 - e, 0.0, 1.0) * 0.6 + 0.22 + rng.randf_range(-0.03, 0.03)
 			img.set_pixel(x, y, Color(0.72, 0.74, 0.72, fog))
+	# cracks: unbroken lines from the impact point, thinning out, forking, with a bright edge
 	var o := Vector2(w * 0.38, h * 0.42)
+	var todo: Array = []
 	for k in 9:
-		var p := o
-		var a := TAU * k / 9.0 + rng.randf_range(-0.3, 0.3)
-		for s in 40:
-			a += rng.randf_range(-0.35, 0.35)
-			p += Vector2(cos(a), sin(a)) * 2.0
+		todo.append([o, TAU * k / 9.0 + rng.randf_range(-0.3, 0.3), 2.2, 120])
+	while not todo.is_empty():
+		var c: Array = todo.pop_back()
+		var p: Vector2 = c[0]
+		var a: float = c[1]
+		var th: float = c[2]
+		var steps: int = c[3]
+		for st in steps:
+			a += rng.randf_range(-0.18, 0.18)
+			var q := p + Vector2(cos(a), sin(a)) * 3.0
+			_crack_line(img, p, q, th)
+			p = q
+			th = maxf(0.6, th * 0.992)
 			if p.x < 0 or p.y < 0 or p.x >= w or p.y >= h:
 				break
-			img.set_pixel(int(p.x), int(p.y), Color(0.05, 0.05, 0.05, 0.95))
+			if th > 0.9 and rng.randf() < 0.025:
+				todo.append([p, a + rng.randf_range(0.5, 1.1) * (1.0 if rng.randf() < 0.5 else -1.0), th * 0.7, int(steps * 0.4)])
+	# a ring of short cross-cracks round the impact
+	for k in 14:
+		var a2 := TAU * k / 14.0
+		var r := 14.0 + rng.randf_range(-3, 3)
+		_crack_line(img, o + Vector2(cos(a2), sin(a2)) * r, o + Vector2(cos(a2 + 0.45), sin(a2 + 0.45)) * (r + 2.0), 1.0)
 	return ImageTexture.create_from_image(img)
+
+func _crack_line(img: Image, a: Vector2, b: Vector2, th: float) -> void:
+	var n := int(ceilf(a.distance_to(b) * 2.0)) + 1
+	var side := (b - a).normalized().orthogonal()
+	for i in n + 1:
+		var p := a.lerp(b, float(i) / n)
+		for dy in range(-int(ceilf(th)), int(ceilf(th)) + 1):
+			for dx in range(-int(ceilf(th)), int(ceilf(th)) + 1):
+				var q := p + Vector2(dx, dy)
+				if q.x < 0 or q.y < 0 or q.x >= img.get_width() or q.y >= img.get_height():
+					continue
+				var d := Vector2(dx, dy).length()
+				if d <= th:
+					img.set_pixelv(Vector2i(q), Color(0.04, 0.04, 0.04, 0.95))
+		var hl := p + side * (th + 1.0)
+		if hl.x >= 0 and hl.y >= 0 and hl.x < img.get_width() and hl.y < img.get_height():
+			img.set_pixelv(Vector2i(hl), Color(0.95, 0.97, 1.0, 0.9))
 
 func _bone(parent: Node3D, a: Vector3, b: Vector3, r: float, m: Material) -> void:
 	var d := b - a
@@ -1522,7 +1562,7 @@ func _say(t: String, s: float) -> void:
 
 func _bump(a: float) -> void:
 	if building.scares:
-		building.scares.unease = clampf(building.scares.unease + a, 0.0, 1.0)
+		building.scares._bump(a)
 
 func _seen_pt(p: Node3D, at: Vector3, cone: float) -> bool:
 	var cam: Camera3D = p.cam
@@ -1559,6 +1599,8 @@ func use(what: String, body: Node) -> String:
 			get_tree().create_timer(0.6).timeout.connect(func(): building.story.emit("intercom"))
 			get_tree().create_timer(7.5).timeout.connect(_intercom_hangup)
 			return "（滋——）"
+		"tv":
+			return _use_tv(int(body.get_meta("tv")))
 		"meter":
 			return "一排生鏽的老水表。\n「三樓之一」那一戶，門早就被水泥封死，斷水斷電。"
 		"peephole":
@@ -1812,6 +1854,7 @@ func _process(dt: float) -> void:
 	_update_ash(p, dt)
 	_update_mark(p, dt)
 	_update_route(p)
+	_update_tvs(p, dt)
 
 func _update_intercom(p: Node3D, dt: float) -> void:
 	if flags.intercom:
@@ -2228,12 +2271,19 @@ func _update_endings(p: Node3D, dt: float) -> void:
 		_ne_t += dt
 		var rz: float = building.floors * building.FH
 		var on_mid: bool = p.global_position.y < (rz - 60.0) * 0.01 and p.global_position.y > (rz - 200.0) * 0.01 and -p.global_position.z * 100.0 > 690.0
-		if on_mid or _ne_t > 90.0:
-			# round the corner: the number on the wall says 2F again
+		if on_mid or _ne_t > 120.0:
+			# round the corner: the number on the wall says 2F again, and on every landing below
 			_ne_flipped = true
-			(numbers[building.floors - 1] as Label3D).text = "2F"
-			get_tree().create_timer(6.0 if on_mid else 0.5).timeout.connect(func():
-				_card("普通結局", "《拆除完畢》", "稽查完畢。\n下樓的時候，樓梯間的牆上又寫著「2F」。", 2.5))
+			for k in range(1, numbers.size()):
+				(numbers[k] as Label3D).text = "2F"
+			_ne_t = 0.0
+	elif ending == "NE" and not _ne_out:
+		# you do get to walk all the way down; the card comes when you're at the bottom
+		_ne_t += dt
+		if p.global_position.y < building.FH * 0.01 * 0.5 or _ne_t > 240.0:
+			_ne_out = true
+			get_tree().create_timer(1.5).timeout.connect(func():
+				_card("普通結局", "《拆除完畢》", "稽查完畢。\n下樓的時候，每一層樓梯間的牆上，寫的都是「2F」。", 2.5))
 
 ## TE 《結案》: the mirror on the roof, sprayed.
 func _truth() -> void:
@@ -2434,3 +2484,155 @@ func _make_tick() -> AudioStreamWAV:
 		var whirr := sin(TAU * 180.0 * t + sin(TAU * 7.0 * t) * 2.0) * 0.08
 		s[i] = click * 0.5 + whirr
 	return _wav(s, rate, true)
+
+
+# ---------------- the CRTs ----------------
+const TV_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+uniform sampler2D pic : source_color, filter_linear;
+uniform float snow = 1.0;
+uniform float flash = 0.0;
+float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void fragment() {
+	vec2 c = UV - 0.5;
+	vec2 uv = 0.5 + c * (1.0 + 0.14 * dot(c, c));
+	float roll = fract(TIME * 0.11);
+	uv.x += (h(vec2(floor(uv.y * 120.0), floor(TIME * 24.0))) - 0.5) * 0.007;
+	vec3 col = texture(pic, clamp(uv, 0.0, 1.0)).rgb;
+	float n = h(floor(uv * vec2(160.0, 120.0)) + floor(TIME * 30.0) * 7.0);
+	col = mix(col, vec3(n * 0.9), snow);
+	col *= 0.84 + 0.16 * sin(uv.y * 520.0);
+	col += 0.07 * exp(-pow((uv.y - roll) * 12.0, 2.0));
+	col *= smoothstep(0.78, 0.32, length(c));
+	ALBEDO = col + flash;
+}
+"""
+
+func _build_tvs() -> void:
+	var sh := Shader.new()
+	sh.code = TV_SHADER
+	var hum := _make_static(2.0)
+	hum.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	hum.loop_begin = 0
+	hum.loop_end = int(hum.data.size() / 2.0)
+	for i in building.tvs.size():
+		var t: Dictionary = building.tvs[i]
+		var sd: int = t.s
+		var n := N(0, sd, 0)
+		var m := ShaderMaterial.new()
+		m.shader = sh
+		m.set_shader_parameter("pic", load("res://textures/T_TV_%d.png" % _tv_channel(t)))
+		var at := G(t.x, UY(sd, t.o), t.z)
+		var q := _quad(self, m, at, t.w * 0.01, t.h * 0.01, n)
+		q.visible = false
+		var l := OmniLight3D.new()
+		l.light_color = Color(0.62, 0.72, 1.0)
+		l.light_energy = 0.0
+		l.omni_range = 3.0
+		l.shadow_enabled = false
+		add_child(l)
+		l.global_position = at + n * 0.35
+		var a := AudioStreamPlayer3D.new()
+		a.stream = hum
+		a.bus = "SFX"
+		a.volume_db = -22.0
+		a.max_distance = 9.0
+		a.unit_size = 2.0
+		add_child(a)
+		a.global_position = at
+		var b := _body(self, 1, t.x - 36, t.x + 36, UY(sd, t.o - 44), UY(sd, t.o + 1), t.z - 28, t.z + 28, "tv")
+		b.set_meta("tv", i)
+		var on: bool = t.f == 1 and sd == -1   # 2F A's set was left on: snow, nobody watching
+		tv_sets.append({"screen": q, "mat": m, "light": l, "hum": a, "on": on, "seen": false, "ch": _tv_channel(t), "at": at, "n": n})
+		if on:
+			q.visible = true
+
+## Which broadcast a flat's set is tuned to: one per flat, in household order.
+func _tv_channel(t: Dictionary) -> int:
+	return clampi((int(t.f) - 1) * 2 + (0 if int(t.s) < 0 else 1), 0, 5)
+
+func tvs_seen() -> int:
+	var n := 0
+	for tv in tv_sets:
+		if tv.seen:
+			n += 1
+	return n
+
+func _use_tv(i: int) -> String:
+	if i < 0 or i >= tv_sets.size() or _tv_story >= 0.0:
+		return ""
+	var tv: Dictionary = tv_sets[i]
+	building.play_at("Click", tv.at, -6.0, 0.8)
+	if tv.on and tv.seen:
+		_tv_power(tv, false)
+		_say("你把電視關了。\n螢幕暗下去的那一下，裡面好像有人往前靠了一步。", 4.5)
+		return ""
+	_tv_power(tv, true)
+	var m: ShaderMaterial = tv.mat
+	m.set_shader_parameter("snow", 1.0)
+	get_tree().create_timer(0.9).timeout.connect(func(): m.set_shader_parameter("snow", 0.12))
+	var first: bool = not tv.seen
+	tv.seen = true
+	_bump(0.12)
+	var line: String = TV_LINES[int(tv.ch)]
+	var n := tvs_seen()
+	if first and n >= tv_sets.size() and not tv_all:
+		tv_all = true
+		_tv_story = 0.0
+	_say(line + ("\n（已打開的電視：%d／%d）" % [n, tv_sets.size()] if first and not tv_all else ""), 6.0)
+	return ""
+
+func _tv_power(tv: Dictionary, on: bool) -> void:
+	tv.on = on
+	(tv.screen as MeshInstance3D).visible = on
+	(tv.light as OmniLight3D).light_energy = 0.55 if on else 0.0
+	var a: AudioStreamPlayer3D = tv.hum
+	if on and not a.playing:
+		a.play()
+	elif not on:
+		a.stop()
+
+## All six on: every set tunes to the same channel, the altar, and the hidden story is told.
+func _update_tvs(p: Node3D, dt: float) -> void:
+	_tv_t += dt
+	for tv in tv_sets:
+		if tv.on:
+			(tv.light as OmniLight3D).light_energy = 0.5 + 0.12 * sin(_tv_t * 23.0 + float(tv.ch)) + (0.2 if randf() < 0.03 else 0.0)
+	if _tv_story < 0.0:
+		return
+	var was := _tv_story
+	_tv_story += dt
+	var at := func(t: float) -> bool: return was < t and _tv_story >= t
+	if at.call(3.5):
+		for tv in tv_sets:
+			_tv_power(tv, true)
+			(tv.mat as ShaderMaterial).set_shader_parameter("pic", load("res://textures/T_TV_6.png"))
+			(tv.mat as ShaderMaterial).set_shader_parameter("snow", 0.08)
+		if building.sounds.has("Chant"):
+			building.play_2d("Chant", -8.0)
+		_say("整棟樓的電視，同時跳到同一台。\n畫面上是一座法壇，最新的那塊牌位，寫著你的名字。", 6.0)
+		_bump(0.6)
+	if at.call(10.0):
+		_say("民國六十六年蓋這棟樓的時候，有人交代住戶：\n每一戶的電視都不准關。", 6.0)
+	if at.call(16.5):
+		_say("因為「它」只會看著有畫面的地方。\n……你剛剛，把六台全部打開了。", 6.0)
+	if at.call(22.5):
+		var near: Dictionary = tv_sets[0]
+		for tv in tv_sets:
+			if (tv.at as Vector3).distance_to(p.global_position) < (near.at as Vector3).distance_to(p.global_position):
+				near = tv
+		for tv in tv_sets:
+			(tv.mat as ShaderMaterial).set_shader_parameter("pic", load("res://textures/T_TV_7.png"))
+			(tv.mat as ShaderMaterial).set_shader_parameter("snow", 0.0)
+			(tv.mat as ShaderMaterial).set_shader_parameter("flash", 0.15)
+		if building.sounds.has("Stinger"):
+			building.play_2d("Stinger", 0.0)
+		_bump(1.0)
+	if at.call(23.1):
+		for tv in tv_sets:
+			(tv.mat as ShaderMaterial).set_shader_parameter("flash", 0.0)
+			(tv.mat as ShaderMaterial).set_shader_parameter("pic", load("res://textures/T_TV_%d.png" % int(tv.ch)))
+			_tv_power(tv, false)
+		_say("六台電視一起熄了。\n黑掉的螢幕裡，映著你，和你身後的另一個人。", 6.0)
+		_tv_story = -1.0

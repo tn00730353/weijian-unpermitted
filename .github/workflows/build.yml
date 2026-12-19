@@ -141,7 +141,7 @@ jobs:
 
       - name: Play every ending through (easter eggs, 3 bad endings, the normal and the true ending)
         run: |
-          for r in be1 be2 be3 ne te; do
+          for r in be1 be2 be3 ne te tv; do
             echo "== route $r"
             timeout 600 ~/godot/godot --headless --path . --script res://tests/eggs_test.gd -- --route $r
           done

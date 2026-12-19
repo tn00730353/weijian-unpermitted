@@ -841,48 +841,85 @@ class PlanView extends Control:
 		else:
 			draw_rect(r.grow(14), Color(0.78, 0.8, 0.74, 0.94))
 			draw_rect(r.grow(14), Color(0.15, 0.2, 0.35, 0.9), false, 2.0)
-		# plan coordinates: Godot x in [-6, 6], z in [-18, 0] (street at the top)
+		# plan coordinates: Godot x in [-6, 6], z in [-18, 0]. The drawing turns with you, the way
+		# you'd hold a map: where you face is up, and you are near the middle of the sheet.
 		var sx := r.size.x / 13.0
 		var sz := r.size.y / 19.0
-		var s := minf(sx, sz)
-		var origin := r.position + Vector2(r.size.x * 0.5, s * 0.6)
+		var s := minf(sx, sz) * 1.15
+		var pp: Vector3 = p.global_position
+		var fwd: Vector3 = -p.global_transform.basis.z
+		var dir := Vector2(fwd.x, fwd.z).normalized()
+		var th := -PI * 0.5 - atan2(-dir.y, dir.x)
+		var centre := r.position + Vector2(r.size.x * 0.5, r.size.y * 0.58)
 		var to_screen := func(v: Vector2) -> Vector2:
-			return origin + Vector2(v.x * s, -v.y * s)
+			var m := Vector2(v.x - pp.x, -(v.y - pp.z)) * s
+			return centre + m.rotated(th)
 		var ink := Color(0.1, 0.16, 0.42, 0.95)
 		for seg in b.plan_for(f):
-			draw_line(to_screen.call(seg[1]), to_screen.call(seg[2]), ink, 4.0 if in_hand else 2.0)
+			var c2: Array = _clip(to_screen.call(seg[1]), to_screen.call(seg[2]), r)
+			if not c2.is_empty():
+				draw_line(c2[0], c2[1], ink, 4.0 if in_hand else 2.0)
 		# stairs hatch
-		var st0: Vector2 = to_screen.call(Vector2(-1.5, -4.0))
-		var st1: Vector2 = to_screen.call(Vector2(1.5, -7.0))
 		var k := 0.0
-		while k < 1.0:
-			var y := lerpf(st0.y, st1.y, k)
-			draw_line(Vector2(st0.x, y), Vector2(st1.x, y), Color(ink, 0.35), 1.0)
+		while k <= 1.0:
+			var zz := lerpf(-4.0, -7.0, k)
+			var c3: Array = _clip(to_screen.call(Vector2(-1.5, zz)), to_screen.call(Vector2(1.5, zz)), r)
+			if not c3.is_empty():
+				draw_line(c3[0], c3[1], Color(ink, 0.35), 1.0)
 			k += 0.1
 		# marked walls
 		for a in b.anomalies:
 			if a.marked and a.floor == f:
 				var c: Vector3 = a.center
 				var q: Vector2 = to_screen.call(Vector2(c.x, c.z))
-				draw_line(q + Vector2(-7, -7), q + Vector2(7, 7), Color(0.85, 0.05, 0.05), 3.0)
-				draw_line(q + Vector2(-7, 7), q + Vector2(7, -7), Color(0.85, 0.05, 0.05), 3.0)
+				if r.has_point(q):
+					draw_line(q + Vector2(-7, -7), q + Vector2(7, 7), Color(0.85, 0.05, 0.05), 3.0)
+					draw_line(q + Vector2(-7, 7), q + Vector2(7, -7), Color(0.85, 0.05, 0.05), 3.0)
 		# someone drew a figure on the drawing, in red: 待拆
 		if b.eggs:
 			var mk: Dictionary = b.eggs.plan_mark_for(f)
-			if not mk.is_empty():
+			if not mk.is_empty() and r.has_point(to_screen.call(mk.pos)):
 				_red_figure(to_screen.call(mk.pos), s)
-		# you
-		var pp: Vector3 = p.global_position
-		var me: Vector2 = to_screen.call(Vector2(pp.x, pp.z))
-		var fwd: Vector3 = -p.global_transform.basis.z
-		var dir := Vector2(fwd.x, fwd.z).normalized()
-		draw_circle(me, 5.0, Color(0.85, 0.1, 0.05))
-		draw_line(me, me + dir * 18.0, Color(0.85, 0.1, 0.05), 2.0)
+		# you: a red arrow, always pointing up the sheet
+		var me: Vector2 = centre
+		var red := Color(0.85, 0.1, 0.05)
+		draw_colored_polygon(PackedVector2Array([me + Vector2(0, -16), me + Vector2(10, 10), me + Vector2(0, 4), me + Vector2(-10, 10)]), red)
+		# which way the street is, in the corner
+		var st_pt: Vector2 = to_screen.call(Vector2(pp.x, pp.z + 10.0))
+		var st_dir := (st_pt - centre).normalized()
+		var cc := r.position + Vector2(r.size.x - 34, 34)
+		draw_arc(cc, 24, 0, TAU, 28, Color(ink, 0.6), 2.0)
+		draw_line(cc, cc + st_dir * 20.0, ink, 3.0)
+		draw_string(get_theme_default_font(), cc + st_dir * 20.0 + Vector2(-9, 8) + st_dir * 14.0, "街", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, ink)
 		var font := get_theme_default_font()
 		var label := "建造執照附圖　民國六十六年　%s" % ("屋頂層" if f >= b.floors else "第%d層平面" % (f + 1))
 		var fs := 26 if in_hand else 18
 		draw_string(font, r.position + Vector2(0, -22), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
-		draw_string(font, r.position + Vector2(0, r.size.y + 30), "永泰街（前）", HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 4, Color(ink, 0.7))
+		draw_string(font, r.position + Vector2(0, r.size.y + 30), "前：永泰街　（圖隨你轉，箭頭是你面對的方向）", HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 6, Color(ink, 0.7))
+		draw_rect(r, Color(ink, 0.5), false, 2.0)
+
+	## Cut the segment a-b to the rectangle (Liang-Barsky); [] when it lies outside.
+	func _clip(a: Vector2, b2: Vector2, r: Rect2) -> Array:
+		var t0 := 0.0
+		var t1 := 1.0
+		var d := b2 - a
+		var ps := [-d.x, d.x, -d.y, d.y]
+		var qs := [a.x - r.position.x, r.end.x - a.x, a.y - r.position.y, r.end.y - a.y]
+		for i in 4:
+			var pk: float = ps[i]
+			var qk: float = qs[i]
+			if absf(pk) < 1e-6:
+				if qk < 0.0:
+					return []
+			else:
+				var t := qk / pk
+				if pk < 0.0:
+					t0 = maxf(t0, t)
+				else:
+					t1 = minf(t1, t)
+				if t0 > t1:
+					return []
+		return [a + d * t0, a + d * t1]
 
 
 # ==========================================================================================

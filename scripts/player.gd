@@ -38,6 +38,12 @@ var flashlight_on := true
 var ranging := false
 var range_info := {}               # what the rangefinder is reading this frame
 var fear := 0.0
+## The heartbeat is quiet while you walk the building; it comes in hard only when something has
+## just shown itself (spike()), holds a few seconds with your breathing, then lets go.
+var breath: AudioStreamPlayer
+var _spike_hold := 0.0      # seconds of pounding heart left
+var _spike_level := 0.0     # 0..1, how loud it is right now
+var _spike_rate := 1.0      # playback rate: the nearer the thing, the faster (about 110 to 148 bpm)
 var roll := 0.0                  # the camera tips over (the true ending)
 var frozen := true                 # until the title screen is dismissed
 var _step_t := 0.0
@@ -130,7 +136,12 @@ func _ready() -> void:
 		heart.stream = building.sounds["Heartbeat"]
 		heart.volume_db = -60.0
 		add_child(heart)
-		heart.play()
+	breath = AudioStreamPlayer.new()
+	breath.bus = "SFX"
+	breath.volume_db = -60.0
+	if building and building.sounds.has("Breath"):
+		breath.stream = building.sounds["Breath"]
+	add_child(breath)
 
 func place(t: Transform3D) -> void:
 	global_position = t.origin
@@ -225,7 +236,7 @@ func open() -> void:
 
 const USE_NAMES := {"mailbox": "信箱", "intercom": "對講機", "meter": "水表", "peephole": "門上的貓眼",
 	"newspaper": "舊報紙", "photo": "全家福", "tablet": "神主牌", "roofmirror": "鏡子",
-	"shrine": "擲筊問神", "envelope": "紅包", "save": "稽查日誌（存檔）"}
+	"shrine": "擲筊問神", "envelope": "紅包", "save": "稽查日誌（存檔）", "tv": "電視"}
 
 ## What 互動 would do with what is in front of you, for the hint under the crosshair ("" if nothing).
 func use_hint() -> String:
@@ -488,9 +499,27 @@ func _update_fear(dt: float) -> void:
 	if building and building.scares:
 		target = building.scares.unease
 	fear = move_toward(fear, target, dt * (0.8 if target > fear else 0.25))
+	# the event-driven heartbeat: fade in fast (0.25 s), hold, fade out slowly (1.5 s), then stop
+	if _spike_hold > 0.0:
+		_spike_hold -= dt
+		_spike_level = move_toward(_spike_level, 1.0, dt / 0.25)
+	else:
+		_spike_level = move_toward(_spike_level, 0.0, dt / 1.5)
+	var lv := _spike_level
+	for pl in [heart, breath]:
+		if pl == null or pl.stream == null:
+			continue
+		var on := lv > 0.01
+		if on and not pl.playing:
+			pl.play()
+		elif not on and pl.playing:
+			pl.stop()
+		var top := 0.0 if pl == heart else -7.0
+		pl.volume_db = lerpf(-40.0, top, lv) if on else -60.0
 	if heart:
-		heart.volume_db = lerpf(-40.0, 2.0, fear) if fear > 0.05 else -60.0
-		heart.pitch_scale = lerpf(0.9, 1.35, fear)
+		heart.pitch_scale = _spike_rate
+	if breath:
+		breath.pitch_scale = lerpf(0.95, 1.12, (_spike_rate - 0.94) / 0.32)
 	if hud:
 		hud.set_fear(fear)
 
@@ -509,6 +538,18 @@ func caught() -> void:
 ## Torch dies for a few seconds, then stutters back.
 func flash_out(seconds: float) -> void:
 	_flash_out = maxf(_flash_out, seconds)
+	if seconds > 0.3:
+		spike(0.6)
+
+## Something just showed itself. strength 0..1 (how close, how bad): sets the pace and how long
+## the pounding heart and the breathing last (4 to 8 s).
+func spike(strength: float = 1.0) -> void:
+	strength = clampf(strength, 0.0, 1.0)
+	_spike_hold = maxf(_spike_hold, lerpf(4.0, 8.0, strength))
+	_spike_rate = maxf(_spike_rate if _spike_level > 0.05 else 0.0, lerpf(0.94, 1.26, strength))
+
+func spiking() -> bool:
+	return _spike_level > 0.05
 
 ## After the "you're now a resident" screen: back to the stair landing of this floor.
 func respawn() -> void:

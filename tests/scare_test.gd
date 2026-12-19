@@ -142,5 +142,13 @@ func _initialize() -> void:
 			break
 	await frames(20)
 	check(sc._room_her != null, "someone is standing in the second room opened")
+	# the heartbeat: silent while nothing happens, loud for a few seconds after a scare, then gone
+	await frames(60 * 10)
+	check(not p.spiking(), "after a while with nothing happening, no heartbeat")
+	sc._bump(0.6)
+	await frames(30)
+	check(p.spiking() and (p.heart == null or p.heart.playing), "a scare: the heart pounds")
+	await frames(60 * 10)
+	check(not p.spiking() and (p.heart == null or not p.heart.playing), "and it lets go again")
 	print("FAILS: %d" % fails)
 	quit(1 if fails > 0 else 0)

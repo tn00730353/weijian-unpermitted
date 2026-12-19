@@ -51,6 +51,7 @@ var _spray_tex: Texture2D = null
 var mahjong_at := Vector3.INF     # where the tiles are heard (3F); the dialogue fires once when you get close
 var _mahjong_said := false
 var tv_at := Vector3.INF
+var tvs: Array = []        # every flat's CRT screen, plan cm: {f, s, x, o, z, w, h}
 var _tv_said := false
 var _amb_t := 14.0
 
@@ -230,8 +231,8 @@ func _scene_aabb(n: Node, xf: Transform3D) -> AABB:
 
 ## Projected grime: a Decal stuck to a surface. pos and out are plan-space (cm); w/h in cm.
 var _decals := 0
-func decal(tex_name: String, x: float, y: float, z: float, out: Vector3, w: float, h: float, alpha: float = 1.0) -> void:
-	if mobile and _decals >= 40:
+func decal(tex_name: String, x: float, y: float, z: float, out: Vector3, w: float, h: float, alpha: float = 1.0, always: bool = false) -> void:
+	if mobile and _decals >= 40 and not always:
 		return
 	var t := lib.decal_tex(tex_name)
 	if t == null:
@@ -264,8 +265,9 @@ func slippers(x: float, y: float, z: float, yaw: float) -> void:
 	if r.randf() < 0.18 and prop("Boots", x - 16, x + 16, y - 16, y + 16, z, Vector2(cos(yaw), sin(yaw)), 34, false, 1.0):
 		return
 	var style := r.randi() % 4
+	# 藍白拖 most of all; a red-and-white pair, a navy pair with a blue footbed
 	var sole: String = ["PlasticBlue", "PlasticRed", "Black", "PlasticBlue"][style]
-	var bed: String = ["White", "PlasticRed", "Black", "White"][style]
+	var bed: String = ["White", "White", "PlasticBlue", "White"][style]
 	var strap: String = ["PlasticBlue", "PlasticRed", "Black", "PlasticBlue"][style]
 	var base := yaw + r.randf_range(-0.35, 0.35)
 	for k in [-1.0, 1.0]:
@@ -302,8 +304,8 @@ func _slipper(c: Vector2, a: float, z: float, side: float, sole: String, bed: St
 	# the strap: a band over the instep, front edge at 62 %, back edge at 40 %
 	var segs := 8
 	for e in 2:
-		var t0 := 0.42 if e == 0 else 0.5
-		var t1 := 0.5 if e == 0 else 0.64
+		var t0 := 0.4 if e == 0 else 0.5
+		var t1 := 0.5 if e == 0 else 0.66
 		for j in segs:
 			var u0 := float(j) / segs
 			var u1 := float(j + 1) / segs
@@ -340,12 +342,43 @@ func _extrude(key: String, ring: Array, c: Vector2, z0: float, z1: float) -> voi
 
 ## Potted plant in a cut-down plastic bucket, the stairwell kind.
 func pot_plant(x: float, y: float, z: float) -> void:
-	cy(["PlasticRed", "PlasticBlue", "White"][rng.randi() % 3], x, y, z, x, y, z + 28, 14, L_WORLD, null, 12)
-	cy("Black", x, y, z + 26, x, y, z + 27.5, 12.5, 0, null, 12)
-	for k in 7:
-		var a := k * TAU / 7.0 + rng.randf()
-		var rr := rng.randf_range(4, 11)
-		sp("Leaf", x + cos(a) * rr, y + sin(a) * rr, z + 34 + rng.randf_range(0, 26), rng.randf_range(7, 11))
+	# a tapered plastic pot with a rim, soil, and a 虎尾蘭 (snake plant): stiff flat blades,
+	# the plant every stairwell in Taiwan has
+	var pk: String = ["PlasticRed", "PlasticBlue", "White"][rng.randi() % 3]
+	world.lathe(pk, G(x, y, z), Vector3.UP, [[0.0, 0.0], [0.1, 0.0], [0.13, 0.24], [0.145, 0.25], [0.145, 0.28], [0.128, 0.28], [0.118, 0.26], [0.0, 0.26]], 18)
+	world.col_box(L_WORLD, G(x, y, z) - Vector3(0.14, 0, 0.14), G(x, y, z) + Vector3(0.14, 0.28, 0.14))
+	cy("Black", x, y, z + 25.5, x, y, z + 26.2, 11.8, 0, null, 16)
+	var n := 7 + rng.randi() % 4
+	for k in n:
+		var a := k * TAU / n + rng.randf_range(-0.3, 0.3)
+		var rr := rng.randf_range(1.5, 7.0)
+		var base := G(x + cos(a) * rr, y + sin(a) * rr, z + 26)
+		var out := Vector3(G(cos(a), sin(a), 0) - G(0, 0, 0)).normalized()
+		var lean := rng.randf_range(0.05, 0.3)
+		_blade(base, (Vector3.UP + out * lean).normalized(), out.cross(Vector3.UP).normalized().rotated(Vector3.UP, rng.randf_range(-0.6, 0.6)), rng.randf_range(0.32, 0.58), rng.randf_range(0.04, 0.06))
+
+## One flat, tapering blade of leaf, curving outward a little as it rises (both faces).
+func _blade(base: Vector3, up: Vector3, side: Vector3, length: float, width: float) -> void:
+	var pts: Array = []
+	var segs := 4
+	for i in segs + 1:
+		var t := float(i) / segs
+		var bend := up.lerp((up + (up.cross(side)).normalized() * 0.25).normalized(), t)
+		var c: Vector3 = base + bend * length * t
+		var w := width * (0.55 + 0.6 * sin(minf(t * 1.3, 1.0) * PI * 0.5)) * (1.0 - smoothstep(0.7, 1.0, t)) * 0.5
+		pts.append([c - side * w, c + side * w])
+	var nrm := side.cross(up).normalized()
+	for i in segs:
+		var a: Vector3 = pts[i][0]; var b: Vector3 = pts[i][1]
+		var c2: Vector3 = pts[i + 1][1]; var d: Vector3 = pts[i + 1][0]
+		var v0 := float(i) / segs; var v1 := float(i + 1) / segs
+		for f in [1.0, -1.0]:
+			if f > 0.0:
+				world.tri("Leaf", a, b, c2, nrm, side, Vector2(0, v0), Vector2(1, v0), Vector2(1, v1))
+				world.tri("Leaf", a, c2, d, nrm, side, Vector2(0, v0), Vector2(1, v1), Vector2(0, v1))
+			else:
+				world.tri("Leaf", a, c2, b, -nrm, side, Vector2(0, v0), Vector2(1, v1), Vector2(1, v0))
+				world.tri("Leaf", a, d, c2, -nrm, side, Vector2(0, v0), Vector2(0, v1), Vector2(1, v1))
 
 func add_plan(f: int, ax: float, ay: float, bxx: float, byy: float) -> void:
 	if f < 0:
@@ -1148,6 +1181,8 @@ func build_stairwell() -> void:
 	for k in 6:
 		bx("Black", 455 + k * 26, 475 + k * 26, SH - 31, SH - 30, 135, 138, 0)
 	qd("Permit", 350, -SH + 0.6, 165, 64, 48, 90)
+	# and a little sticker above the mailboxes
+	decal("T_Mark_Sticker.png", 530, SH, 178, Vector3(0, -1, 0), 22, 11, 1.0, true)
 	qd("PosterLeak", 350, SH - 0.6, 150, 80, 30, -90)
 
 # ---------------- one floor: two flats ----------------
@@ -1498,20 +1533,28 @@ func build_furniture(f: int, s: int, t: int) -> void:
 			var lx := 144.0 + (k % 2) * 92.0
 			var lo := 234.0 + floorf(k / 2.0) * 62.0
 			ubx("Wood", s, lx, lx + 4, lo, lo + 4, z0, z0 + 38)
-	var tv_z := z0 + 70.0
-	var cab := uprop(vary("Cabinet", f, s), s, 115, 265, 12, 60, z0, 0, 1, 80)
-	if cab:
-		tv_z = cab.get_meta("top", z0 + 70.0)
-	else:
-		ubx("Wood", s, 120, 260, 12, 58, z0, z0 + 70)
-		ubx("Black", s, 124, 256, 57.5, 58.5, z0 + 6, z0 + 64, 0)
-		ubx("Brass", s, 186, 194, 58, 59.5, z0 + 34, z0 + 36, 0)
-	if not uprop("TV", s, 148, 217, 14, 58, tv_z, 0, 1, 56):
-		urbox("PlasticBlue" if (f + s) % 3 == 0 else "Fabric", s, 148, 217, 14, 54, tv_z, tv_z + 54, 7, L_WORLD)
-		urbox("Black", s, 154, 211, 52, 57, tv_z + 6, tv_z + 48, 4)
-		ubx("Glass", s, 156, 209, 57, 57.6, tv_z + 8, tv_z + 46, 0)
-		cy("Steel", 182, UY(s, 30), tv_z + 54, 168, UY(s, 30), tv_z + 90, 0.5)   # rabbit-ear aerial
-		cy("Steel", 182, UY(s, 30), tv_z + 54, 196, UY(s, 30), tv_z + 92, 0.5)
+	# the TV cabinet and the CRT on it are built here, square to the wall (the fetched models sat
+	# crooked on 2F), and the screen is a real surface the TV eggs can switch on
+	var tv_z := z0 + 66.0
+	ubx("RedWood", s, 120, 260, 16, 58, z0 + 10, z0 + 66)
+	ubx("RedWood", s, 118, 262, 14, 60, z0 + 63, z0 + 66)
+	for lx in [124.0, 252.0]:
+		for lo in [19.0, 51.0]:
+			cy("Black", lx, UY(s, lo), z0, lx, UY(s, lo), z0 + 10, 1.6, 0, null, 8)
+	ubx("Wood", s, 123, 190, 58, 59, z0 + 14, z0 + 60, 0)
+	ubx("Wood", s, 190, 257, 58.6, 59.6, z0 + 14, z0 + 60, 0)
+	for hx in [180.0, 200.0]:
+		ubx("Brass", s, hx, hx + 4, 59.6, 61, z0 + 35, z0 + 39, 0)
+	ubx("PaintWhite", s, 146, 219, 18, 57, z0 + 66, z0 + 66.4, 0)   # lace doily under the set
+	urbox("PlasticBlue" if (f + s) % 3 == 0 else "Fabric", s, 148, 217, 14, 54, tv_z, tv_z + 54, 7, L_WORLD)
+	urbox("Black", s, 154, 211, 52, 57, tv_z + 6, tv_z + 48, 4)
+	ubx("Glass", s, 156, 209, 57, 57.6, tv_z + 8, tv_z + 46, 0)
+	for k in 2:
+		cy("Brass", 213 - k * 0.0, UY(s, 55), tv_z + 18 + k * 12, 213, UY(s, 57.5), tv_z + 18 + k * 12, 1.6, 0, null, 8)
+	cy("Steel", 182, UY(s, 30), tv_z + 54, 168, UY(s, 30), tv_z + 90, 0.5)   # rabbit-ear aerial
+	cy("Steel", 182, UY(s, 30), tv_z + 54, 196, UY(s, 30), tv_z + 92, 0.5)
+	world.col_box(L_WORLD, G(118, UY(s, 14), z0).min(G(262, UY(s, 60), z0 + 66)), G(118, UY(s, 14), z0).max(G(262, UY(s, 60), z0 + 66)))
+	tvs.append({"f": f, "s": s, "x": 182.5, "o": 57.9, "z": tv_z + 27.0, "w": 53.0, "h": 38.0})
 	hang(uprop("CeilingFan", s, 260, 340, 190, 270, z0 + FH - 62, 0, -1, 45, false), z0 + FH - 15.0)
 	if t != 1:
 		uprop("Vase", s, 392, 410, UW - 36, UW - 16, z0 + 132, -1, 0, 30, false)
@@ -1937,8 +1980,24 @@ func _clothes_rack(s: int, x0: float, x1: float, o: float, z0: float, r: RandomN
 	for k in n:
 		var x := x0 + 12 + (x1 - x0 - 24) * k / float(n - 1)
 		var c: String = cols[r.randi() % cols.size()]
-		ubx(c, s, x - 1.2, x + 1.2, o - 24, o + 24, z0 + 82, z0 + 146, 0)   # a shirt seen edge-on, hanging
-		cy("Steel", x, UY(s, o - 20), z0 + 146, x, UY(s, o + 20), z0 + 146, 0.4, 0, null, 4)
+		# a wire hanger: hook over the rail, two shoulders, the bottom bar
+		var zh := z0 + 140.0
+		cy("Steel", x, UY(s, o), z0 + 150, x, UY(s, o), zh + 6, 0.35, 0, null, 4)
+		cy("Steel", x, UY(s, o), zh + 6, x, UY(s, o - 20), zh, 0.35, 0, null, 4)
+		cy("Steel", x, UY(s, o), zh + 6, x, UY(s, o + 20), zh, 0.35, 0, null, 4)
+		cy("Steel", x, UY(s, o - 20), zh, x, UY(s, o + 20), zh, 0.35, 0, null, 4)
+		if k % 3 == 2:
+			# trousers folded over the bar: two legs hanging down from it
+			for sgn in [-1.0, 1.0]:
+				ubx(c, s, x - 2.5, x + 2.5, o + sgn * 1.0 - (14.0 if sgn < 0 else 0.0), o + sgn * 1.0 + (14.0 if sgn > 0 else 0.0), z0 + 72, zh + 1, 0)
+			ubx(c, s, x - 3.2, x + 3.2, o - 15, o + 15, zh - 4, zh + 1.5, 0)
+		else:
+			# a short-sleeved shirt: body, shoulders sloping to the hanger, short sleeves
+			ubx(c, s, x - 2.8, x + 2.8, o - 18, o + 18, z0 + 84, zh - 6, 0)
+			for sgn in [-1.0, 1.0]:
+				cy(c, x, UY(s, o + sgn * 5), zh + 1, x, UY(s, o + sgn * 19), zh - 5, 2.8, 0, null, 6)
+				cy(c, x, UY(s, o + sgn * 17), zh - 6, x, UY(s, o + sgn * 25), zh - 20, 4.5, 0, null, 8)
+			ubx("Black" if c != "Black" else "PaintWhite", s, x - 3, x + 3, o - 4, o + 4, zh - 1, zh + 1.5, 0)   # collar
 	world.col_box(L_WORLD, G(x0, UY(s, o - 25), z0).min(G(x1, UY(s, o + 25), z0 + 150)), G(x0, UY(s, o - 25), z0).max(G(x1, UY(s, o + 25), z0 + 150)))
 
 ## A tower of see-through plastic drawers.
@@ -2062,9 +2121,8 @@ func _unit_sounds(f: int, s: int, t: int, z0: float) -> void:
 		sound3d("FanHum", G(300, UY(s, 230), z0 + FH - 50), -16.0, 8.0)
 	if f == 1 and s == -1:
 		# the CRT in 2F unit A was left on: snow on the screen, and a drama nobody is watching
+		# (the screen, its glow and its hiss are eggs.gd's TV sets)
 		tv_at = G(182, UY(s, 60), z0 + 100)
-		sound3d("TVStatic", tv_at, -11.0, 9.0)
-		omni(G(182, UY(s, 90), z0 + 100), Color(0.55, 0.65, 1.0), 0.7, 3.2, false, 0.55)
 	if f == 2 and s == -1:
 		# 3F unit A: behind the back bedroom wall, someone is still playing
 		mahjong_at = G(1650, UY(s, 300), z0 + 90)
@@ -2347,6 +2405,8 @@ func build_roof() -> void:
 	wall_y("PlasterGreen", 800, 812, -SH - 12, SH + 12, rz - 15, rz + 260, [], floors)
 	bx("Concrete", 280, 820, -SH - 20, SH + 20, rz + 260, rz + 276)
 	tube(350, 0, rz + 248, 0.4)
+	# the anti-copy marks (tools/make_marks.py): spray paint on the penthouse wall
+	decal("T_Mark_Roof.png", 800, -60, rz + 150, Vector3(-1, 0, 0), 180, 90, 0.9, true)
 	# stainless water tanks (不鏽鋼水塔) on the penthouse
 	for p in [[420.0, -70.0], [570.0, 70.0], [720.0, -70.0]]:
 		for k in 4:
@@ -2363,13 +2423,25 @@ func build_roof() -> void:
 	cy("Iron", 120, UY(ys, 120), rz, 120, UY(ys, 120), rz + 180, 2.5)
 	cy("Iron", 520, UY(ys, 120), rz, 520, UY(ys, 120), rz + 180, 2.5)
 	cy("Rubber", 120, UY(ys, 120), rz + 178, 520, UY(ys, 120), rz + 178, 0.6)
+	# laundry pegged on the line: shirts with their sleeves, a towel, a pair of trousers
+	var lc := ["PaintWhite", "CurtainBlue", "Fabric", "PlasticPink", "CurtainGreen", "White"]
 	for k in 6:
 		var cx := 160.0 + k * 60.0
-		bx("Fabric" if k % 2 == 0 else "White", cx - 20, cx + 20, UY(ys, 119), UY(ys, 121), rz + 110 + (k % 3) * 10, rz + 176, 0)
+		var c: String = lc[k]
+		var yl := UY(ys, 120)
+		if k % 3 == 1:
+			bx(c, cx - 22, cx + 22, UY(ys, 119.4), UY(ys, 120.6), rz + 104, rz + 177, 0)   # a towel
+		elif k % 3 == 2:
+			for sgn in [-1.0, 1.0]:
+				bx(c, cx + sgn * 1.0 - (16.0 if sgn < 0 else 0.0), cx + sgn * 1.0 + (16.0 if sgn > 0 else 0.0), UY(ys, 118.8), UY(ys, 121.2), rz + 92, rz + 176, 0)
+		else:
+			bx(c, cx - 18, cx + 18, UY(ys, 118.6), UY(ys, 121.4), rz + 120, rz + 175, 0)
+			for sgn in [-1.0, 1.0]:
+				cy(c, cx + sgn * 16, yl, rz + 172, cx + sgn * 27, yl, rz + 156, 4.5, 0, null, 8)
+		for sgn in [-1.0, 1.0]:
+			bx("PlasticRed" if k % 2 == 0 else "PlasticBlue", cx + sgn * 14 - 1, cx + sgn * 14 + 1, UY(ys, 118.6), UY(ys, 121.4), rz + 172, rz + 182, 0)   # clothes pegs
 	for k in 5:
-		var px := 60.0 + k * 55.0
-		cy("PlasticRed", px, UY(ys, UW - 45), rz, px, UY(ys, UW - 45), rz + 30, 16)
-		sp("Leaf", px, UY(ys, UW - 45), rz + 46, 22)
+		pot_plant(60.0 + k * 55.0, UY(ys, UW - 45), rz)
 	cy("Steel", 470, UY(ys, 340), rz, 470, UY(ys, 340), rz + 70, 24)   # 金爐 burn can
 	uprop("PlasticChair", ys, 370, 430, 290, 350, rz, -1, 0, 85)
 	uprop("Jerrycan", ys, 560, 590, 380, 420, rz, -1, 0, 45, true, 1.0)
@@ -2393,6 +2465,17 @@ func build_roof() -> void:
 		wall_y("TinBlue", x1 - 4, x1, UY(ys, o0), UY(ys, o1), rz, rz + 240, [], -1, L_WORLD)
 		wall_x("TinBlue", UY(ys, o0), UY(ys, o0 + 4), x0, x1, rz, rz + 240, [], -1, L_WORLD)
 		wall_x("TinBlue", UY(ys, o1 - 4), UY(ys, o1), x0, x1, rz, rz + 240, [[900.0, 1000.0, rz + 110, rz + 180]], -1, L_WORLD)
+		# its door, a tin sheet on a wooden frame, and a window with bars where the hole was cut
+		bx("Wood", x0 - 2, x0 + 6, UY(ys, 144) if ys > 0 else UY(ys, 236), UY(ys, 150) if ys > 0 else UY(ys, 230), rz, rz + 210)
+		bx("Wood", x0 - 2, x0 + 6, UY(ys, 230) if ys > 0 else UY(ys, 150), UY(ys, 236) if ys > 0 else UY(ys, 144), rz, rz + 210)
+		bx("Wood", x0 - 2, x0 + 6, minf(UY(ys, 144), UY(ys, 236)), maxf(UY(ys, 144), UY(ys, 236)), rz + 205, rz + 212)
+		add_door("TinBlue", x0 - 1, UY(ys, 150), rz, 90.0 * ys, 80, 203, 3, 80.0, false, -1, false)
+		var wy := UY(ys, o1 - 2)
+		for wz in [rz + 106.0, rz + 180.0]:
+			bx("Wood", 896, 1004, wy - 3, wy + 3, wz, wz + 5)
+		for wx in [896.0, 999.0]:
+			bx("Wood", wx, wx + 5, wy - 3, wy + 3, rz + 106, rz + 185)
+		bars(900, 1000, wy, wy, rz + 110, rz + 180, true)
 		ubx("TinBlue", ys, x0 - 20, x1 + 20, o0 - 15, o1 + 15, rz + 240, rz + 246)
 		ubx("Wood", ys, x0 + 60, x0 + 250, o0 + 30, o0 + 125, rz, rz + 40)
 		ubx("Quilt", ys, x0 + 70, x0 + 245, o0 + 32, o0 + 122, rz + 40, rz + 48)
@@ -2443,7 +2526,23 @@ func build_roof() -> void:
 		if not last:
 			wall_x(skin, UY(ya, o1 - 5), UY(ya, o1), x0, x1, rz, rz + h, [], -1, L_WORLD, b)
 			var mid := (x0 + x1) * 0.5
-			bx("Wood", mid - 40, mid + 40, UY(ya, o1 + 0.5), UY(ya, o1 + 3), rz + 2, rz + 205, L_WORLD, b)
+			# a real door on every add-on: iron frame, the leaf, a knob, a padlocked hasp, a plate
+			var df := UY(ya, o1 + 0.5)
+			var dk := ("RedWood" if m % 3 == 0 else ("Iron" if m % 3 == 1 else "Wood"))
+			bx("Iron", mid - 46, mid - 40, UY(ya, o1 - 1), UY(ya, o1 + 4), rz, rz + 212, L_WORLD, b)
+			bx("Iron", mid + 40, mid + 46, UY(ya, o1 - 1), UY(ya, o1 + 4), rz, rz + 212, L_WORLD, b)
+			bx("Iron", mid - 46, mid + 46, UY(ya, o1 - 1), UY(ya, o1 + 4), rz + 205, rz + 212, L_WORLD, b)
+			bx(dk, mid - 40, mid + 40, df, UY(ya, o1 + 3), rz + 2, rz + 205, L_WORLD, b)
+			for zz in [rz + 50.0, rz + 150.0]:
+				bx(dk, mid - 36, mid + 36, UY(ya, o1 + 3), UY(ya, o1 + 3.6), zz, zz + 40, 0, b)   # raised panels
+			cy("Brass", mid + 30, UY(ya, o1 + 3), rz + 100, mid + 30, UY(ya, o1 + 7), rz + 100, 2.2, 0, b, 10)
+			bx("Steel", mid + 22, mid + 28, UY(ya, o1 + 3), UY(ya, o1 + 4.5), rz + 112, rz + 126, 0, b)
+			bx("Brass", mid + 21, mid + 29, UY(ya, o1 + 4.5), UY(ya, o1 + 7.5), rz + 104, rz + 112, 0, b)   # the padlock
+			b.quad("Doorplate", G(mid, UY(ya, o1 + 3.8), rz + 178), 0.26, 0.13, yaw_dir(-90.0))
+			if m % 2 == 0:
+				b.quad("Couplet", G(mid - 58, UY(ya, o1 + 0.8), rz + 130), 0.2, 0.8, yaw_dir(-90.0))
+				b.quad("Couplet", G(mid + 58, UY(ya, o1 + 0.8), rz + 130), 0.2, 0.8, yaw_dir(-90.0))
+			bx("Concrete", mid - 50, mid + 50, UY(ya, o1), UY(ya, o1 + 22), rz, rz + 8, L_WORLD, b)   # door step
 			if m % 2 == 1:
 				b.quad("WindowDim", G(mid + 70, UY(ya, o1 + 0.8), rz + 150), 0.5, 0.4, yaw_dir(-90.0 * ya * -1.0 + 0.0))
 		b.finalize(mod)

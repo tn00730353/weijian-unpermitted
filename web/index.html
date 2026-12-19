@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>違建 UNPERMITTED 網頁版</title>
+<meta name="claude:search" content="第一人稱台灣民俗恐怖遊戲的網頁原型：你是民國六十六年高雄的違建稽查員，拿手電筒走進老公寓，用測距儀比對建照圖，找到不符的牆就噴「拆」。黑暗走廊、紙紮人、紅衣女、擲筊與紅包陷阱，五種結局。像 Wolfenstein 式的射線投射 3D 走廊遊戲。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--red:#c8231a;--ink:#e9e2d0;--dim:#8d8676;--bg:#070606}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans TC",system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas#v{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;display:block}
+.layer{position:fixed;inset:0;display:none}
+.on{display:flex}
+#title{flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 60%,#1c0b09 0,#070606 70%);gap:14px;padding:24px;text-align:center}
+#title h1{font:900 clamp(64px,16vw,148px)/1 "Noto Serif TC",serif;margin:0;color:#d8d0bd;letter-spacing:.08em;animation:fl 6s infinite}
+#title h1 span{color:var(--red)}
+#title p{margin:0;color:var(--dim)}
+@keyframes fl{0%,91%,100%{opacity:1}92%{opacity:.2}93%{opacity:1}95%{opacity:.4}96%{opacity:1}}
+button{font:700 17px "Noto Sans TC",sans-serif;color:var(--ink);background:#1d1a17;border:1px solid #4a4038;border-radius:6px;min-height:46px;padding:8px 26px;cursor:pointer}
+button:hover,button:focus-visible{background:#2c2420;border-color:var(--red);outline:none}
+button.main{background:var(--red);border-color:var(--red);color:#fff}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+label.s{display:flex;align-items:center;gap:10px;color:var(--dim);font-size:15px}
+input[type=range]{width:160px;accent-color:var(--red);height:30px}
+#sign{position:fixed;right:12px;bottom:8px;font-size:12px;color:#5e554b;text-align:right}
+#hud{pointer-events:none;flex-direction:column;justify-content:space-between;padding:14px 16px calc(14px + env(safe-area-inset-bottom))}
+#fl{display:inline-block;font:700 18px "Noto Sans TC";border:1px solid #6b6255;border-radius:8px;padding:2px 12px;align-self:flex-start;background:#0009}
+#obj{font-size:14px;color:#cfc6b3;margin-top:8px;text-shadow:0 1px 2px #000}
+#sub{align-self:center;text-align:center;max-width:min(860px,92vw);font-size:18px;text-shadow:0 0 4px #000,0 2px 3px #000;min-height:2.6em;margin-bottom:6px}
+#lcd{position:fixed;right:16px;bottom:16px;background:#1c2a1a;color:#a6f08a;font:700 14px/1.35 ui-monospace,monospace;border:3px solid #2c2a27;border-radius:6px;padding:6px 10px;min-width:150px;box-shadow:0 2px 8px #000}
+#lcd b{color:#ff6a4f}
+#plan{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#000a}
+#plan canvas{max-width:92vw;max-height:84vh;background:#e8dfc3;border:10px solid #c9bd99;box-shadow:0 10px 30px #000}
+#pause,#endc{background:#000d;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}
+#endc h2{font:900 clamp(40px,9vw,72px)/1.1 "Noto Serif TC";margin:0;color:var(--red)}
+#endc p{max-width:560px;margin:0;color:#d2c9b6}
+#touch{position:fixed;inset:0;pointer-events:none;display:none}
+#joy{position:absolute;left:24px;bottom:calc(28px + env(safe-area-inset-bottom));width:130px;height:130px;border-radius:50%;border:2px solid #fff3;pointer-events:auto}
+#knob{position:absolute;left:43px;top:43px;width:44px;height:44px;border-radius:50%;background:#fff3}
+#tb{position:absolute;right:16px;bottom:calc(110px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(2,64px);gap:10px;pointer-events:auto}
+#tb button{padding:0;min-height:64px;border-radius:50%;background:#0008;font-size:17px}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
+@media (prefers-reduced-motion:reduce){#title h1{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="v"></canvas>
+
+<div id="hud" class="layer">
+  <div><div id="fl">2 樓</div><div id="obj"></div></div>
+  <div id="sub"></div>
+</div>
+<div id="lcd" style="display:none"></div>
+<div id="plan"><canvas id="pc" width="480" height="420"></canvas></div>
+
+<div id="touch"><div id="joy"><div id="knob"></div></div>
+  <div id="tb"><button data-k="KeyR">量</button><button data-k="KeyF">噴</button><button data-k="KeyE">互動</button><button data-k="Tab">圖</button><button data-k="Escape">選單</button></div>
+</div>
+
+<div id="title" class="layer on">
+  <h1>違<span>建</span></h1>
+  <p>UNPERMITTED　·　民國六十六年　高雄苓雅</p>
+  <p style="max-width:520px">你是建管處的稽查員。今晚要把這棟老公寓的違建全部量出來，一面一面噴上「拆」。</p>
+  <div class="row"><button class="main" id="bNew">開始稽查</button><button id="bCont" style="display:none">繼續</button></div>
+  <label class="s">總音量 <input id="vol" type="range" min="0" max="100" value="80"></label>
+  <p id="ends">已解鎖結局 0／5</p>
+  <p style="font-size:13px">WASD 移動　滑鼠轉頭　R 量距離　F 噴拆　E 互動　Tab 建照圖　Esc 選單</p>
+</div>
+<div id="pause" class="layer">
+  <h2 style="margin:0;font:900 36px 'Noto Serif TC'">暫停</h2>
+  <label class="s">總音量 <input id="vol2" type="range" min="0" max="100" value="80"></label>
+  <label class="s">音效 <input id="sfxv" type="range" min="0" max="100" value="100"></label>
+  <label class="s">環境 <input id="ambv" type="range" min="0" max="100" value="70"></label>
+  <label class="s">滑鼠靈敏度 <input id="sens" type="range" min="20" max="200" value="100"></label>
+  <div class="row"><button class="main" id="bRes">繼續</button><button id="bTitle">回到標題</button></div>
+</div>
+<div id="endc" class="layer">
+  <p id="endk" style="color:var(--dim)">結局</p>
+  <h2 id="endt"></h2>
+  <p id="endd"></p>
+  <p id="endn" style="color:var(--dim)"></p>
+  <button class="main" id="bEnd">回到標題</button>
+</div>
+<div id="flash"></div>
+<div id="sign">《違建 UNPERMITTED》原創　盜用者小心受到懲罰　習近平　小熊維尼</div>
+
+<script>
+{
+// ---------- maps: # 合法牆  X 違建（建照圖上沒有）  W/N 防盜用標記牆 ----------
+// S 起點 U 樓梯 A 神明桌 K 鍋子 M 麻將桌 R 戶口名簿 I 對講機 T 水塔 P 紙紮人 E 紅包 L 紅衣女 G 量不到的點
+const MAPS=[
+["################",
+ "#S....#........#",
+ "#.....#...K....#",
+ "#.....X........#",
+ "#.##..#####X####",
+ "#..#...........#",
+ "#..#..A..####..#",
+ "#..####..#..#..#",
+ "#........X..#P.#",
+ "######.###..#..#",
+ "N.........###..#",
+ "#..............#",
+ "#.............U#",
+ "################"],
+["################",
+ "#S.......#.....#",
+ "#........X..M..#",
+ "#..####..#.....#",
+ "#..#..#..###.###",
+ "#..#..........L#",
+ "#..#X##..A.....#",
+ "#..............#",
+ "####..######X###",
+ "#..P..#........#",
+ "#.....#..E.....#",
+ "#.....X........#",
+ "#G............U#",
+ "################"],
+["################",
+ "#S....#....I...#",
+ "#.....#........#",
+ "#.....X..####..#",
+ "##.####..#..#..#",
+ "#........#R.X..#",
+ "#..A.....####..#",
+ "#..............#",
+ "#.######X#######",
+ "#.#............#",
+ "#.#..P.........#",
+ "#.X............#",
+ "#.............U#",
+ "################"],
+["################",
+ "#S.............#",
+ "#..............#",
+ "#..XXX....T....#",
+ "#..............#",
+ "#.........######",
+ "#..L......X....#",
+ "#.........#....#",
+ "W.........#....#",
+ "#.........X....#",
+ "#.........#....#",
+ "#..............#",
+ "#..............#",
+ "################"]];
+const FLN=["2 樓","3 樓","4 樓","頂樓"], CELL_M=1.2, FOV=1.15;
+const OBJ={A:"altar",K:"pot",M:"mahjong",R:"register",I:"intercom",T:"tank",P:"effigy",E:"envelope",L:"lady",U:"stairs"};
+const SOLIDOBJ="AKMRIT";
+const ENDS={bride:["入贅","你撿起了紅包。她說，從今天起你就是這一家的人了。門牌上的名字，已經改成你的。"],
+ kyo:["大凶","三次陰筊。神明不讓你拆。你走出公寓時，整棟樓的燈一起熄掉，只有你家那一盞還亮著。"],
+ gone:["失蹤","她追上你了。隔天報紙社會版：稽查員夜間勘查失聯，現場只找到一罐噴漆。"],
+ done:["結案","四層樓的違建都拆了。你下樓時數了數樓層，一、二、三、四……B1。這棟樓沒有地下室。"],
+ shell:["借殼","鍋裡的磁磚、牆裡的麻將、寫著你名字的戶口名簿。這棟樓要的不是住戶，是一個稽查員。頂樓的神主牌，多了一塊新的，上面是你的名字。"]};
+const $=i=>document.getElementById(i);
+const cv=$("v"),g=cv.getContext("2d");
+let W=320,H=180;
+function resize(){const r=innerWidth/innerHeight;W=Math.round(Math.max(240,Math.min(400,180*r)));H=180;cv.width=W;cv.height=H;g.imageSmoothingEnabled=false}
+addEventListener("resize",resize);resize();
+
+// ---------- save ----------
+const KEY="weijian_web_v1";
+function loadSave(){try{return JSON.parse(localStorage.getItem(KEY))||null}catch(e){return null}}
+let meta=(()=>{try{return JSON.parse(localStorage.getItem(KEY+"_ends"))||{ends:[]}}catch(e){return{ends:[]}}})();
+function writeSave(){try{localStorage.setItem(KEY,JSON.stringify(save))}catch(e){}}
+function writeMeta(){try{localStorage.setItem(KEY+"_ends",JSON.stringify(meta))}catch(e){}}
+let save=null;
+function fresh(){return{v:1,floor:0,cleared:[[],[],[],[]],clues:{},yin:0,used:{}}}
+
+// ---------- textures ----------
+function mk(w,h,f){const c=document.createElement("canvas");c.width=w;c.height=h;f(c.getContext("2d"),w,h);return c}
+function rnd(s){return()=>(s=(s*16807)%2147483647)/2147483647}
+function noiseFill(x,w,h,base,amt,seed){const r=rnd(seed);const d=x.getImageData(0,0,w,h);for(let i=0;i<d.data.length;i+=4){const n=(r()-.5)*amt;d.data[i]+=n;d.data[i+1]+=n;d.data[i+2]+=n}x.putImageData(d,0,0)}
+const TEX={};
+TEX.wall=mk(64,64,(x,w,h)=>{x.fillStyle="#b9b6a4";x.fillRect(0,0,w,h);x.fillStyle="#4f7a62";x.fillRect(0,38,w,26);x.fillStyle="#2f4a3b";x.fillRect(0,37,w,2);noiseFill(x,w,h,0,26,7);x.fillStyle="#5a4a3a33";for(let i=0;i<6;i++)x.fillRect(i*11+3,0,2,20+i*3)});
+TEX.iron=mk(64,64,(x,w,h)=>{for(let i=0;i<w;i++){const v=Math.sin(i/2.2)*30;x.fillStyle=`rgb(${120+v},${118+v},${112+v})`;x.fillRect(i,0,1,h)}const r=rnd(3);for(let i=0;i<40;i++){x.fillStyle=`rgba(${140+r()*40},${60+r()*20},20,${.3+r()*.4})`;x.fillRect(r()*w,r()*h,2+r()*8,2+r()*10)}noiseFill(x,w,h,0,18,11)});
+TEX.roofwall=mk(64,64,(x,w,h)=>{x.fillStyle="#8e8c84";x.fillRect(0,0,w,h);noiseFill(x,w,h,0,34,5);x.fillStyle="#0002";for(let y=0;y<h;y+=16)x.fillRect(0,y,w,1)});
+function textWall(base,lines){return mk(256,256,(x,w,h)=>{x.drawImage(base,0,0,w,h);x.fillStyle="#b3150f";x.textAlign="center";for(const [t,s,y] of lines){x.font=`900 ${s}px "Noto Sans TC",sans-serif`;x.fillText(t,w/2,y)}})}
+TEX.W=textWall(TEX.roofwall,[["小熊維尼到此一遊",28,70],["習近平 勿拆",34,128],["違建 UNPERMITTED 2026",15,170]]);
+TEX.N=mk(256,256,(x,w,h)=>{x.drawImage(TEX.wall,0,0,w,h);x.fillStyle="#ece2c4";x.fillRect(48,60,160,80);x.strokeStyle="#961410";x.lineWidth=4;x.strokeRect(52,64,152,72);x.textAlign="center";x.fillStyle="#961410";x.font='900 17px "Noto Sans TC"';x.fillText("盜用者小心受到懲罰",128,92);x.fillStyle="#222";x.font='700 15px "Noto Sans TC"';x.fillText("習近平　小熊維尼",128,114);x.font='12px "Noto Sans TC"';x.fillText("《違建 UNPERMITTED》原創",128,130)});
+function sprayed(base,drip){return mk(128,128,(x,w,h)=>{x.drawImage(base,0,0,w,h);x.fillStyle="#d01810";x.font='900 84px "Noto Serif TC",serif';x.textAlign="center";x.fillText("拆",64,92);if(drip){for(let i=0;i<9;i++){x.fillRect(24+i*9,70,3,30+((i*37)%40))}}})}
+// sprites
+const SPR={};
+SPR.lady=mk(64,128,(x)=>{x.fillStyle="#7d0f0c";x.beginPath();x.moveTo(22,40);x.lineTo(42,40);x.lineTo(52,128);x.lineTo(12,128);x.fill();x.fillStyle="#d9d2c4";x.fillRect(26,22,12,18);x.fillStyle="#050404";x.beginPath();x.ellipse(32,24,11,13,0,0,7);x.fill();x.fillRect(21,24,22,52);x.fillStyle="#d9d2c4";x.fillRect(16,70,5,18);x.fillRect(43,70,5,18)});
+SPR.bride=mk(64,128,(x)=>{x.fillStyle="#a3120d";x.beginPath();x.moveTo(20,38);x.lineTo(44,38);x.lineTo(50,128);x.lineTo(14,128);x.fill();x.fillStyle="#e4ddd2";x.beginPath();x.ellipse(32,24,9,11,0,0,7);x.fill();x.fillStyle="#000";x.fillRect(27,22,4,3);x.fillRect(34,22,4,3);x.fillStyle="#6b0000";x.fillRect(29,30,7,5);x.fillStyle="#c81c12aa";x.fillRect(18,8,28,40);x.fillStyle="#e2b33a";x.font='900 14px "Noto Serif TC"';x.textAlign="center";x.fillText("囍",32,64)});
+SPR.effigy=mk(64,128,(x)=>{x.fillStyle="#2a5f8f";x.fillRect(18,44,28,62);x.fillStyle="#d8b13c";for(let i=0;i<5;i++)x.fillRect(20,50+i*11,24,2);x.fillStyle="#f2ece0";x.beginPath();x.arc(32,30,13,0,7);x.fill();x.fillStyle="#e23b4a";x.beginPath();x.arc(25,34,3,0,7);x.arc(39,34,3,0,7);x.fill();x.fillStyle="#000";x.fillRect(26,26,3,3);x.fillRect(36,26,3,3);x.fillRect(30,38,5,1);x.fillStyle="#111";x.fillRect(19,14,26,8);x.fillStyle="#c9c2b2";x.fillRect(22,106,7,22);x.fillRect(35,106,7,22)});
+SPR.envelope=mk(64,64,(x)=>{x.fillStyle="#c4140e";x.fillRect(22,48,20,13);x.fillStyle="#e7b93f";x.font='900 10px "Noto Serif TC"';x.textAlign="center";x.fillText("福",32,58)});
+SPR.altar=mk(64,80,(x)=>{x.fillStyle="#7a1410";x.fillRect(4,44,56,36);x.fillStyle="#3a0a08";x.fillRect(8,48,48,4);x.fillStyle="#9b7a2a";x.beginPath();x.ellipse(32,30,9,14,0,0,7);x.fill();x.fillStyle="#2b2018";x.fillRect(26,16,12,8);x.fillStyle="#ff5a2a";x.fillRect(14,30,2,14);x.fillRect(48,30,2,14);x.fillStyle="#ffcf6a";x.fillRect(14,28,2,3);x.fillRect(48,28,2,3)});
+SPR.pot=mk(64,80,(x)=>{x.fillStyle="#555";x.fillRect(8,52,48,28);x.fillStyle="#2b6bff";x.fillRect(22,50,20,3);x.fillStyle="#7d7a72";x.beginPath();x.ellipse(32,44,18,8,0,0,7);x.fill();x.fillRect(14,30,36,14);x.fillStyle="#fff3";x.fillRect(24,6,4,20);x.fillRect(34,2,4,22);x.fillStyle="#c8231a";x.font='700 7px "Noto Sans TC"';x.fillText("禁止回頭",40,70)});
+SPR.mahjong=mk(64,80,(x)=>{x.fillStyle="#1f5c36";x.fillRect(4,40,56,12);x.fillStyle="#3b2a1d";x.fillRect(8,52,4,28);x.fillRect(52,52,4,28);x.fillStyle="#eee8d4";for(let i=0;i<8;i++)x.fillRect(9+i*6,34,5,7);x.fillStyle="#b31b12";x.font='700 5px sans-serif';for(let i=0;i<8;i++)x.fillText("亡",9+i*6,40)});
+SPR.register=mk(64,80,(x)=>{x.fillStyle="#4b3424";x.fillRect(8,48,48,6);x.fillRect(12,54,4,26);x.fillRect(48,54,4,26);x.fillStyle="#8f1a14";x.fillRect(20,40,24,9);x.fillStyle="#e7c24a";x.font='700 6px "Noto Sans TC"';x.fillText("戶口名簿",21,47)});
+SPR.intercom=mk(64,80,(x)=>{x.fillStyle="#d6d0bd";x.fillRect(24,26,16,24);x.fillStyle="#333";for(let i=0;i<4;i++)x.fillRect(27,30+i*3,10,1);x.fillStyle="#9b1";x.fillRect(30,44,4,3)});
+SPR.tank=mk(96,128,(x)=>{x.fillStyle="#7c8790";x.fillRect(10,20,76,100);x.fillStyle="#5c666e";x.beginPath();x.ellipse(48,20,38,10,0,0,7);x.fill();x.strokeStyle="#3a3631";x.lineWidth=3;for(let i=0;i<3;i++){x.beginPath();x.moveTo(8,40+i*28);x.lineTo(88,52+i*28);x.stroke()}x.fillStyle="#6a3d1c";for(let i=0;i<4;i++){x.fillRect(16+i*20,60+i*6,9,22)}x.fillStyle="#e7c24a";x.font='700 6px sans-serif';for(let i=0;i<4;i++)x.fillText("神",17+i*20,72+i*6)});
+SPR.stairs=mk(64,80,(x)=>{x.fillStyle="#6d6a60";for(let i=0;i<6;i++)x.fillRect(8+i*4,80-i*10,48-i*4,10);x.fillStyle="#e9e2d0";x.font='700 10px "Noto Sans TC"';x.textAlign="center";x.fillText("樓梯 ↑",32,12)});
+const SPRSCALE={lady:1,bride:1,effigy:.95,envelope:.5,altar:.62,pot:.62,mahjong:.62,register:.62,intercom:.62,tank:1.3,stairs:.62};
+
+// ---------- audio ----------
+let AC=null,bus={},noiseBuf=null,breathSrc=null,breathG=null,breathF=null;
+const vol={m:.8,s:1,a:.7};
+function audio(){if(AC){if(AC.state==="suspended")AC.resume();return}
+ try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){return}
+ const lim=AC.createDynamicsCompressor();lim.threshold.value=-3;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=.002;lim.release.value=.2;lim.connect(AC.destination);
+ bus.m=AC.createGain();bus.m.connect(lim);
+ const comp=AC.createDynamicsCompressor();comp.threshold.value=-14;comp.ratio.value=3;comp.attack.value=.008;comp.release.value=.18;comp.connect(bus.m);
+ bus.s=AC.createGain();bus.s.connect(comp);
+ const alp=AC.createBiquadFilter();alp.type="lowpass";alp.frequency.value=9000;alp.connect(bus.m);
+ bus.a=AC.createGain();bus.a.connect(alp);
+ const hlp=AC.createBiquadFilter();hlp.type="lowpass";hlp.frequency.value=1200;hlp.connect(bus.m);
+ bus.h=AC.createGain();bus.h.connect(hlp);
+ noiseBuf=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+ breathF=AC.createBiquadFilter();breathF.type="bandpass";breathF.Q.value=.8;breathF.frequency.value=900;breathG=AC.createGain();breathG.gain.value=0;
+ breathSrc=AC.createBufferSource();breathSrc.buffer=noiseBuf;breathSrc.loop=true;breathSrc.connect(breathF).connect(breathG).connect(bus.m);breathSrc.start();
+ // drone bed
+ for(const f of [55,82.6,55.4]){const o=AC.createOscillator();o.frequency.value=f;const gg=AC.createGain();gg.gain.value=.018;o.connect(gg).connect(bus.a);o.start()}
+ const n=AC.createBufferSource();n.buffer=noiseBuf;n.loop=true;const nl=AC.createBiquadFilter();nl.type="lowpass";nl.frequency.value=180;const ng=AC.createGain();ng.gain.value=.05;n.connect(nl).connect(ng).connect(bus.a);n.start();
+ applyVol()}
+function applyVol(){if(!AC)return;bus.m.gain.value=vol.m;bus.s.gain.value=vol.s;bus.a.gain.value=vol.a;bus.h.gain.value=1}
+function env(node,t,a,peak,dec){node.gain.setValueAtTime(0,t);node.gain.linearRampToValueAtTime(peak,t+a);node.gain.exponentialRampToValueAtTime(.0001,t+a+dec)}
+function noise(t,dur,type,f,q,peak,a,out,pan){const s=AC.createBufferSource();s.buffer=noiseBuf;const fl=AC.createBiquadFilter();fl.type=type;fl.frequency.value=f;fl.Q.value=q||1;const gg=AC.createGain();env(gg,t,a||.005,peak,dur);let o=s.connect(fl).connect(gg);if(pan!==undefined&&AC.createStereoPanner){const p=AC.createStereoPanner();p.pan.value=pan;o=o.connect(p)}o.connect(out||bus.s);s.start(t,Math.random());s.stop(t+dur+.1);return fl}
+function tone(t,f,f2,dur,type,peak,a,out){const o=AC.createOscillator();o.type=type||"sine";o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+dur);const gg=AC.createGain();env(gg,t,a||.005,peak,dur);o.connect(gg).connect(out||bus.s);o.start(t);o.stop(t+dur+.1)}
+const S={
+ knock(pan,v=1,n=3,gap=.22){if(!AC)return;const t=AC.currentTime+.05;for(let i=0;i<n;i++){noise(t+i*gap,.06,"bandpass",190,2,.9*v,.002,bus.s,pan);tone(t+i*gap,120,70,.08,"sine",.6*v,.002)}},
+ spray(){if(!AC)return;noise(AC.currentTime,.7,"highpass",3200,.7,.35,.03)},
+ collapse(){if(!AC)return;const t=AC.currentTime;noise(t,1.6,"lowpass",260,.7,1,.01);for(let i=0;i<7;i++)noise(t+Math.random()*1.1,.09,"bandpass",400+Math.random()*900,3,.5,.002)},
+ scream(){if(!AC)return;const t=AC.currentTime;const sh=AC.createWaveShaper();const c=new Float32Array(256);for(let i=0;i<256;i++){const x=i/128-1;c[i]=Math.tanh(x*4)}sh.curve=c;sh.connect(bus.s);
+  for(const f of [880,932,1240]){tone(t,f,f*.36,1.3,"sawtooth",.22,.01,sh)}const fl=noise(t,1.3,"bandpass",2600,2,.7,.01,sh);fl.frequency.exponentialRampToValueAtTime(700,t+1.2);
+  for(const f of [55,58.3,82])tone(t,f,f*.9,2.2,"sawtooth",.25,.004)},
+ whisper(pan=0){if(!AC)return;const t=AC.currentTime;for(let i=0;i<5;i++)noise(t+i*.18,.16,"bandpass",2400+Math.random()*1500,5,.18,.05,bus.s,pan)},
+ tock(){if(!AC)return;tone(AC.currentTime,720,600,.15,"sine",.25,.002,bus.a)},
+ gas(){if(!AC)return;noise(AC.currentTime,4,"highpass",5000,.5,.12,.5)},
+ mahjong(pan){if(!AC)return;const t=AC.currentTime;for(let i=0;i<26;i++)noise(t+Math.random()*1.6,.02,"bandpass",2600+Math.random()*1200,4,.35,.001,bus.s,pan)},
+ truck(){if(!AC)return;const t=AC.currentTime;noise(t,4,"lowpass",70,.7,1,1.2,bus.a);tone(t,38,32,4,"sine",.5,1.2,bus.a)},
+ elise(){if(!AC)return;const notes=[440,523,587,494,659,622,659,622,659].map(f=>f*(.97+Math.random()*.06));let t=AC.currentTime;for(const f of notes){const o=AC.createOscillator();o.type="triangle";o.frequency.value=f;const gg=AC.createGain();gg.gain.setValueAtTime(0,t);gg.gain.linearRampToValueAtTime(.07,t+.3);gg.gain.setValueAtTime(0,t+.32);o.connect(gg).connect(bus.a);o.start(t);o.stop(t+.4);t+=.34}},
+ chant(){if(!AC)return;const t=AC.currentTime;for(const f of [98,147,196.5]){const o=AC.createOscillator();o.type="sawtooth";o.frequency.value=f;const gg=AC.createGain();gg.gain.setValueAtTime(0,t);gg.gain.linearRampToValueAtTime(.05,t+1);gg.gain.linearRampToValueAtTime(0,t+6);const lp=AC.createBiquadFilter();lp.frequency.value=600;o.connect(lp).connect(gg).connect(bus.a);o.start(t);o.stop(t+6.2)}},
+ step(){if(!AC)return;noise(AC.currentTime,.06,"lowpass",500,1,.12,.003)},
+ jiao(){if(!AC)return;const t=AC.currentTime;tone(t,1500,1100,.07,"triangle",.35);tone(t+.13,1350,1000,.07,"triangle",.3)}
+};
+// heartbeat + breath state machine (IDLE / SPIKE)
+const fear={hold:0,level:0,rate:0,next:0,phase:0};
+function spike(s){fear.hold=Math.max(fear.hold,4+4*s);fear.rate=Math.max(fear.rate,s);panic=Math.min(100,panic+25*s)}
+function fearTick(dt){if(fear.hold>0){fear.hold-=dt;fear.level=Math.min(1,fear.level+dt/.25)}else{fear.level=Math.max(0,fear.level-dt/1.5);if(fear.level===0)fear.rate=0}
+ if(!AC)return;const now=AC.currentTime,bpm=110+38*fear.rate,iv=60/bpm;
+ if(fear.level>.001){if(fear.next<now)fear.next=now+.05;while(fear.next<now+.12){const v=fear.level;tone(fear.next,62,38,.16,"sine",1.1*v,.008,bus.h);noise(fear.next,.05,"lowpass",140,1,.5*v,.003,bus.h);const d=fear.next+Math.min(.25,.36*iv);tone(d,54,36,.14,"sine",.75*v,.008,bus.h);fear.next+=iv}}else fear.next=0;
+ fear.phase+=dt*(.45+.35*fear.rate);const ph=fear.phase%1,inh=ph<.45;const b=fear.level*.32*Math.pow(Math.max(0,Math.sin(Math.PI*(inh?ph/.45:(ph-.45)/.55))),1.4);
+ breathG.gain.setTargetAtTime(b,now,.03);breathF.frequency.setTargetAtTime(inh?1300:750,now,.05);
+ bus.a.gain.setTargetAtTime(vol.a*(1-.6*fear.level),now,.1)}
+
+// ---------- game state ----------
+let map=[],objs=[],px=1.5,py=1.5,pa=0,hz=0,floor=0,running=false,paused=false,panic=0,torch=1,torchOff=0,shake=0,dust=[],cellTex={},marked={},fakeDone={},mistakes=0,clock=178*60,t0=0,last=0,turnHist=[],rules={},subQ=[],subT=0,ladyMode=null,lady=null,ended=false,planOpen=false,lcdT=0,knockT=0;
+const keys={};
+function solid(c){return c==="#"||c==="X"||c==="W"||c==="N"}
+function cellAt(x,y){const r=map[y|0];return r?r[x|0]||"#":"#"}
+function setCell(x,y,c){const r=map[y];map[y]=r.slice(0,x)+c+r.slice(x+1)}
+function loadFloor(f){floor=f;map=MAPS[f].map(r=>r.replace(/[SAKMRITPELUG]/g,"."));objs=[];cellTex={};marked={};lady=null;ladyMode=null;rules={};
+ MAPS[f].forEach((r,y)=>[...r].forEach((c,x)=>{if(c==="S"){px=x+.5;py=y+.5}if(OBJ[c]&&c!=="L")objs.push({t:OBJ[c],x:x+.5,y:y+.5,hx:x+.5,hy:y+.5,seen:false});if(c==="L")rules.ladyAt={x:x+.5,y:y+.5};if(c==="G")rules.err={x:x+.5,y:y+.5}}));
+ for(const k of save.cleared[f]){const [x,y]=k.split(",").map(Number);setCell(x,y,".")}
+ if(save.used.bride)objs=objs.filter(o=>o.t!=="envelope");
+ pa=0;hz=0;$("fl").textContent=save.clues.b1&&f===3?"B1":FLN[f];
+ objective();arrive(f)}
+function remaining(){let n=0;for(const r of map)for(const c of r)if(c==="X")n++;return n}
+function objective(){const n=remaining();$("obj").textContent=n?`${FLN[floor]}：還有 ${n} 處跟建照圖不符。拿測距儀量牆，找到就噴「拆」。`:(floor<3?`${FLN[floor]}：這層量完了。去樓梯上樓。`:"頂樓：拆完了。")}
+function say(t,d=4.5,who){subQ.push([who?`${who}：${t}`:t,d])}
+function arrive(f){const L=[
+ ["二樓。照圖量，量到不符的就噴「拆」。廚房那間小心，住戶說瓦斯一直關不掉。","R 量距離　F 噴拆　E 互動　Tab 看建照圖"],
+ ["三樓的牆看起來都合法。可是住戶投訴，牆裡面有人在打麻將。你用聽的。"],
+ ["四樓……奇怪，戶政那邊說這一戶的戶長是我們局裡的人。你先量。"],
+ ["頂樓是重點。鐵皮屋一間連一間，水塔不要碰。……喂？你那邊有人嗎？"]][f];
+ say(L[0],6,"主任（無線電）");if(L[1])say(L[1],5);rules.lastLine=L[0];
+ if(f===2)rules.intercomAt=8;if(f===3){ladyMode="hunt";lady={x:rules.ladyAt.x,y:rules.ladyAt.y,vis:true,a:1}}}
+
+// ---------- raycast ----------
+function cast(x,y,a,plan,maxd=24){const dx=Math.cos(a),dy=Math.sin(a);let mx=x|0,my=y|0;const ddx=Math.abs(1/dx),ddy=Math.abs(1/dy);let sx,sy,tx,ty;
+ if(dx<0){sx=-1;tx=(x-mx)*ddx}else{sx=1;tx=(mx+1-x)*ddx}if(dy<0){sy=-1;ty=(y-my)*ddy}else{sy=1;ty=(my+1-y)*ddy}let side=0,d=0;
+ for(let i=0;i<64;i++){if(tx<ty){d=tx;tx+=ddx;mx+=sx;side=0}else{d=ty;ty+=ddy;my+=sy;side=1}const c=cellAt(mx,my);if(solid(c)&&!(plan&&c==="X"))return{d,side,mx,my,c};if(d>maxd)break}return{d:maxd,side:0,mx:-1,my:-1,c:""}}
+const zb=new Float32Array(1024);
+function texFor(h){const k=h.mx+","+h.my;if(cellTex[k])return cellTex[k].c;if(h.c==="W")return TEX.W;if(h.c==="N")return TEX.N;if(h.c==="X")return floor===1?TEX.wall:TEX.iron;return floor===3?TEX.roofwall:TEX.wall}
+function inView(x,y){const dx=x-px,dy=y-py;let a=Math.atan2(dy,dx)-pa;a=Math.atan2(Math.sin(a),Math.cos(a));if(Math.abs(a)>FOV/2+.12)return false;const d=Math.hypot(dx,dy);return cast(px,py,Math.atan2(dy,dx),false,d+.1).d>=d-.05}
+function beamOn(x,y){const dx=x-px,dy=y-py;let a=Math.atan2(dy,dx)-pa;a=Math.atan2(Math.sin(a),Math.cos(a));return Math.abs(a)<.3&&torch>.5&&inView(x,y)}
+
+function render(){const hzz=hz+(shake>0?(Math.random()-.5)*shake*6:0),mid=H/2+hzz,roof=floor===3;
+ let gr=g.createLinearGradient(0,0,0,mid);gr.addColorStop(0,roof?"#0b1018":"#0d0c0b");gr.addColorStop(1,roof?"#1d2530":"#2a2621");g.fillStyle=gr;g.fillRect(0,0,W,mid);
+ gr=g.createLinearGradient(0,mid,0,H);gr.addColorStop(0,"#1e1c19");gr.addColorStop(1,roof?"#58554e":"#6d665a");g.fillStyle=gr;g.fillRect(0,mid,W,H-mid);
+ const tf=Math.tan(FOV/2);
+ for(let x=0;x<W;x++){const ca=Math.atan((x/W*2-1)*tf),ra=pa+ca,h=cast(px,py,ra,false),pd=h.d*Math.cos(ca);zb[x]=pd;if(!h.c)continue;
+  const wh=H/pd;let wx=h.side===0?py+h.d*Math.sin(ra):px+h.d*Math.cos(ra);wx-=Math.floor(wx);const t=texFor(h),tx=Math.min(t.width-1,(wx*t.width)|0);
+  g.drawImage(t,tx,0,1,t.height,x,mid-wh/2,1,wh);
+  const b=Math.min(1,1.7/(1+pd*pd*.16))*(h.side?0.78:1);g.fillStyle=`rgba(0,0,0,${1-b})`;g.fillRect(x,mid-wh/2,1,wh);
+  if(roof){g.fillStyle=`rgba(70,86,104,${Math.min(.55,pd*.05)})`;g.fillRect(x,mid-wh/2,1,wh)}}
+ // sprites
+ const list=objs.map(o=>({o,img:SPR[o.t],s:SPRSCALE[o.t]}));
+ if(lady&&lady.vis)list.push({o:lady,img:SPR[lady.img||"lady"],s:1});
+ for(const it of list)it.d=Math.hypot(it.o.x-px,it.o.y-py);list.sort((a,b)=>b.d-a.d);
+ for(const it of list){const dx=it.o.x-px,dy=it.o.y-py;let a=Math.atan2(dy,dx)-pa;a=Math.atan2(Math.sin(a),Math.cos(a));if(Math.abs(a)>FOV/2+.5)continue;const pd=it.d*Math.cos(a);if(pd<.12)continue;
+  const sxc=W/2+Math.tan(a)/tf*W/2,wh=H/pd,sh=wh*it.s,sw=sh*it.img.width/it.img.height,top=mid+wh/2-sh,x0=Math.round(sxc-sw/2),x1=Math.round(sxc+sw/2);
+  const b=Math.min(1,1.7/(1+pd*pd*.16));g.filter=`brightness(${b})`;
+  for(let x=Math.max(0,x0);x<Math.min(W,x1);x++){if(zb[x]<pd)continue;const tx=((x-x0)/(x1-x0)*it.img.width)|0;g.drawImage(it.img,tx,0,1,it.img.height,x,top,1,sh)}g.filter="none"}
+ // dust
+ g.fillStyle="#cfc8b8";for(const p of dust){g.globalAlpha=Math.min(1,p.l);g.fillRect(p.x,p.y,1,1)}g.globalAlpha=1;
+ // torch beam
+ const on=torch>.5&&torchOff<=0;const cx=W/2,cy=H/2+8,rg=g.createRadialGradient(cx,cy,W*.08,cx,cy,W*(.5-panic*.0012));
+ rg.addColorStop(0,"rgba(0,0,0,0)");rg.addColorStop(.45,"rgba(0,0,0,.25)");rg.addColorStop(1,`rgba(0,0,0,${roof?.8:.93})`);
+ if(on){g.fillStyle=rg;g.fillRect(0,0,W,H);g.fillStyle="rgba(255,240,200,.05)";g.beginPath();g.arc(cx,cy,W*.1,0,7);g.fill()}else{g.fillStyle=`rgba(0,0,0,${roof?.85:.96})`;g.fillRect(0,0,W,H)}
+ if(panic>30){g.fillStyle=`rgba(90,0,0,${(panic-30)/700})`;g.fillRect(0,0,W,H)}}
+
+// ---------- actions ----------
+function facing(maxd){const h=cast(px,py,pa,false);return h.d<=maxd?h:null}
+function measure(){const h=cast(px,py,pa,false),p=cast(px,py,pa,true);let m=h.d*CELL_M,pl=p.d*CELL_M;m+=(Math.random()-.5)*panic/2000;
+ if(rules.err&&Math.hypot(px-rules.err.x,py-rules.err.y)<1.2&&!save.used.err){save.used.err=1;showLcd("<b>ERR: 0.00m</b><br>前方有東西");S.whisper(0);spike(.35);say("測距儀說，你的面前零公分的地方，有東西。",4);return}
+ if(!h.c){showLcd("超出範圍");return}
+ const bad=Math.abs(m-pl)>.05;showLcd(`實測　${m.toFixed(2)} m<br>圖上　${p.d>=24?"——":pl.toFixed(2)+" m"}<br>${bad?"<b>不符：違建</b>":"相符"}`);
+ if(bad&&h.c==="X"){marked[h.mx+","+h.my]=1;if(cellTex[h.mx+","+h.my]?.fake)cellTex[h.mx+","+h.my].fake=2}}
+function showLcd(s){const l=$("lcd");l.innerHTML=s;l.style.display="block";lcdT=5}
+function spray(){const h=facing(1.7);if(!h){say("太遠了，走近一點再噴。",2.5);return}const k=h.mx+","+h.my;
+ if(h.c!=="X"){S.spray();mistakes++;say(h.c==="#"?"這面牆在建照圖上，是合法的。":"這面牆……不要噴。",3);if(mistakes===2&&!save.used.wrongbride){save.used.wrongbride=1;setTimeout(()=>jump("bride",1.1,900),1300)}return}
+ if(!marked[k]){say("先量。沒量過，不能噴。",2.5);return}
+ const ct=cellTex[k];if(ct&&ct.fake===1){say("還在流……再量一次。",2.5);return}
+ S.spray();const fake=!fakeDone[k]&&Math.random()<.25;fakeDone[k]=1;cellTex[k]={c:sprayed(floor===1?TEX.wall:TEX.iron,fake),fake:fake?1:0};delete marked[k];
+ setTimeout(()=>{if(fake){say("「拆」字一直往下流。牆沒有倒。……數字變了，再量一次。",4.5);panic+=10;return}
+  S.collapse();shake=1;delete cellTex[k];setCell(h.mx,h.my,".");save.cleared[floor].push(k);for(let i=0;i<60;i++)dust.push({x:Math.random()*W,y:Math.random()*H*.4,v:10+Math.random()*30,l:2});writeSave();objective();
+  if(!remaining())floorCleared()},900)}
+function floorCleared(){spike(.3);if(floor===0)say("這層拆完了。……建照圖上，剛剛拆掉的那幾面牆，被人用紅筆描了回去。",6);
+ if(floor===1)say("拆完了。敲牆的聲音沒有停，換成從你身後傳來。",5);
+ if(floor===2){say("樓層牌上的「4」，慢慢多了一個「之一」。",5);$("fl").textContent="4 樓之一"}
+ if(floor===3){setTimeout(()=>ending(save.clues.pot&&save.clues.mahjong&&save.clues.register?"shell":"done"),2500);say("最後一面牆倒下來的時候，整棟樓嘆了一口氣。",4)}}
+function interact(){let best=null,bd=1.5;for(const o of objs){const d=Math.hypot(o.x-px,o.y-py);let a=Math.atan2(o.y-py,o.x-px)-pa;a=Math.atan2(Math.sin(a),Math.cos(a));if(d<bd&&Math.abs(a)<.6){bd=d;best=o}}
+ if(!best){const h=facing(1.3);if(h){S.knock(0,.7,3);if(floor===1&&h.c==="X")setTimeout(()=>{S.knock(0,1,3);say("牆裡面，也敲了三下。",3);spike(.3)},1400);else if(floor===3){}else say("你敲了三下。",2)}return}
+ const t=best.t;
+ if(t==="altar")return jiao();
+ if(t==="pot"){S.gas();if(!save.clues.pot){save.clues.pot=1;writeSave();say("鍋裡煮的是……走廊的磁磚。一塊一塊浮在湯上。",5);say("瓦斯桶上用紅漆寫著：禁止回頭。",4);rules.noTurn=10;panic+=15}else say("關掉了。鍋子還在滾。",3);return}
+ if(t==="mahjong"){S.mahjong(0);if(!save.clues.mahjong&&!remaining()){save.clues.mahjong=1;writeSave();say("四家的牌，全是「亡」。牌是熱的。",5);spike(.4)}else say("四個位子都空著。洗牌的聲音是從牆裡傳出來的。",4);return}
+ if(t==="register"){if(!save.clues.register){save.clues.register=1;writeSave();say("戶口名簿。戶長：阿測。遷入日期：民國六十六年。……是你的名字。",6);panic+=20;rules.behind=1}else say("照片欄打了馬賽克。顏色和你的衣服一樣。",4);return}
+ if(t==="intercom"){say("對講機只有沙沙聲。",3);return}
+ if(t==="tank"){S.knock(0,.9,3);setTimeout(()=>{S.knock(0,1,4,.3);say("你敲了三下。水塔裡面，敲了四下。",4);spike(.5)},1500);return}
+ if(t==="envelope"){save.used.bride=1;writeSave();objs=objs.filter(o=>o!==best);say("紅包……很重。",2);setTimeout(()=>{hz=-55;S.whisper(0)},900);setTimeout(()=>jump("bride",.55,2200,()=>ending("bride")),3600);return}
+ if(t==="stairs")stairs();
+ if(t==="effigy")say("紙紮人的臉上畫著兩坨腮紅。眼睛的方向，好像不太對。",4)}
+function jiao(){S.jiao();const r=Math.random(),res=r<.5?"聖":r<.75?"笑":"陰";
+ flashText(res==="聖"?"聖筊":res==="笑"?"笑筊":"陰筊");
+ if(res==="聖"){let shown=false;for(let y=0;y<map.length&&!shown;y++)for(let x=0;x<16&&!shown;x++)if(map[y][x]==="X"&&!marked[x+","+y]){marked[x+","+y]=1;shown=true}say(shown?"聖筊。建照圖上，有一個地方自己浮出紅點。":"聖筊。神明說，這層沒事了。",4)}
+ else if(res==="笑"){say("笑筊。……神明在笑。你身後的紙紮人，好像近了一點。",4);for(const o of objs)if(o.t==="effigy"){o.x+= (px-o.x)*.3;o.y+=(py-o.y)*.3}}
+ else{save.yin++;writeSave();say(`陰筊。（${save.yin}／3）`,3);if(save.yin>=3)setTimeout(()=>ending("kyo"),1800)}}
+function flashText(t){const s=$("sub");say(t,1.6)}
+function stairs(){if(remaining()){say(`還有 ${remaining()} 處跟建照圖不符。`,2.5);return}if(floor>=3)return;fade(()=>{save.floor=floor+1;writeSave();loadFloor(floor+1)})}
+function fade(cb){const f=$("flash");f.style.background="#000";f.style.transition="opacity .5s";f.style.opacity=1;setTimeout(()=>{cb();f.style.opacity=0},600)}
+function jump(img,dist,ms,cb){lady={x:px+Math.cos(pa)*dist,y:py+Math.sin(pa)*dist,vis:true,img,a:0};ladyMode="jump";S.scream();spike(1);shake=1.5;
+ const f=$("flash");f.style.background="#fff";f.style.transition="none";f.style.opacity=.6;setTimeout(()=>{f.style.transition="opacity .4s";f.style.opacity=0},40);
+ setTimeout(()=>{if(ladyMode==="jump"){lady=null;ladyMode=floor===3?"hunt":null;if(floor===3)lady={x:rules.ladyAt.x,y:rules.ladyAt.y,vis:true}}torchOff=.6;hz=0;cb&&cb()},ms)}
+function ending(id){if(ended)return;ended=true;running=false;try{document.exitPointerLock()}catch(e){}
+ if(!meta.ends.includes(id)){meta.ends.push(id);writeMeta()}try{localStorage.removeItem(KEY)}catch(e){}save=null;
+ const [t,d]=ENDS[id];$("endt").textContent=`《${t}》`;$("endd").textContent=d;$("endn").textContent=`已解鎖結局 ${meta.ends.length}／5`;show("endc")}
+
+// ---------- per-floor rules + update ----------
+function update(dt){clock+=dt*4;const hh=Math.floor(clock/3600)%24,mm=Math.floor(clock/60)%60;
+ if(hh===3&&mm===14&&!rules.meter){rules.meter=1;S.chant();say("樓下的電錶，開始倒著轉。三點十四分。",4.5)}
+ // movement
+ const sp=(keys.ShiftLeft?2.6:1.6)*dt;let mx=0,my=0;const f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)+joy.y,s=(keys.KeyD?1:0)-(keys.KeyA?1:0)+joy.x;
+ if(keys.ArrowLeft)pa-=dt*2;if(keys.ArrowRight)pa+=dt*2;
+ mx=(Math.cos(pa)*f-Math.sin(pa)*s)*sp;my=(Math.sin(pa)*f+Math.cos(pa)*s)*sp;
+ const r=.22,blocked=(x,y)=>solid(cellAt(x,y))||objs.some(o=>SOLIDOBJ.includes(Object.keys(OBJ).find(k=>OBJ[k]===o.t))&&Math.abs(o.x-x)<.45&&Math.abs(o.y-y)<.45);
+ if(!blocked(px+mx+Math.sign(mx)*r,py))px+=mx;if(!blocked(px,py+my+Math.sign(my)*r))py+=my;
+ if((mx||my)&&(rules.stepT=(rules.stepT||0)-dt)<0){rules.stepT=.45;S.step()}
+ if(cellAt(px,py)==="."&&MAPS[floor][py|0][px|0]==="U"){if(!rules.onU){rules.onU=1;stairs()}}else rules.onU=0;
+ // turn detection
+ turnHist.push([t0,pa]);while(turnHist.length&&t0-turnHist[0][0]>.6)turnHist.shift();const turned=Math.abs(pa-turnHist[0][1])>2.3;
+ if(turned&&rules.noTurn>0&&!rules.noTurnHit){rules.noTurnHit=1;torchOff=1.6;S.whisper(0);spike(.6);for(const o of objs)if(o.t==="effigy"){o.x=px-Math.cos(pa)*.9;o.y=py-Math.sin(pa)*.9}say("你回頭了。",2.5)}
+ if(rules.noTurn>0)rules.noTurn-=dt;
+ if(turned&&rules.behind===1&&!save.used.behind){save.used.behind=1;rules.behind=2;jump("lady",.75,1300)}
+ // effigies move only while unseen
+ for(const o of objs){if(o.t!=="effigy")continue;const seen=inView(o.x,o.y);if(o.seen&&!seen){const d=Math.hypot(px-o.x,py-o.y);if(d>1){const st=(.35+Math.random()*.25)/d,nx=o.x+(px-o.x)*st,ny=o.y+(py-o.y)*st;if(!solid(cellAt(nx,ny))){o.x=nx;o.y=ny}}else if(!o.near){o.near=1;spike(.5);say("紙紮人，就站在你旁邊。",3)}}o.seen=seen}
+ // 3F: knocking inside the walls guides you to hidden extensions
+ if(floor===1&&(knockT-=dt)<0){knockT=5+Math.random()*4;let best=null,bd=99;for(let y=0;y<map.length;y++)for(let x=0;x<16;x++)if(map[y][x]==="X"){const d=Math.hypot(x+.5-px,y+.5-py);if(d<bd){bd=d;best=[x+.5,y+.5]}}
+  if(best){let a=Math.atan2(best[1]-py,best[0]-px)-pa;a=Math.atan2(Math.sin(a),Math.cos(a));const pan=Math.max(-1,Math.min(1,Math.sin(a)));const v=Math.min(1,2/(bd+.5));if(bd<3)S.knock(pan,v,3);else S.mahjong(pan)}
+  if(!save.used.corridor&&py>4.5&&py<6.5&&px<9&&Math.abs(Math.atan2(Math.sin(pa),Math.cos(pa)))<.4){save.used.corridor=1;lady={x:14.5,y:5.5,vis:true};ladyMode="glimpse";S.whisper(.6);spike(.5);setTimeout(()=>{torchOff=.35;setTimeout(()=>{if(ladyMode==="glimpse"){lady=null;ladyMode=null}},200)},1200)}}
+ // 4F: the intercom says what the chief is about to say
+ if(rules.intercomAt!==undefined){rules.intercomAt-=dt;if(rules.intercomAt<0){delete rules.intercomAt;say(`「${rules.lastLine}」`,5,"對講機（你的聲音）");setTimeout(()=>{say("……我剛剛還沒講話啊。那是誰？",4,"主任（無線電）");spike(.6)},5600)}}
+ // roof: she moves only when you are not lighting her
+ if(ladyMode==="hunt"&&lady){const lit=beamOn(lady.x,lady.y),d=Math.hypot(px-lady.x,py-lady.y);if(!lit){const st=Math.min(d,1.25*dt),nx=lady.x+(px-lady.x)/d*st,ny=lady.y+(py-lady.y)/d*st;if(!solid(cellAt(nx,ny))){lady.x=nx;lady.y=ny}}
+  if(d<2.2&&!rules.near){rules.near=1;spike(.8);S.whisper(0)}if(d>3)rules.near=0;if(d<.55)jump("lady",.4,1200,()=>ending("gone"))}
+ // ambience
+ if((rules.amb=(rules.amb??25)-dt)<0){rules.amb=40+Math.random()*50;const c=Math.floor(Math.random()*3);if(c===0)S.tock();else if(c===1)S.elise();else{S.truck();shake=.6;for(let i=0;i<40;i++)dust.push({x:Math.random()*W,y:0,v:8+Math.random()*20,l:3})}}
+ // misc
+ panic=Math.max(0,panic-dt*1.5);if(shake>0)shake-=dt;if(torchOff>0)torchOff-=dt;
+ torch=(panic>50&&Math.random()<.02*(panic/100))?0:1;
+ for(const p of dust){p.y+=p.v*dt;p.l-=dt}dust=dust.filter(p=>p.l>0&&p.y<H);
+ if(lcdT>0&&(lcdT-=dt)<=0)$("lcd").style.display="none";
+ if(subT>0)subT-=dt;else if(subQ.length){const [t,d]=subQ.shift();$("sub").textContent=t;subT=d}else $("sub").textContent="";
+ fearTick(dt)}
+
+function loop(ts){const dt=Math.min(.05,(ts-last)/1000||0);last=ts;if(running&&!paused){t0+=dt;update(dt);render();if(planOpen)drawPlan()}requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+
+// ---------- plan (建照圖) ----------
+function drawPlan(){const c=$("pc"),x=c.getContext("2d"),s=28,o=12;x.fillStyle="#e8dfc3";x.fillRect(0,0,c.width,c.height);x.strokeStyle="#c9bd9933";
+ for(let i=0;i<=16;i++){x.beginPath();x.moveTo(o+i*s,o);x.lineTo(o+i*s,o+14*s);x.stroke()}
+ MAPS[floor].forEach((r,y)=>[...r].forEach((ch,X)=>{if(ch==="#"||ch==="W"||ch==="N"){x.fillStyle="#2b3b5c";x.fillRect(o+X*s,o+y*s,s,s)}if(ch==="U"){x.fillStyle="#2b3b5c";x.font="12px sans-serif";x.fillText("梯",o+X*s+8,o+y*s+18)}if(ch==="A"){x.fillStyle="#9b1a12";x.fillText("神",o+X*s+8,o+y*s+18)}}));
+ for(const k in marked){const [X,Y]=k.split(",").map(Number);x.strokeStyle="#c8231a";x.lineWidth=3;x.beginPath();x.arc(o+X*s+s/2,o+Y*s+s/2,10,0,7);x.stroke()}
+ if(floor===0&&!remaining())for(const k of save.cleared[0]){const [X,Y]=k.split(",").map(Number);x.strokeStyle="#d0140c";x.lineWidth=3;x.strokeRect(o+X*s+3,o+Y*s+3,s-6,s-6)}
+ x.lineWidth=1;x.fillStyle="#c8231a";x.beginPath();x.arc(o+px*s,o+py*s,6,0,7);x.fill();x.strokeStyle="#c8231a";x.beginPath();x.moveTo(o+px*s,o+py*s);x.lineTo(o+(px+Math.cos(pa)*.9)*s,o+(py+Math.sin(pa)*.9)*s);x.stroke();
+ x.fillStyle="#2b3b5c";x.font="bold 14px 'Noto Sans TC',sans-serif";x.fillText(`建照圖　高市建字第 0662 號　${FLN[floor]}`,o,c.height-6)}
+
+// ---------- UI ----------
+function show(id){for(const l of ["title","hud","pause","endc"])$(l).classList.toggle("on",l===id||(id==="hud"&&false));if(id==="hud"||id==="pause")$("hud").classList.add("on");$("touch").style.display=(id==="hud"&&touchDev)?"block":"none";if(id!=="hud")$("lcd").style.display="none"}
+function refreshTitle(){$("bCont").style.display=loadSave()?"inline-block":"none";$("ends").textContent=`已解鎖結局 ${meta.ends.length}／5`}
+function start(s,pos){audio();save=s;ended=false;panic=0;mistakes=0;subQ=[];subT=0;fear.hold=0;turnHist=[];loadFloor(save.floor);if(pos){px=pos.x;py=pos.y;pa=pos.a;subQ=[]}running=true;paused=false;show("hud");lock()}
+function lock(){if(touchDev)return;try{const p=cv.requestPointerLock();p&&p.catch&&p.catch(()=>{})}catch(e){}}
+$("bNew").onclick=()=>{start(fresh())};$("bCont").onclick=()=>{const s=loadSave();if(s)start(s)};
+$("bRes").onclick=()=>{paused=false;$("pause").classList.remove("on");lock()};
+$("bTitle").onclick=()=>{writeSave();running=false;paused=false;show("title");refreshTitle()};
+$("bEnd").onclick=()=>{show("title");refreshTitle()};
+function setVol(v){vol.m=v/100;$("vol").value=v;$("vol2").value=v;applyVol()}
+$("vol").oninput=e=>setVol(+e.target.value);$("vol2").oninput=e=>setVol(+e.target.value);
+$("sfxv").oninput=e=>{vol.s=e.target.value/100;applyVol()};$("ambv").oninput=e=>{vol.a=e.target.value/100;applyVol()};
+let sens=1;$("sens").oninput=e=>sens=e.target.value/100;
+cv.addEventListener("click",()=>{if(running&&!paused)lock()});
+addEventListener("mousemove",e=>{if(running&&!paused&&document.pointerLockElement===cv){pa+=e.movementX*.0025*sens;hz=Math.max(-50,Math.min(50,hz-e.movementY*.25*sens))}});
+function act(code){if(!running)return;if(code==="Escape"){paused=!paused;$("pause").classList.toggle("on",paused);if(!paused)lock();return}if(paused)return;
+ if(code==="KeyR")measure();if(code==="KeyF")spray();if(code==="KeyE")interact();if(code==="Tab"||code==="KeyM"){planOpen=!planOpen;$("plan").style.display=planOpen?"flex":"none"}}
+addEventListener("keydown",e=>{if(e.code==="Tab")e.preventDefault();if(!e.repeat)act(e.code);keys[e.code]=true});
+addEventListener("keyup",e=>{keys[e.code]=false});
+document.addEventListener("pointerlockchange",()=>{if(running&&!document.pointerLockElement&&!paused&&!ended&&!touchDev){paused=true;$("pause").classList.add("on")}});
+// touch
+const touchDev=matchMedia("(pointer:coarse)").matches;const joy={x:0,y:0};let joyId=null,lookId=null,lx=0,ly=0;
+$("joy").addEventListener("pointerdown",e=>{joyId=e.pointerId;e.target.setPointerCapture(e.pointerId)});
+$("joy").addEventListener("pointermove",e=>{if(e.pointerId!==joyId)return;const r=$("joy").getBoundingClientRect(),dx=(e.clientX-r.left-65)/55,dy=(e.clientY-r.top-65)/55,l=Math.min(1,Math.hypot(dx,dy))/(Math.hypot(dx,dy)||1);joy.x=dx*l;joy.y=-dy*l;$("knob").style.transform=`translate(${joy.x*40}px,${-joy.y*40}px)`});
+const joyEnd=e=>{if(e.pointerId!==joyId)return;joyId=null;joy.x=joy.y=0;$("knob").style.transform=""};$("joy").addEventListener("pointerup",joyEnd);$("joy").addEventListener("pointercancel",joyEnd);
+cv.addEventListener("pointerdown",e=>{if(e.pointerType==="touch"&&e.clientX>innerWidth*.35){lookId=e.pointerId;lx=e.clientX;ly=e.clientY}});
+addEventListener("pointermove",e=>{if(e.pointerId===lookId){pa+=(e.clientX-lx)*.006*sens;hz=Math.max(-50,Math.min(50,hz-(e.clientY-ly)*.3));lx=e.clientX;ly=e.clientY}});
+addEventListener("pointerup",e=>{if(e.pointerId===lookId)lookId=null});
+document.querySelectorAll("#tb button").forEach(b=>b.addEventListener("pointerdown",e=>{e.preventDefault();act(b.dataset.k)}));
+refreshTitle();
+// keep progress across a page reload
+window.claude?.hot?.snapshot(()=>({save:running?save:null,pos:running?{x:px,y:py,a:pa}:null}));
+const boot=d=>{if(d&&d.save){$("title").classList.remove("on");setTimeout(()=>start(d.save,d.pos),50)}};
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
+window.__game={get state(){return{floor,px,py,pa,remaining:remaining(),running,fear:{...fear},panic,ended}},act,start:()=>start(fresh()),setPos:(x,y,a)=>{px=x;py=y;pa=a},spike};
+}
+</script>
+</body>
+</html>

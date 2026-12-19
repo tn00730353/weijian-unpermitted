@@ -119,6 +119,9 @@ func _process(dt: float) -> void:
 
 func _bump(a: float) -> void:
 	unease = clampf(unease + a, 0.0, 1.0)
+	# a real scare (not the slow build-up) sets the heart pounding
+	if a >= 0.15 and building.player and building.player.has_method("spike"):
+		building.player.spike(a)
 
 ## Is a point on screen and not behind a wall?
 func _seen(p: Node3D, at: Vector3, cone: float = 0.55) -> bool:
@@ -718,7 +721,6 @@ func _update_bride(p: Node3D, dt: float) -> void:
 			_jump(p)
 			return
 		p.flash_out(0.55)
-		building.play_2d("Heartbeat", -2.0, 1.2)
 		_bump(0.2)
 		get_tree().create_timer(0.3).timeout.connect(func() -> void:
 			if bride == null:

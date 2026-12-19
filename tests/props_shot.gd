@@ -39,6 +39,12 @@ func _initialize() -> void:
 		"bedpillow": [b.G(760, b.UY(1, 300), z + 110), b.G(960, b.UY(1, 395), z + 45)],
 		"bed2": [b.G(1500, b.UY(-1, 260), z + 140), b.G(1670, b.UY(-1, 395), z + 40)],
 	}
+	var rz0: float = b.floors * b.FH
+	views["roof_a"] = [b.G(200, b.UY(-1, 300), rz0 + 170), b.G(500, b.UY(-1, 400), rz0)]
+	views["roof_b"] = [b.G(200, b.UY(1, 250), rz0 + 170), b.G(600, b.UY(1, 330), rz0 + 40)]
+	views["roof_shack"] = [b.G(420, b.UY(1, 200), rz0 + 160), b.G(600, b.UY(1, 190), rz0 + 100)]
+	views["roof_growth"] = [b.G(700, b.UY(-1, 430), rz0 + 170), b.G(950, b.UY(-1, 290), rz0 + 100)]
+	views["roof_line"] = [b.G(330, b.UY(1, 300), rz0 + 150), b.G(330, b.UY(1, 120), rz0 + 140)]
 	for f in [1, 2, 3]:
 		for sd in [-1, 1]:
 			var zz: float = f * b.FH
@@ -46,6 +52,7 @@ func _initialize() -> void:
 			views["dine_%d_%d" % [f, sd]] = [b.G(40, b.UY(sd, 90), zz + 165), b.G(520, b.UY(sd, 330), zz + 40)]
 			views["room_%d_%d" % [f, sd]] = [b.G(990, b.UY(sd, 250), zz + 175), b.G(640, b.UY(sd, 420), zz + 20)]
 			views["back_%d_%d" % [f, sd]] = [b.G(1785, b.UY(sd, 250), zz + 175), b.G(1530, b.UY(sd, 430), zz + 20)]
+			views["tv_%d_%d" % [f, sd]] = [b.G(185, b.UY(sd, 230), zz + 140), b.G(182, b.UY(sd, 35), zz + 90)]
 			views["kit_%d_%d" % [f, sd]] = [b.G(1275, b.UY(sd, 290), zz + 170), b.G(1460, b.UY(sd, 430), zz + 60)]
 	# the toilet all the way round, on both sides of the building, from standing and crouching height
 	for sd in [-1, 1]:
@@ -56,6 +63,10 @@ func _initialize() -> void:
 			var side := Vector3(1, 0, 0)
 			var d := (out_dir * cos(a) + side * sin(a)).normalized()
 			views["toilet_%s_%d" % ["A" if sd < 0 else "B", k]] = [tc + d * 0.95 + Vector3.UP * (1.25 if k % 2 == 0 else 0.55), tc]
+	if OS.get_environment("TV_ON") != "":
+		for tv in b.eggs.tv_sets:
+			b.eggs._tv_power(tv, true)
+			(tv.mat as ShaderMaterial).set_shader_parameter("snow", 0.12)
 	var out := OS.get_environment("SHOT_DIR")
 	var only := OS.get_environment("ONLY")
 	for k in views:

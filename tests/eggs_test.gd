@@ -93,6 +93,7 @@ func _initialize() -> void:
 		"be1": await _route_be1()
 		"be2": await _route_be2()
 		"be3": await _route_be3()
+		"tv": await _route_tv()
 	print("FAILS: %d" % fails)
 	quit(1 if fails > 0 else 0)
 
@@ -221,6 +222,9 @@ func _route_ne() -> void:
 	stand(G(750, 60, rz - 155 + 2), G(300, 0, rz - 310 + 262))
 	await secs(1.0)
 	check(e.numbers[b.floors - 1].text == "2F", "round the corner, the wall says 2F again")
+	await secs(3.0)
+	check(e._end_box.modulate.a < 0.1, "no card yet: you get to walk down first")
+	stand(b.landing(0), b.landing(0) + Vector3(0, 1.5, -1))
 	await wait_title("《拆除完畢》", 30.0)
 
 func _route_be1() -> void:
@@ -272,3 +276,36 @@ func _route_be3() -> void:
 			await frames(1)
 	check(e.ending == "BE3", "three 陰筊 in a row (%d throws): 《大凶》" % k)
 	await wait_title("《大凶》", 25.0)
+
+## Every flat's CRT switches on; the sixth tunes them all to the altar and tells the hidden story.
+func _route_tv() -> void:
+	check(e.tv_sets.size() == 6, "six TV sets, one per flat (%d)" % e.tv_sets.size())
+	var bodies: Array = []
+	for n in b.find_children("*", "StaticBody3D", true, false):
+		if n.has_meta("egg") and n.get_meta("egg") == "tv":
+			bodies.append(n)
+	check(bodies.size() == 6, "each set can be used")
+	# the player's own 互動 reaches the first one: stand in front of it, look at the screen
+	var t0: Dictionary = b.tvs[0]
+	var scr: Vector3 = b.G(t0.x, b.UY(t0.s, t0.o), t0.z)
+	var out: Vector3 = b.G(t0.x, b.UY(t0.s, t0.o + 120.0), t0.f * b.FH)
+	stand(out, scr)
+	await frames(4)
+	check(p.use_hint().find("電視") >= 0, "the hint under the crosshair names the TV (%s)" % p.use_hint())
+	p.open()
+	await frames(4)
+	check(e.tv_sets[0].on and e.tv_sets[0].seen, "互動 switches it on")
+	for bd in bodies:
+		e.use("tv", bd)
+		await secs(0.3)
+	check(e.tvs_seen() == 6 and e.tv_all, "all six seen: the hidden story starts")
+	await secs(4.5)
+	var all_on := true
+	for tv in e.tv_sets:
+		all_on = all_on and tv.on
+	check(all_on, "every set tuned to the altar")
+	await secs(20.0)
+	var any_on := false
+	for tv in e.tv_sets:
+		any_on = any_on or tv.on
+	check(not any_on and e._tv_story < 0.0, "then they all go dark")
