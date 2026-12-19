@@ -39,8 +39,8 @@ func _ready() -> void:
 	_pct = _label("載入中……", 30, Color(0.6, 0.57, 0.5))
 	_pct.offset_top = 90
 	_pct.offset_bottom = 150
-	if Engine.has_meta("preloaded"):
-		_keep = Engine.get_meta("preloaded")   # already read once: straight to the building
+	if get_tree().root.has_node("Preloaded"):
+		pass   # already read once: straight to the building
 	else:
 		for d in DIRS:
 			_scan(d)
@@ -100,7 +100,12 @@ func _process(dt: float) -> void:
 		_pct.text = "載入中　%d%%" % int(_shown * 90.0)
 		if _todo.is_empty() and _busy.is_empty() and _shown >= 0.999:
 			_stage = 1
-			Engine.set_meta("preloaded", _keep)
+			# held by a node beside the scenes, so the game finds every file cached, and it is
+			# let go in order when the game quits
+			var hold := Node.new()
+			hold.name = "Preloaded"
+			hold.set_meta("res", _keep)
+			get_tree().root.add_child(hold)
 			_pct.text = "載入中　90%"
 			_go.call_deferred()
 

@@ -23,5 +23,13 @@ func _initialize() -> void:
 	check(seen_pct, "it counts up while it reads (%d files)" % (ld._total if is_instance_valid(ld) else -1))
 	await process_frame
 	check(current_scene != null and current_scene.name == "Main", "then the game (%d ms)" % (Time.get_ticks_msec() - t0))
+	# let go of the game and the held files before quitting, the way the game does
+	if current_scene:
+		current_scene.queue_free()
+	var hold := root.get_node_or_null("Preloaded")
+	if hold:
+		hold.queue_free()
+	for i in 5:
+		await process_frame
 	print("FAILS: %d" % fails)
 	quit(1 if fails > 0 else 0)
