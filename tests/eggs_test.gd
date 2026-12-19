@@ -235,7 +235,8 @@ func _route_be2() -> void:
 	var s0: Dictionary = e.surfaces[1]
 	stand((s0.c as Vector3) + (s0.n as Vector3) * 1.2 - Vector3.UP * 1.6, s0.c)
 	await frames(5)
-	check(e._refl.visible and e._refl_mark.visible, "every reflection wears a dripping 拆")
+	var live_mark: bool = e.mirrors.live_one() != null and e._me_mark.visible
+	check((e._refl.visible and e._refl_mark.visible) or live_mark, "every reflection wears a dripping 拆")
 	b._clear(final_idx())
 	await frames(5)
 	check(e.ending == "BE2", "the last wall: 《業障》 route")

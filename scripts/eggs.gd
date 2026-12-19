@@ -44,7 +44,10 @@ var _sil_fog: ImageTexture
 var _spray_tex: Texture2D
 
 # player body for the peephole camera
+const Mirrors := preload("res://scripts/mirrors.gd")
 var _me: Node3D
+var _me_mark: MeshInstance3D
+var mirrors: Mirrors
 var _cull_done := false
 
 # mailbox / paper UI
@@ -163,7 +166,13 @@ func _ready() -> void:
 	_tick_wav = _make_tick()
 	_build_ui()
 	_build_numbers()
+	mirrors = Mirrors.new()
+	mirrors.name = "Mirrors"
+	mirrors.mobile = building.mobile
+	mirrors.res = 480 if building.mobile else 720
+	add_child(mirrors)
 	_build_mid_mirrors()
+	_build_bath_mirrors()
 	_build_unit_glass()
 	_build_reflection()
 	_build_me()
@@ -299,12 +308,31 @@ func _build_mid_mirrors() -> void:
 		add_child(node)
 		# 賀匾鏡: a red-lacquered frame, the glass, gold characters painted on it
 		_box(node, _lib("RedWood"), 710, 790, wy - side * 3.0, wy, z0 + 78, z0 + 198)
-		_quad(node, glass, G(750, wy - side * 3.1, z0 + 140), 0.68, 1.04, n)
-		_label(node, "新居誌慶", G(750, wy - side * 3.2, z0 + 182), n, 64, 0.0011, Color(0.95, 0.72, 0.25))
-		_label(node, "鄰長　林○○　敬賀", G(750, wy - side * 3.2, z0 + 96), n, 40, 0.0009, Color(0.95, 0.72, 0.25))
+		var mq := _quad(node, glass, G(750, wy - side * 3.1, z0 + 140), 0.68, 1.04, n)
+		mirrors.add(mq, G(750, wy - side * 3.1, z0 + 140), n, 0.68, 1.04)
+		# the gold characters are painted on the glass: the mirror camera must not see them from behind
+		_label(node, "新居誌慶", G(750, wy - side * 3.2, z0 + 182), n, 64, 0.0011, Color(0.95, 0.72, 0.25)).layers = Mirrors.L_MIRROR
+		_label(node, "鄰長　林○○　敬賀", G(750, wy - side * 3.2, z0 + 96), n, 40, 0.0009, Color(0.95, 0.72, 0.25)).layers = Mirrors.L_MIRROR
 		var sp := G(750, wy - side * 3.15, z0 + 140)
 		surfaces.append({"c": sp, "n": n, "w": 0.66, "h": 1.0, "fog": false, "node": node})
 		_mid_mirrors[f] = node
+
+## A mirror over every bathroom basin, in a chromed frame with a glass shelf under it.
+func _build_bath_mirrors() -> void:
+	for f in range(1, building.floors):
+		for sd in [-1, 1]:
+			var z0: float = f * building.FH
+			var node := Node3D.new()
+			node.name = "BathMirror_%d_%d" % [f, sd]
+			add_child(node)
+			var wy: float = UY(sd, 132)
+			var n: Vector3 = N(0, sd, 0)
+			_box(node, _lib("Steel"), 1180, 1240, wy, wy + sd * 1.2, z0 + 112, z0 + 180)
+			_box(node, _mat(Color(0.75, 0.82, 0.8), 0.1, 0.0), 1182, 1238, wy, wy + sd * 12.0, z0 + 106, z0 + 107)
+			var c := G(1210, wy + sd * 1.3, z0 + 146)
+			var mq := _quad(node, _mat(Color(0.1, 0.1, 0.11), 0.1, 0.9), c, 0.56, 0.64, n)
+			mirrors.add(mq, c, n, 0.56, 0.64)
+			surfaces.append({"c": c, "n": n, "w": 0.54, "h": 0.62, "fog": false, "node": node})
 
 func _build_unit_glass() -> void:
 	for f in range(1, building.floors):
@@ -387,6 +415,13 @@ func _update_reflection() -> void:
 	var p := _player()
 	if p == null or not p.cam:
 		return
+	mirrors.update(p.cam)
+	_me_mark.visible = cursed
+	if mirrors.live_one() != null:
+		# a real mirror shows your own body (L_ME), with the 拆 on your forehead once you're cursed
+		_refl.visible = false
+		_refl_mark.visible = false
+		return
 	var eye: Vector3 = p.cam.global_position
 	var fwd: Vector3 = -p.cam.global_transform.basis.z
 	var best = null
@@ -458,23 +493,105 @@ func _build_me() -> void:
 	var hair := _mat(Color(0.03, 0.025, 0.02), 0.6)
 	var skin := _mat(Color(0.62, 0.45, 0.36), 0.7)
 	var shirt := _mat(Color(0.18, 0.2, 0.28), 0.9)
+	var pants := _mat(Color(0.1, 0.1, 0.12), 0.85)
+	var shoe := _mat(Color(0.03, 0.025, 0.02), 0.4)
+	var dark := _mat(Color(0.02, 0.015, 0.012), 0.3)
+	# head: an egg, not a ball; brow, nose, ears, the eye sockets in shadow
 	var hm := SphereMesh.new()
-	hm.radius = 0.1; hm.height = 0.23
-	_mi(hm, skin, Vector3(0, 1.6, 0), _me).layers = L_ME
+	hm.radius = 0.088; hm.height = 0.235; hm.radial_segments = 24; hm.rings = 14
+	var head := _mi(hm, skin, Vector3(0, 1.6, 0), _me)
+	head.scale = Vector3(1.0, 1.0, 1.08)
+	head.layers = L_ME
 	var hh := SphereMesh.new()
-	hh.radius = 0.106; hh.height = 0.2
-	_mi(hh, hair, Vector3(0, 1.63, 0.012), _me).layers = L_ME
-	for s in [-1.0, 1.0]:
+	hh.radius = 0.094; hh.height = 0.16; hh.radial_segments = 24; hh.rings = 10
+	_mi(hh, hair, Vector3(0, 1.665, 0.012), _me).layers = L_ME
+	var nose := BoxMesh.new()
+	nose.size = Vector3(0.022, 0.045, 0.03)
+	_mi(nose, skin, Vector3(0, 1.585, -0.093), _me).layers = L_ME
+	var brow := BoxMesh.new()
+	brow.size = Vector3(0.13, 0.018, 0.03)
+	_mi(brow, skin, Vector3(0, 1.625, -0.085), _me).layers = L_ME
+	for sx in [-1.0, 1.0]:
 		var e := SphereMesh.new()
-		e.radius = 0.022; e.height = 0.05
-		_mi(e, skin, Vector3(s * 0.098, 1.59, 0.0), _me).layers = L_ME
+		e.radius = 0.02; e.height = 0.05
+		_mi(e, skin, Vector3(sx * 0.09, 1.59, 0.0), _me).layers = L_ME
+		var eye := SphereMesh.new()
+		eye.radius = 0.014; eye.height = 0.016
+		_mi(eye, dark, Vector3(sx * 0.033, 1.607, -0.086), _me).layers = L_ME
+	var mouth := BoxMesh.new()
+	mouth.size = Vector3(0.045, 0.006, 0.01)
+	_mi(mouth, _mat(Color(0.3, 0.14, 0.12), 0.6), Vector3(0, 1.535, -0.088), _me).layers = L_ME
+	# the 拆 you painted on yourself (only after the altar)
+	var mq := QuadMesh.new()
+	mq.size = Vector2(0.075, 0.06)
+	var mm := StandardMaterial3D.new()
+	mm.albedo_texture = _spray_tex
+	mm.albedo_color = Color(0.85, 0.05, 0.03)
+	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_me_mark = _mi(mq, mm, Vector3(0, 1.655, -0.098), _me)
+	_me_mark.rotation.y = PI
+	_me_mark.layers = L_ME
+	_me_mark.visible = false
 	var nk := CylinderMesh.new()
-	nk.top_radius = 0.05; nk.bottom_radius = 0.06; nk.height = 0.14
+	nk.top_radius = 0.045; nk.bottom_radius = 0.055; nk.height = 0.14
 	_mi(nk, skin, Vector3(0, 1.45, 0.01), _me).layers = L_ME
-	var tb := BoxMesh.new()
-	tb.size = Vector3(0.42, 0.6, 0.22)
-	_mi(tb, shirt, Vector3(0, 1.1, 0), _me).layers = L_ME
+	var tb := CapsuleMesh.new()
+	tb.radius = 0.19; tb.height = 0.66
+	var torso := _mi(tb, shirt, Vector3(0, 1.12, 0), _me)
+	torso.scale = Vector3(1.0, 1.0, 0.6)
+	torso.layers = L_ME
 	_vest(_me, Vector3(0, 1.15, 0), 0.44, 0.5, 0.24, L_ME)
+	# arms: the left hangs, the right holds the torch out in front
+	var arm := CapsuleMesh.new()
+	arm.radius = 0.045; arm.height = 0.34
+	var la := _mi(arm, shirt, Vector3(-0.24, 1.2, 0.0), _me)
+	la.rotation = Vector3(0.0, 0.0, -0.08)
+	la.layers = L_ME
+	var lfa := _mi(arm, shirt, Vector3(-0.255, 0.92, -0.02), _me)
+	lfa.layers = L_ME
+	var ua := _mi(arm, shirt, Vector3(0.24, 1.22, -0.07), _me)
+	ua.rotation = Vector3(0.45, 0.0, 0.06)
+	ua.layers = L_ME
+	var fa := _mi(arm, shirt, Vector3(0.22, 1.12, -0.25), _me)
+	fa.rotation = Vector3(PI * 0.5 - 0.15, 0.0, 0.0)
+	fa.layers = L_ME
+	for hx in [-0.255, 0.22]:
+		var hand := SphereMesh.new()
+		hand.radius = 0.04; hand.height = 0.09
+		_mi(hand, skin, Vector3(hx, 0.76 if hx < 0.0 else 1.1, -0.02 if hx < 0.0 else -0.4), _me).layers = L_ME
+	var torch := CylinderMesh.new()
+	torch.top_radius = 0.022; torch.bottom_radius = 0.018; torch.height = 0.2
+	var tm := _mi(torch, _mat(Color(0.08, 0.08, 0.09), 0.35, 0.6), Vector3(0.22, 1.11, -0.47), _me)
+	tm.rotation.x = PI * 0.5
+	tm.layers = L_ME
+	var lens := CylinderMesh.new()
+	lens.top_radius = 0.02; lens.bottom_radius = 0.02; lens.height = 0.004
+	var lm := StandardMaterial3D.new()
+	lm.albedo_color = Color(1.0, 0.95, 0.85)
+	lm.emission_enabled = true
+	lm.emission = Color(1.0, 0.93, 0.8)
+	lm.emission_energy_multiplier = 6.0
+	var ln := _mi(lens, lm, Vector3(0.22, 1.11, -0.572), _me)
+	ln.rotation.x = PI * 0.5
+	ln.layers = L_ME
+	# the torch beam coming back off the wall in front of you lights your own face and chest
+	var bounce := OmniLight3D.new()
+	bounce.light_cull_mask = L_ME
+	bounce.light_color = Color(1.0, 0.9, 0.78)
+	bounce.light_energy = 0.55
+	bounce.omni_range = 1.6
+	bounce.omni_attenuation = 1.4
+	bounce.shadow_enabled = false
+	bounce.position = Vector3(0.05, 1.35, -0.75)
+	_me.add_child(bounce)
+	# legs and shoes
+	for lx in [-0.1, 0.1]:
+		var leg := CapsuleMesh.new()
+		leg.radius = 0.075; leg.height = 0.86
+		_mi(leg, pants, Vector3(lx, 0.47, 0.0), _me).layers = L_ME
+		var sh := BoxMesh.new()
+		sh.size = Vector3(0.1, 0.08, 0.27)
+		_mi(sh, shoe, Vector3(lx, 0.04, -0.04), _me).layers = L_ME
 	for c in _me.get_children():
 		if c is GeometryInstance3D:
 			(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1074,9 +1191,10 @@ func _build_roof_cavity() -> void:
 	_box(_cav_front, rust, 482, 538, 178, 180.5, rz + 98, rz + 194)
 	var glass := _mat(Color(0.14, 0.15, 0.15), 0.25, 1.0)
 	_roof_mirror_c = G(510, 180.7, rz + 146)
-	_quad(_cav_front, glass, _roof_mirror_c, 0.48, 0.88, N(0, 1, 0))
+	var rq := _quad(_cav_front, glass, _roof_mirror_c, 0.48, 0.88, N(0, 1, 0))
+	mirrors.add(rq, _roof_mirror_c, N(0, 1, 0), 0.48, 0.88, 0.8)
 	var cracks := _tex_mat(_crack_tex(), true, 0.4)
-	_quad(_cav_front, cracks, _roof_mirror_c + Vector3(0.002, 0, 0), 0.48, 0.88, N(0, 1, 0))
+	_quad(_cav_front, cracks, _roof_mirror_c + Vector3(0.002, 0, 0), 0.48, 0.88, N(0, 1, 0)).layers = Mirrors.L_MIRROR
 	_cav_body = _body(_cav_front, 2, 452, 568, 165, 181, rz, rz + 220, "roofmirror")
 	surfaces.append({"c": _roof_mirror_c + Vector3(0.003, 0, 0), "n": N(0, 1, 0), "w": 0.46, "h": 0.86, "fog": true, "node": _cav_front})
 	building.decal("T_Grime_D.png", 510, 178, rz + 60, Vector3(0, 1, 0), 110, 120, 0.8)

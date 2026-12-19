@@ -153,6 +153,7 @@ jobs:
           mkdir -p shots
           SHOT_DIR="$PWD/shots" timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" ~/godot/godot --path . --resolution 1280x720 --script res://tests/shots.gd || true
           SHOT_DIR="$PWD/shots" timeout 600 xvfb-run -a -s "-screen 0 960x600x24" ~/godot/godot --path . --resolution 960x600 --script res://tests/props_shot.gd || true
+          SHOT_DIR="$PWD/shots" timeout 600 xvfb-run -a -s "-screen 0 960x600x24" ~/godot/godot --path . --resolution 960x600 --script res://tests/mirror_shot.gd || true
           cd shots && zip -q ../build/shots.zip *.png && ls
 
       - name: Export macOS app

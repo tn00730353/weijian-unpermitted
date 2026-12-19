@@ -1,0 +1,141 @@
+extends Node3D
+## Real planar mirrors. One SubViewport camera, mirrored through the plane of the nearest mirror
+## the player is looking at, renders what that mirror shows (the stairwell, the flashlight beam,
+## the player's own body on L_ME); the other mirrors show old dark glass until you come to them.
+## The camera's off-axis frustum is cut to the mirror's rectangle, with its near plane on the
+## glass, so nothing behind the wall leaks in.
+
+const L_MIRROR := 1 << 18      # the mirror glass itself: the mirror camera must not see it
+
+const SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_back, shadows_disabled, fog_disabled;
+uniform sampler2D refl : source_color, filter_linear, repeat_disable;
+uniform float live = 0.0;
+uniform float flip = 1.0;
+uniform float fog = 0.0;          // 0 clear .. 1 steamed over and cracked
+uniform float dim = 0.86;         // old silvering gives back less light than it gets
+uniform vec3 tint : source_color = vec3(0.92, 0.95, 0.97);
+uniform vec3 glass : source_color = vec3(0.035, 0.038, 0.042);
+float h21(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y);
+}
+void fragment() {
+	vec2 uv = vec2(flip > 0.5 ? 1.0 - UV.x : UV.x, UV.y);
+	vec3 c = glass;
+	if (live > 0.5) {
+		vec3 r = texture(refl, uv).rgb;
+		if (fog > 0.0) {
+			vec3 acc = vec3(0.0);
+			for (int i = 0; i < 10; i++) {
+				float a = float(i) * 2.39996;
+				float rr = sqrt(float(i) + 0.5) / 3.2;
+				acc += texture(refl, uv + vec2(cos(a), sin(a)) * rr * 0.03 * fog).rgb;
+			}
+			float steam = fog * (0.55 + 0.45 * vnoise(UV * vec2(7.0, 11.0)));
+			r = mix(r, acc / 10.0, steam);
+			r = mix(r, vec3(0.07, 0.075, 0.08), steam * 0.3);
+		}
+		c = r * tint * dim;
+	}
+	// the silvering goes at the edges and in spots: darker, a little brown
+	vec2 e = min(UV, 1.0 - UV);
+	float edge = smoothstep(0.0, 0.05, min(e.x, e.y * 0.7));
+	float spots = smoothstep(0.82, 0.9, vnoise(UV * vec2(18.0, 26.0))) * (1.0 - smoothstep(0.02, 0.2, min(e.x, e.y))) ;
+	c *= mix(0.35, 1.0, edge) * (1.0 - 0.7 * spots);
+	c += vec3(0.02, 0.014, 0.008) * (1.0 - edge);
+	// a faint film of dust and fingerprints that catches the light
+	c += vec3(0.006) * vnoise(UV * vec2(40.0, 60.0)) * live;
+	ALBEDO = c;
+}
+"""
+
+var _shader: Shader
+var _list: Array = []          # {mi, mat, c, n, w, h, fog}
+var _sub: SubViewport
+var _cam: Camera3D
+var _active = null
+var mobile := false
+var res := 720
+
+func _ready() -> void:
+	_shader = Shader.new()
+	_shader.code = SHADER
+	_sub = SubViewport.new()
+	_sub.name = "MirrorView"
+	_sub.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_sub.msaa_3d = Viewport.MSAA_2X
+	_sub.positional_shadow_atlas_size = 2048
+	add_child(_sub)
+	_cam = Camera3D.new()
+	_cam.cull_mask = 0xFFFFF & ~L_MIRROR
+	_cam.keep_aspect = Camera3D.KEEP_HEIGHT
+	_cam.projection = Camera3D.PROJECTION_FRUSTUM
+	_cam.current = true
+	_sub.add_child(_cam)
+
+## Turn a quad (MeshInstance3D facing n) into a mirror. c: its centre, w, h: its size in metres.
+func add(mi: MeshInstance3D, c: Vector3, n: Vector3, w: float, h: float, fog: float = 0.0) -> void:
+	var m := ShaderMaterial.new()
+	m.shader = _shader
+	m.set_shader_parameter("fog", fog)
+	mi.material_override = m
+	mi.layers = L_MIRROR
+	# which way the quad's U runs, against the mirror camera's right
+	var qx: Vector3 = mi.global_basis.x if mi.is_inside_tree() else mi.basis.x
+	var cx := Vector3.UP.cross(-n)
+	m.set_shader_parameter("flip", 1.0 if qx.dot(cx) < 0.0 else 0.0)
+	_list.append({"mi": mi, "mat": m, "c": c, "n": n.normalized(), "w": w, "h": h, "fog": fog})
+
+## Is a mirror showing a live reflection, and which one (for the tests and the eggs).
+func live_one():
+	return _active
+
+func update(cam: Camera3D) -> void:
+	if cam == null:
+		return
+	var eye := cam.global_position
+	var fwd := -cam.global_transform.basis.z
+	var best = null
+	var best_d := 8.0
+	for m in _list:
+		var mi: MeshInstance3D = m.mi
+		if not is_instance_valid(mi) or not mi.is_visible_in_tree():
+			continue
+		var n: Vector3 = m.n
+		var d: float = (eye - m.c).dot(n)
+		if d < 0.05 or d > best_d:
+			continue
+		var to: Vector3 = (m.c - eye)
+		if fwd.dot(to.normalized()) < 0.15 and to.length() > 0.8:
+			continue
+		if not cam.is_position_in_frustum(m.c) and to.length() > 1.2:
+			continue
+		best = m
+		best_d = d
+	if best != _active:
+		if _active != null:
+			(_active.mat as ShaderMaterial).set_shader_parameter("live", 0.0)
+		_active = best
+		if best != null:
+			var r := res
+			_sub.size = Vector2i(maxi(16, roundi(r * best.w / best.h)), r)
+			(best.mat as ShaderMaterial).set_shader_parameter("refl", _sub.get_texture())
+			(best.mat as ShaderMaterial).set_shader_parameter("live", 1.0)
+	if best == null:
+		_sub.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return
+	_sub.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var n2: Vector3 = best.n
+	var dd: float = (eye - best.c).dot(n2)
+	var e2 := eye - n2 * 2.0 * dd
+	var z := -n2
+	var y := Vector3.UP
+	var x := y.cross(z).normalized()
+	_cam.global_transform = Transform3D(Basis(x, y, z), e2)
+	var rel: Vector3 = best.c - e2
+	_cam.set_frustum(best.h, Vector2(rel.dot(x), rel.dot(y)), maxf(dd, 0.02), 60.0)
+	_cam.environment = cam.environment if cam.environment else null
+	_cam.attributes = cam.attributes
