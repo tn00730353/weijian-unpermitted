@@ -154,6 +154,7 @@ jobs:
           SHOT_DIR="$PWD/shots" timeout 600 xvfb-run -a -s "-screen 0 960x600x24" ~/godot/godot --path . --resolution 960x600 --script res://tests/props_shot.gd || true
           SHOT_DIR="$PWD/shots" timeout 600 xvfb-run -a -s "-screen 0 960x600x24" ~/godot/godot --path . --resolution 960x600 --script res://tests/mirror_shot.gd || true
           SHOT_DIR="$PWD/shots" timeout 900 xvfb-run -a -s "-screen 0 960x600x24" ~/godot/godot --path . --resolution 960x600 --script res://tests/reach_test.gd || true
+          SHOT_DIR="$PWD/shots" timeout 1500 xvfb-run -a -s "-screen 0 960x600x24" ~/godot/godot --fixed-fps 30 --path . --resolution 960x600 --script res://tests/hands_shot.gd || true
           cd shots && zip -q ../build/shots.zip *.png && ls
 
       - name: Export macOS app

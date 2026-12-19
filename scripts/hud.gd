@@ -19,6 +19,7 @@ var hint_label: Label
 var msg_label: Label
 var crosshair: Label
 var plan_view: Control
+var plan_vp: SubViewport
 var caught_layer: ColorRect
 var caught_label: Label
 var title_layer: ColorRect
@@ -149,12 +150,22 @@ func _ready() -> void:
 	tut_label.size = Vector2(576, 136)
 	tut_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
+	# the permit drawing is drawn onto a sheet of paper the left hand holds up (hands.gd)
+	plan_vp = SubViewport.new()
+	plan_vp.size = Vector2i(560, 780)
+	plan_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	plan_vp.transparent_bg = false
+	add_child(plan_vp)
 	plan_view = PlanView.new()
 	plan_view.hud = self
+	plan_view.in_hand = true
 	plan_view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	plan_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plan_view.visible = false
-	root.add_child(plan_view)
+	plan_vp.add_child(plan_view)
+	if player and player.hands:
+		player.hands.hud = self
+		player.hands.set_plan_texture(plan_vp.get_texture())
 
 	if touch_ui:
 		touch = TouchPad.new()
@@ -557,6 +568,7 @@ func floor_changed(f: int) -> void:
 
 func toggle_plan() -> void:
 	plan_view.visible = not plan_view.visible
+	plan_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if plan_view.visible else SubViewport.UPDATE_ONCE
 	if plan_view.visible:
 		_tut_plan_opened = true
 	if building:
@@ -664,7 +676,7 @@ func _update_tutorial(dt: float) -> void:
 	var t := _tut_text(tut_step)
 	if tut_label.text != t:
 		tut_label.text = t
-	tut_panel.visible = not plan_view.visible
+	tut_panel.visible = true
 
 func _update_range() -> void:
 	if player == null or not player.ranging or _ending:
@@ -749,6 +761,7 @@ func _final_card() -> void:
 
 class PlanView extends Control:
 	var hud
+	var in_hand := false   # drawn onto the paper in the left hand: the whole viewport is the sheet
 
 	## A hand-drawn red person, the way an inspector marks something to come down.
 	func _red_figure(c: Vector2, s: float) -> void:
@@ -775,8 +788,18 @@ class PlanView extends Control:
 		var pw := minf(vs.x * 0.42, vs.y * 0.62)
 		var ph := pw * 1.5
 		var r := Rect2(Vector2(vs.x - pw - 40, (vs.y - ph) * 0.5), Vector2(pw, ph))
-		draw_rect(r.grow(14), Color(0.78, 0.8, 0.74, 0.94))
-		draw_rect(r.grow(14), Color(0.15, 0.2, 0.35, 0.9), false, 2.0)
+		if in_hand:
+			# old blueprint paper: yellowed, a fold across the middle, a border ruled in ink
+			draw_rect(Rect2(Vector2.ZERO, vs), Color(0.8, 0.79, 0.7))
+			draw_line(Vector2(0, vs.y * 0.5), Vector2(vs.x, vs.y * 0.5), Color(0.6, 0.58, 0.5, 0.5), 3.0)
+			draw_line(Vector2(vs.x * 0.5, 0), Vector2(vs.x * 0.5, vs.y), Color(0.6, 0.58, 0.5, 0.35), 2.0)
+			pw = minf(vs.x - 70.0, (vs.y - 120.0) / 1.5)
+			ph = pw * 1.5
+			r = Rect2(Vector2((vs.x - pw) * 0.5, 62.0), Vector2(pw, ph))
+			draw_rect(Rect2(Vector2(10, 10), vs - Vector2(20, 20)), Color(0.15, 0.2, 0.35, 0.8), false, 3.0)
+		else:
+			draw_rect(r.grow(14), Color(0.78, 0.8, 0.74, 0.94))
+			draw_rect(r.grow(14), Color(0.15, 0.2, 0.35, 0.9), false, 2.0)
 		# plan coordinates: Godot x in [-6, 6], z in [-18, 0] (street at the top)
 		var sx := r.size.x / 13.0
 		var sz := r.size.y / 19.0
@@ -786,7 +809,7 @@ class PlanView extends Control:
 			return origin + Vector2(v.x * s, -v.y * s)
 		var ink := Color(0.1, 0.16, 0.42, 0.95)
 		for seg in b.plan_for(f):
-			draw_line(to_screen.call(seg[1]), to_screen.call(seg[2]), ink, 2.0)
+			draw_line(to_screen.call(seg[1]), to_screen.call(seg[2]), ink, 4.0 if in_hand else 2.0)
 		# stairs hatch
 		var st0: Vector2 = to_screen.call(Vector2(-1.5, -4.0))
 		var st1: Vector2 = to_screen.call(Vector2(1.5, -7.0))
@@ -816,8 +839,9 @@ class PlanView extends Control:
 		draw_line(me, me + dir * 18.0, Color(0.85, 0.1, 0.05), 2.0)
 		var font := get_theme_default_font()
 		var label := "建造執照附圖　民國六十六年　%s" % ("屋頂層" if f >= b.floors else "第%d層平面" % (f + 1))
-		draw_string(font, r.position + Vector2(0, -22), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, ink)
-		draw_string(font, r.position + Vector2(0, r.size.y + 30), "永泰街（前）", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(ink, 0.7))
+		var fs := 26 if in_hand else 18
+		draw_string(font, r.position + Vector2(0, -22), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
+		draw_string(font, r.position + Vector2(0, r.size.y + 30), "永泰街（前）", HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 4, Color(ink, 0.7))
 
 
 # ==========================================================================================

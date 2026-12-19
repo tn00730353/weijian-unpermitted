@@ -498,6 +498,11 @@ func _update_effigies(p: Node3D, dt: float) -> void:
 func _throw_blocks(body: Node) -> String:
 	var host: Node3D = (body as Node3D).get_parent()
 	var at: Vector3 = host.to_global(body.get_meta("drop_local", (body as Node3D).position))
+	var p0 := _player()
+	var hands: Node3D = p0.get("hands") if p0 else null
+	var animate: bool = hands != null and DisplayServer.get_name() != "headless"
+	if animate and hands.throwing():
+		return ""
 	for b in _blocks:
 		if is_instance_valid(b):
 			b.queue_free()
@@ -517,8 +522,21 @@ func _throw_blocks(body: Node) -> String:
 		n.global_position = at + Vector3((k - 0.5) * 0.22 + randf_range(-0.04, 0.04), 0.036 if flat_up else 0.002, randf_range(-0.05, 0.05))
 		n.rotation = Vector3(PI if flat_up else 0.0, randf_range(-PI, PI), 0)
 		_blocks.append(n)
+	if animate:
+		# the hands cup the blocks, ask, and let them fall; the answer once they lie still
+		var finals: Array = []
+		for n in _blocks:
+			finals.append((n as Node3D).global_transform)
+		hands.throw_blocks(_blocks, finals, at, func():
+			var msg := _jiao_result(result, at)
+			if msg != "" and p0.hud:
+				p0.hud.show_message(msg, 3.5))
+		return ""
 	for k in 3:
 		get_tree().create_timer(0.08 + k * 0.13).timeout.connect(func(): building.play_at("WoodDrop", at, -6.0 - k * 4.0, randf_range(0.95, 1.15)))
+	return _jiao_result(result, at)
+
+func _jiao_result(result: int, at: Vector3) -> String:
 	match result:
 		0:
 			_yin_streak = 0

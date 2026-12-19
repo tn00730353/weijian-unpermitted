@@ -70,7 +70,7 @@ func _ready() -> void:
 	_sub.positional_shadow_atlas_size = 2048
 	add_child(_sub)
 	_cam = Camera3D.new()
-	_cam.cull_mask = 0xFFFFF & ~L_MIRROR
+	_cam.cull_mask = 0xFFFFF & ~L_MIRROR & ~(1 << 17)   # nor the first-person hands (hands.gd)
 	_cam.keep_aspect = Camera3D.KEEP_HEIGHT
 	_cam.projection = Camera3D.PROJECTION_FRUSTUM
 	_cam.current = true

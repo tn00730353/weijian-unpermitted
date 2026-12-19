@@ -7,6 +7,7 @@ var main: Node
 var b: Node3D
 var p: CharacterBody3D
 var fails := 0
+var _blockers := {}
 
 func frames(n: int) -> void:
 	for i in n:
@@ -57,8 +58,11 @@ func _spot(space: PhysicsDirectSpaceState3D, body: Node, c: Vector3) -> Variant:
 					continue
 				var q := PhysicsRayQueryParameters3D.create(e, c + (c - e).normalized() * 0.05, 1 | 2)
 				var h := space.intersect_ray(q)
+				if eye > 1.5 and not h.is_empty() and h.collider != body:
+					var nm: String = str(h.collider.name) + "/" + str(h.collider.get_parent().name) + str(h.collider.get_meta("egg", h.collider.get_meta("scare", "")))
+					_blockers[nm] = _blockers.get(nm, 0) + 1
 				if not h.is_empty() and h.collider == body:
-					var d: float = e.distance_to(c) + (0.3 if eye < 1.5 else 0.0)
+					var d: float = e.distance_to(c) + (5.0 if eye < 1.5 else 0.0)
 					if d < best_d:
 						best_d = d
 						best = [foot, eye]
@@ -92,6 +96,7 @@ func _initialize() -> void:
 		var tag: String = it[0]
 		var body: Node = it[1]
 		var c := _shape_center(body)
+		_blockers.clear()
 		var s: Variant = _spot(space, body, c)
 		idx += 1
 		if s == null:
@@ -100,6 +105,10 @@ func _initialize() -> void:
 			continue
 		var foot: Vector3 = s[0]
 		var eye: float = s[1]
+		if eye < 1.5:
+			# nobody crouches to press a button on an altar: it has to work standing
+			print("  FAIL %-16s only reachable crouched; standing, the ray hits: %s" % [tag, _blockers])
+			fails += 1
 		p.crouch_toggled = eye < 1.5
 		p.global_position = foot
 		p.velocity = Vector3.ZERO

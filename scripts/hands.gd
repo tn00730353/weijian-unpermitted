@@ -1,0 +1,512 @@
+extends Node3D
+## The surveyor's own two hands, in front of the camera: they raise the rangefinder while 測距 is
+## held, shake and point the spray can for 噴漆, hold the permit drawing up low in front of you
+## like a sheet of paper (you can still see where you're going over it), and cup the two moon
+## blocks at an altar, lift them and drop them on the floor (擲筊), one continuous movement.
+## Drawn on their own layer (mirrors and the peephole don't see them), with a depth squeeze so
+## they never sink into a wall you stand against.
+
+const L_VIEW := 1 << 17
+const REST_R := Vector3(0.24, -0.62, -0.26)
+const REST_L := Vector3(-0.24, -0.62, -0.26)
+
+var player: Node3D
+var hud: Node
+
+var _skin: StandardMaterial3D
+var _sleeve: StandardMaterial3D
+var right: Node3D
+var left: Node3D
+var _fingers := {}          # hand -> [finger root nodes]
+var _thumb := {}
+
+var rangefinder: Node3D
+var _screen: Label3D
+var can: Node3D
+var _mist: CPUParticles3D
+var sheet: Node3D
+var _paper: MeshInstance3D
+var _paper_mat: StandardMaterial3D
+
+var _item := ""             # what the right hand holds now: "", "range", "spray"
+var _spray_t := -1.0
+var _spray_ms := 0
+var _jiao_ms := 0
+var _plan_w := 0.0
+
+# 擲筊
+var _jiao_t := -1.0
+var _jiao_blocks: Array = []       # [node, final Transform3D, start, velocity, spin axis, landed]
+var _jiao_done: Callable
+var _jiao_at := Vector3.ZERO
+var _jiao_T := 0.62
+
+func _mat(c: Color, rough: float, metal: float = 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = rough
+	m.metallic = metal
+	m.use_z_clip_scale = true
+	m.z_clip_scale = 0.3
+	return m
+
+func _mi(mesh: Mesh, m: Material, pos: Vector3, parent: Node3D) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = m
+	mi.position = pos
+	mi.layers = L_VIEW
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+func _capsule(r: float, h: float) -> CapsuleMesh:
+	var c := CapsuleMesh.new()
+	c.radius = r
+	c.height = maxf(h, r * 2.0 + 0.001)
+	c.radial_segments = 12
+	c.rings = 4
+	return c
+
+## A hand at its node's origin: the palm faces in (toward the middle of the screen), fingers point
+## forward (-z) and curl inward, the thumb on top; the sleeve runs back and down to the elbow.
+func _hand(side: float) -> Node3D:
+	var h := Node3D.new()
+	add_child(h)
+	var palm := SphereMesh.new()
+	palm.radius = 0.5; palm.height = 1.0; palm.radial_segments = 16; palm.rings = 8
+	var pm := _mi(palm, _skin, Vector3(0, 0, 0), h)
+	pm.scale = Vector3(0.028, 0.082, 0.094)
+	# the wrist and the cuff of the sleeve
+	var wr := _mi(_capsule(0.024, 0.07), _skin, Vector3(side * 0.004, -0.004, 0.055), h)
+	wr.rotation.x = PI * 0.5
+	wr.scale = Vector3(0.75, 1.0, 1.0)
+	var arm := CylinderMesh.new()
+	arm.top_radius = 0.034; arm.bottom_radius = 0.044; arm.height = 0.34; arm.radial_segments = 14
+	# from the wrist back and steeply down, so it leaves through the bottom edge of the screen
+	var fwd := Vector3(side * 0.25, -0.75, 0.6).normalized()
+	var am := _mi(arm, _sleeve, Vector3(side * 0.004, -0.006, 0.07) + fwd * 0.17, h)
+	am.basis = Basis(Quaternion(Vector3.UP, fwd))
+	var cuff := CylinderMesh.new()
+	cuff.top_radius = 0.034; cuff.bottom_radius = 0.035; cuff.height = 0.03; cuff.radial_segments = 14
+	var cm := _mi(cuff, _mat(Color(0.2, 0.22, 0.3), 0.9), Vector3(side * 0.006, -0.012, 0.085), h)
+	cm.rotation.x = PI * 0.5 - 0.2
+	# four fingers stacked top to bottom, three joints each
+	var fs: Array = []
+	var lens := [[0.042, 0.026, 0.02], [0.046, 0.029, 0.021], [0.043, 0.027, 0.02], [0.034, 0.021, 0.018]]
+	for k in 4:
+		var root := Node3D.new()
+		h.add_child(root)
+		root.position = Vector3(-side * 0.002, 0.03 - k * 0.02, -0.044)
+		var j := root
+		for s in 3:
+			var L: float = lens[k][s]
+			var seg := _mi(_capsule(0.0085 - s * 0.0007, L + 0.012), _skin, Vector3(0, 0, -L * 0.5), j)
+			seg.rotation.x = PI * 0.5
+			var nx := Node3D.new()
+			j.add_child(nx)
+			nx.position = Vector3(0, 0, -L)
+			j = nx
+		fs.append(root)
+	_fingers[h] = fs
+	var th := Node3D.new()
+	h.add_child(th)
+	th.position = Vector3(-side * 0.012, 0.03, -0.0)
+	var tj := th
+	for s in 2:
+		var L := 0.034 - s * 0.006
+		var seg := _mi(_capsule(0.0098, L + 0.012), _skin, Vector3(0, 0, -L * 0.5), tj)
+		seg.rotation.x = PI * 0.5
+		var nx := Node3D.new()
+		tj.add_child(nx)
+		nx.position = Vector3(0, 0, -L)
+		tj = nx
+	_thumb[h] = th
+	h.set_meta("side", side)
+	h.position = REST_R if side > 0.0 else REST_L
+	return h
+
+## grip 0 = open flat hand, 1 = a fist round something thick.
+func _curl(h: Node3D, grip: float, thumb: float) -> void:
+	var side: float = h.get_meta("side")
+	for f in _fingers[h]:
+		var j: Node3D = f
+		var k := 0
+		while j:
+			j.rotation = Vector3(0, side * grip * (0.95 if k == 0 else 1.15), 0)
+			var nx: Node3D = null
+			for c in j.get_children():
+				if c is Node3D and not (c is MeshInstance3D):
+					nx = c
+			j = nx
+			k += 1
+	var t: Node3D = _thumb[h]
+	t.rotation = Vector3(-0.35, side * (0.5 + thumb * 0.7), 0)
+	var c2: Node3D = t.get_child(t.get_child_count() - 1)
+	c2.rotation = Vector3(0, side * thumb * 0.6, 0)
+
+func _ready() -> void:
+	_skin = _mat(Color(0.62, 0.45, 0.36), 0.62)
+	_skin.subsurf_scatter_enabled = false
+	_sleeve = _mat(Color(0.075, 0.085, 0.12), 0.96)
+	right = _hand(1.0)
+	left = _hand(-1.0)
+	_curl(right, 0.2, 0.2)
+	_curl(left, 0.2, 0.2)
+	_build_rangefinder()
+	_build_can()
+	_build_sheet()
+
+func _build_rangefinder() -> void:
+	rangefinder = Node3D.new()
+	right.add_child(rangefinder)
+	rangefinder.position = Vector3(-0.034, 0.012, -0.03)
+	var body := BoxMesh.new()
+	body.size = Vector3(0.042, 0.11, 0.032)
+	var yellow := _mat(Color(0.86, 0.62, 0.08), 0.5)
+	var b := _mi(body, yellow, Vector3.ZERO, rangefinder)
+	b.rotation.x = -PI * 0.5 + 0.12
+	var bumper := BoxMesh.new()
+	bumper.size = Vector3(0.046, 0.024, 0.036)
+	var black := _mat(Color(0.05, 0.05, 0.055), 0.6)
+	_mi(bumper, black, Vector3(0, 0.002, -0.055), rangefinder)
+	_mi(bumper, black, Vector3(0, -0.004, 0.05), rangefinder)
+	# the lens and the laser window at the front
+	var lens := CylinderMesh.new()
+	lens.top_radius = 0.007; lens.bottom_radius = 0.007; lens.height = 0.004
+	var glass := _mat(Color(0.05, 0.06, 0.08), 0.1, 0.5)
+	var l1 := _mi(lens, glass, Vector3(-0.009, 0.006, -0.074), rangefinder)
+	l1.rotation.x = PI * 0.5
+	var red := _mat(Color(0.6, 0.02, 0.02), 0.2)
+	red.emission_enabled = true
+	red.emission = Color(1.0, 0.05, 0.03)
+	var l2 := _mi(lens, red, Vector3(0.01, 0.006, -0.074), rangefinder)
+	l2.rotation.x = PI * 0.5
+	l2.scale = Vector3(0.6, 1.0, 0.6)
+	# the screen on top, lit, showing the reading
+	var scr := QuadMesh.new()
+	scr.size = Vector2(0.03, 0.036)
+	var sm := StandardMaterial3D.new()
+	sm.albedo_color = Color(0.55, 0.75, 0.55)
+	sm.emission_enabled = true
+	sm.emission = Color(0.25, 0.4, 0.25)
+	sm.use_z_clip_scale = true
+	sm.z_clip_scale = 0.3
+	var sq := _mi(scr, sm, Vector3(0, 0.0185, -0.012), rangefinder)
+	sq.rotation.x = -PI * 0.5 + 0.12
+	_screen = Label3D.new()
+	_screen.text = "--.--"
+	_screen.font_size = 64
+	_screen.pixel_size = 0.00018
+	_screen.modulate = Color(0.05, 0.1, 0.05)
+	_screen.outline_size = 0
+	_screen.no_depth_test = false
+	_screen.layers = L_VIEW
+	_screen.position = Vector3(0, 0.0192, -0.012)
+	_screen.rotation.x = -PI * 0.5 + 0.12
+	rangefinder.add_child(_screen)
+	for k in 3:
+		var key := BoxMesh.new()
+		key.size = Vector3(0.008, 0.003, 0.006)
+		_mi(key, black, Vector3(-0.012 + k * 0.012, 0.0175, 0.022), rangefinder)
+	rangefinder.visible = false
+
+func _build_can() -> void:
+	can = Node3D.new()
+	right.add_child(can)
+	can.position = Vector3(-0.036, 0.0, -0.035)
+	var red := _mat(Color(0.66, 0.08, 0.06), 0.35, 0.4)
+	var body := CylinderMesh.new()
+	body.top_radius = 0.032; body.bottom_radius = 0.032; body.height = 0.17; body.radial_segments = 20
+	_mi(body, red, Vector3(0, 0.0, 0), can)
+	var label := CylinderMesh.new()
+	label.top_radius = 0.0325; label.bottom_radius = 0.0325; label.height = 0.07; label.radial_segments = 20
+	_mi(label, _mat(Color(0.9, 0.88, 0.82), 0.6), Vector3(0, -0.02, 0), can)
+	var shoulder := SphereMesh.new()
+	shoulder.radius = 0.032; shoulder.height = 0.03; shoulder.radial_segments = 20; shoulder.rings = 6
+	shoulder.is_hemisphere = true
+	var steel := _mat(Color(0.75, 0.75, 0.74), 0.3, 0.9)
+	_mi(shoulder, steel, Vector3(0, 0.085, 0), can).scale = Vector3(1, 0.8, 1)
+	var cap := CylinderMesh.new()
+	cap.top_radius = 0.009; cap.bottom_radius = 0.01; cap.height = 0.016
+	_mi(cap, _mat(Color(0.95, 0.95, 0.93), 0.5), Vector3(0, 0.104, 0), can)
+	var nozzle := BoxMesh.new()
+	nozzle.size = Vector3(0.006, 0.005, 0.004)
+	_mi(nozzle, _mat(Color(0.1, 0.1, 0.1), 0.5), Vector3(0, 0.106, -0.01), can)
+	_mist = CPUParticles3D.new()
+	can.add_child(_mist)
+	_mist.position = Vector3(0, 0.106, -0.014)
+	_mist.emitting = false
+	_mist.amount = 40
+	_mist.lifetime = 0.45
+	_mist.local_coords = false
+	_mist.direction = Vector3(0, 0, -1)
+	_mist.spread = 9.0
+	_mist.initial_velocity_min = 2.2
+	_mist.initial_velocity_max = 3.0
+	_mist.damping_min = 4.0
+	_mist.damping_max = 6.0
+	_mist.gravity = Vector3(0, -0.2, 0)
+	_mist.scale_amount_min = 0.5
+	_mist.scale_amount_max = 1.6
+	var pq := QuadMesh.new()
+	pq.size = Vector2(0.03, 0.03)
+	var pmat := StandardMaterial3D.new()
+	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pmat.albedo_color = Color(0.75, 0.08, 0.05, 0.22)
+	pmat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	pq.material = pmat
+	_mist.mesh = pq
+	_mist.layers = L_VIEW | 1
+	can.visible = false
+
+func _build_sheet() -> void:
+	sheet = Node3D.new()
+	add_child(sheet)
+	_paper = MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.3, 0.42)
+	_paper.mesh = q
+	_paper_mat = StandardMaterial3D.new()
+	_paper_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_paper_mat.albedo_color = Color(0.86, 0.86, 0.82)
+	_paper_mat.use_z_clip_scale = true
+	_paper_mat.z_clip_scale = 0.3
+	_paper_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_paper.material_override = _paper_mat
+	_paper.layers = L_VIEW
+	_paper.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sheet.add_child(_paper)
+	# a little curl at the bottom edge, where the paper was rolled up
+	var roll := CylinderMesh.new()
+	roll.top_radius = 0.008; roll.bottom_radius = 0.008; roll.height = 0.3; roll.radial_segments = 10
+	var rm := _mi(roll, _mat(Color(0.75, 0.74, 0.68), 0.95), Vector3(0, -0.21, 0.006), sheet)
+	rm.rotation.z = PI * 0.5
+	sheet.position = Vector3(-0.05, -0.75, -0.42)
+	sheet.visible = false
+
+func set_plan_texture(t: Texture2D) -> void:
+	_paper_mat.albedo_texture = t
+	_paper_mat.albedo_color = Color(1, 1, 1)
+
+func plan_up() -> bool:
+	return hud != null and hud.plan_view != null and hud.plan_view.visible
+
+## 噴漆 pressed: the can comes up, a shake, a push forward with the mist.
+func spray() -> void:
+	_spray_t = 0.0
+	_spray_ms = Time.get_ticks_msec()
+
+## 擲筊: blocks are two Node3D already in the scene; finals their resting transforms on the floor;
+## done is called once both have come to rest.
+func throw_blocks(blocks: Array, finals: Array, at: Vector3, done: Callable) -> void:
+	for it in _jiao_blocks:
+		if is_instance_valid(it[0]) and it[0].get_parent() == self:
+			it[0].queue_free()
+	_jiao_blocks.clear()
+	for k in blocks.size():
+		var n: Node3D = blocks[k]
+		var gt: Transform3D = n.global_transform
+		n.get_parent().remove_child(n)
+		add_child(n)
+		n.top_level = false
+		_jiao_blocks.append([n, finals[k], Vector3.ZERO, Vector3.ZERO, Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized(), false, gt])
+		for c in n.get_children():
+			if c is GeometryInstance3D:
+				(c as GeometryInstance3D).layers = 1
+	_jiao_t = 0.0
+	_jiao_ms = Time.get_ticks_msec()
+	_jiao_at = at
+	_jiao_done = done
+
+func throwing() -> bool:
+	return _jiao_t >= 0.0
+
+func _approach(n: Node3D, pos: Vector3, rot: Vector3, dt: float, rate: float) -> void:
+	var k := 1.0 - exp(-rate * dt)
+	n.position = n.position.lerp(pos, k)
+	var q0 := n.quaternion
+	var q1 := Quaternion.from_euler(rot)
+	n.quaternion = q0.slerp(q1, k)
+
+func _process(dt: float) -> void:
+	if player == null:
+		return
+	var t := Time.get_ticks_msec() * 0.001
+	var sway := Vector3(sin(t * 1.3) * 0.003, sin(t * 2.1) * 0.003, 0.0)
+	var vel: Vector3 = player.velocity if "velocity" in player else Vector3.ZERO
+	var spd := Vector2(vel.x, vel.z).length()
+	sway += Vector3(sin(t * 8.0) * 0.006, absf(sin(t * 8.0)) * -0.008, 0.0) * clampf(spd / 3.0, 0.0, 1.0)
+
+	if _jiao_t >= 0.0:
+		_update_jiao(dt, sway)
+		return
+
+	# what the right hand should hold
+	var want := ""
+	if _spray_t >= 0.0:
+		want = "spray"
+	elif player.ranging:
+		want = "range"
+	var plan := plan_up()
+	if want != _item:
+		# swap down out of sight, then come back up with the other thing
+		_approach(right, REST_R, Vector3.ZERO, dt, 14.0)
+		if right.position.distance_to(REST_R) < 0.08:
+			_item = want
+	var rp := REST_R
+	var rr := Vector3.ZERO
+	match _item:
+		"range":
+			rp = Vector3(0.12, -0.115, -0.31)
+			rr = Vector3(0.12, 0.1, 0.0)
+		"spray":
+			if _spray_t >= 0.0 and want == "spray":
+				_spray_t += dt
+			var s := maxf(_spray_t, 0.0)
+			rp = Vector3(0.15, -0.15, -0.36)
+			rr = Vector3(0.0, 0.1, 0.0)
+			if s < 0.32:
+				rp.y += sin(s * 50.0) * 0.022   # the shake, the ball rattling inside
+			elif s < 0.95:
+				rp += Vector3(-0.02, 0.03, -0.06)
+				rr = Vector3(0.1, 0.18, 0.0)
+			if _spray_t >= 1.2:
+				_spray_t = -1.0
+			_mist.emitting = _spray_t >= 0.32 and _spray_t < 0.9
+		"":
+			if plan:
+				# the other edge of the drawing
+				rp = sheet.transform * Vector3(0.165, -0.08, 0.03)
+				rr = Vector3(0.55, 0.3, -0.25)
+	if want == _item:
+		_approach(right, rp + sway, rr, dt, 12.0)
+	rangefinder.visible = _item == "range"
+	can.visible = _item == "spray"
+	_curl(right, 0.95 if _item != "" else (0.45 if plan else 0.2), 0.8 if _item != "" else 0.3)
+	if _item == "range" and player.range_info.get("ok", false):
+		_screen.text = "%.2f" % float(player.range_info.get("measured", 0.0))
+	elif _item == "range":
+		_screen.text = "--.--"
+
+	# the drawing in the left hand, low and tilted back, so the hallway stays in view over it
+	_plan_w = move_toward(_plan_w, 1.0 if plan else 0.0, dt * 3.5)
+	var e := _plan_w * _plan_w * (3.0 - 2.0 * _plan_w)
+	sheet.visible = _plan_w > 0.01
+	sheet.position = Vector3(-0.08, lerpf(-0.75, -0.19, e), lerpf(-0.36, -0.42, e)) + sway * 0.6
+	sheet.rotation = Vector3(lerpf(-1.2, -0.62, e), lerpf(0.0, 0.1, e), 0.03)
+	var lp := REST_L
+	var lr := Vector3.ZERO
+	if _plan_w > 0.01:
+		var edge: Vector3 = sheet.transform * Vector3(-0.155, -0.06, 0.025)
+		lp = REST_L.lerp(edge + Vector3(-0.01, 0, 0.02), e)
+		lr = Vector3(0.55, -0.3, 0.25) * e
+	_approach(left, lp + sway * 0.8, lr, dt, 14.0)
+	_curl(left, 0.5 if plan else 0.2, 0.6 if plan else 0.2)
+
+func _update_jiao(dt: float, sway: Vector3) -> void:
+	_jiao_t += dt
+	var t := _jiao_t
+	rangefinder.visible = false
+	can.visible = false
+	sheet.visible = false
+	var cam: Node3D = get_parent()
+	# 1: the hands come together in front of the chest, the blocks between the palms, and bow three
+	#    times as you ask; 2: they lift and open, and the blocks drop to the floor
+	var pr := Vector3(0.034, -0.1, -0.3)
+	var pl := Vector3(-0.034, -0.1, -0.3)
+	var rot_r := Vector3(0.2, 0.0, 0.0)
+	var rot_l := Vector3(0.2, 0.0, 0.0)
+	if t < 0.25:
+		pass
+	elif t < 1.15:
+		var b := sin((t - 0.25) / 0.9 * PI * 3.0) * 0.025
+		pr.y += b
+		pl.y += b
+	elif t < 1.45:
+		var u := (t - 1.15) / 0.3
+		pr += Vector3(0.0, 0.07 * u, -0.04 * u)
+		pl += Vector3(0.0, 0.07 * u, -0.04 * u)
+	else:
+		var u2 := clampf((t - 1.45) / 0.25, 0.0, 1.0)
+		pr += Vector3(0.05 * u2, 0.07 - 0.12 * u2, -0.04 - 0.05 * u2)
+		pl += Vector3(-0.05 * u2, 0.07 - 0.12 * u2, -0.04 - 0.05 * u2)
+		rot_r = Vector3(0.2 - 0.9 * u2, 0.0, -0.5 * u2)
+		rot_l = Vector3(0.2 - 0.9 * u2, 0.0, 0.5 * u2)
+		if t > 2.1:
+			pr = REST_R
+			pl = REST_L
+	_approach(right, pr + sway * 0.5, rot_r, dt, 16.0)
+	_approach(left, pl + sway * 0.5, rot_l, dt, 16.0)
+	# your eyes follow the blocks down to the floor
+	if t > 1.3 and t < 2.6 and "pitch" in player:
+		var cam3: Node3D = get_parent()
+		var d: Vector3 = _jiao_at - cam3.global_position
+		var tp := atan2(d.y, Vector2(d.x, d.z).length())
+		var ty := atan2(-d.x, -d.z)
+		var kk := 1.0 - exp(-3.2 * dt)
+		player.pitch = lerp_angle(player.pitch, clampf(tp, -1.3, 0.2), kk)
+		player.yaw = lerp_angle(player.yaw, ty, kk * 0.5)
+		player._apply_look()
+	var cupped := t < 1.5
+	_curl(right, 0.55 if cupped else 0.15, 0.5)
+	_curl(left, 0.55 if cupped else 0.15, 0.5)
+	var release := 1.5
+	for k in _jiao_blocks.size():
+		var it: Array = _jiao_blocks[k]
+		var n: Node3D = it[0]
+		if not is_instance_valid(n):
+			continue
+		if t < release:
+			# held between the palms, flat faces together
+			var mid: Vector3 = (right.position + left.position) * 0.5 + Vector3(0, 0.0, -0.025)
+			n.position = mid + Vector3((k - 0.5) * 0.012, 0, 0)
+			n.rotation = Vector3(0, 0, (k - 0.5) * 2.0 * PI * 0.5)
+			n.scale = Vector3.ONE * 0.8
+			continue
+		if it[5]:
+			continue
+		if it[2] == Vector3.ZERO:
+			# let go: from here on the block lives in the world and falls onto its final spot
+			var g: Transform3D = n.global_transform
+			remove_child(n)
+			player.get_parent().add_child(n)
+			n.global_transform = g
+			n.scale = Vector3.ONE
+			var p0: Vector3 = g.origin
+			var p1: Vector3 = (it[1] as Transform3D).origin + Vector3(0, 0.03, 0)
+			var T := _jiao_T + k * 0.05
+			it[2] = p0
+			it[3] = (p1 - p0) / T - 0.5 * Vector3(0, -9.8, 0) * T
+			it[6] = T
+		var ft: float = t - release
+		var T2: float = it[6]
+		if ft < T2:
+			n.global_position = it[2] + it[3] * ft + 0.5 * Vector3(0, -9.8, 0) * ft * ft
+			n.rotate(it[4], dt * 14.0)
+		else:
+			# the clack on the floor, a small hop, then it lies as it fell
+			var st: float = ft - T2
+			var fin: Transform3D = it[1]
+			var hop := maxf(0.0, sin(clampf(st / 0.18, 0.0, 1.0) * PI)) * 0.025
+			var k2 := clampf(st / 0.22, 0.0, 1.0)
+			n.global_position = fin.origin + Vector3(0, hop, 0)
+			n.quaternion = n.quaternion.slerp(fin.basis.get_rotation_quaternion(), k2)
+			if st >= 0.22:
+				n.global_transform = fin
+				it[5] = true
+			if not n.has_meta("clacked"):
+				n.set_meta("clacked", true)
+				if player.building:
+					player.building.play_at("WoodDrop", fin.origin, -6.0 - k * 3.0, randf_range(0.95, 1.15))
+	var all_down := _jiao_blocks.size() > 0
+	for it in _jiao_blocks:
+		all_down = all_down and it[5]
+	if all_down and t > 2.3:
+		_jiao_t = -1.0
+		_jiao_blocks.clear()
+		if _jiao_done.is_valid():
+			_jiao_done.call()
+	if cam == null:
+		return

@@ -601,6 +601,7 @@ func _build_me() -> void:
 	add_child(_sub)
 	_sub_cam = Camera3D.new()
 	_sub_cam.fov = 48.0
+	_sub_cam.cull_mask = 0xFFFFF & ~(1 << 17)   # not the first-person hands
 	_sub_cam.current = true
 	_sub.add_child(_sub_cam)
 	_sub_light = OmniLight3D.new()

@@ -1323,17 +1323,33 @@ func build_shrine(idx: int, center: Vector3, facing: float, with_bed: bool, bed_
 	b.quad("Couplet", P.call(-24.5, -72, 160), 0.24, 0.96, fwd)
 	b.quad("Couplet", P.call(-24.5, 72, 160), 0.24, 0.96, fwd)
 	b.quad("Calendar", P.call(-24.5, 110, 150), 0.3, 0.43, fwd)   # stopped in 1977
-	# red lamps
-	b.cyl("GlowRedDim", P.call(4, -40, 90), P.call(4, -40, 106), 0.035, 10)
+	# 神明燈: a pair of red glass tulip lamps on brass stems, a small bulb glowing inside
 	var gm := lib.unique_glow("GlowRedDim")
-	var lamp_mesh := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.035; cm.bottom_radius = 0.035; cm.height = 0.16; cm.radial_segments = 10
-	lamp_mesh.mesh = cm
-	lamp_mesh.material_override = gm
-	lamp_mesh.position = P.call(4, 40, 98)
-	lamp_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	host.add_child(lamp_mesh)
+	for k in [-1.0, 1.0]:
+		b.lathe("Brass", P.call(4, 40 * k, 90), Vector3.UP, [[0.0, 0.0], [0.038, 0.0], [0.04, 0.006], [0.02, 0.016], [0.008, 0.024], [0.007, 0.1], [0.016, 0.106], [0.0, 0.108]], 16)
+		var shade := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.042; cm.bottom_radius = 0.016; cm.height = 0.075; cm.radial_segments = 16; cm.rings = 2
+		shade.mesh = cm
+		var gl := StandardMaterial3D.new()
+		gl.albedo_color = Color(0.5, 0.03, 0.02, 0.82)
+		gl.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		gl.roughness = 0.15
+		gl.emission_enabled = true
+		gl.emission = Color(0.9, 0.06, 0.02)
+		gl.emission_energy_multiplier = 0.9
+		shade.material_override = gl
+		shade.position = P.call(4, 40 * k, 90 + 14.5)
+		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		host.add_child(shade)
+		var bulb := MeshInstance3D.new()
+		var bm := SphereMesh.new()
+		bm.radius = 0.013; bm.height = 0.026
+		bulb.mesh = bm
+		bulb.material_override = gm
+		bulb.position = P.call(4, 40 * k, 90 + 12.8)
+		bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		host.add_child(bulb)
 	var lamp := omni(P.call(30, 0, 120), Color(1.0, 0.32, 0.18), 0.16, 2.4, true, 0.12, gm, host)
 	lamp.omni_attenuation = 2.2
 	lamp.light_volumetric_fog_energy = 0.35
@@ -1352,11 +1368,12 @@ func build_shrine(idx: int, center: Vector3, facing: float, with_bed: bool, bed_
 	ask.set_meta("scare", "shrine")
 	var cs := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
-	bs.size = Vector3(absf(right.x) * 1.0 + absf(fwd.x) * 0.06, 0.5, absf(right.z) * 1.0 + absf(fwd.z) * 0.06)
+	# the whole front and top of the table, so a person standing in front of it can reach it
+	bs.size = Vector3(absf(right.x) * 1.12 + absf(fwd.x) * 0.26, 0.64, absf(right.z) * 1.12 + absf(fwd.z) * 0.26)
 	cs.shape = bs
 	ask.add_child(cs)
 	host.add_child(ask)
-	ask.position = P.call(27, 0, 70)
+	ask.position = P.call(14, 0, 62)
 	ask.set_meta("drop_local", P.call(70, 0, 0.5))
 	shrines.append({"host": host, "burner": P.call(8, 0, 100), "right": right, "fwd": fwd, "idx": idx})
 	# the ancestor tablet and the portrait on the shelf: things you must not paint on

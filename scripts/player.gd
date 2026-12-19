@@ -21,6 +21,7 @@ var flash: SpotLight3D
 var laser: MeshInstance3D
 var laser_dot: MeshInstance3D
 var heart: AudioStreamPlayer
+var hands: Node3D                  # the first-person hands and what they hold (hands.gd)
 var shape: CapsuleShape3D
 
 var yaw := 0.0
@@ -86,6 +87,10 @@ func _ready() -> void:
 	flash.light_volumetric_fog_energy = 2.5
 	flash.light_size = 0.02
 	cam.add_child(flash)
+
+	hands = preload("res://scripts/hands.gd").new()
+	hands.player = self
+	cam.add_child(hands)
 
 	# the red laser of the rangefinder
 	var lm := StandardMaterial3D.new()
@@ -192,6 +197,8 @@ func use() -> void:
 func spray() -> void:
 	if frozen or building == null:
 		return
+	if hands:
+		hands.spray()
 	var hit := _ray(2.6, 2)
 	# an altar, a tablet, a family photo: in front of the wall, and the paint goes on them
 	var h1 := _ray(2.6, 1)
@@ -369,6 +376,8 @@ func _update_tools(dt: float) -> void:
 	q.collide_with_areas = true
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	var emit := global_position + Vector3(0, head.position.y - 0.25, 0) + global_transform.basis.x * 0.2
+	if hands and hands.rangefinder.visible:
+		emit = hands.rangefinder.to_global(Vector3(0.01, 0.006, -0.078))
 	if hit.is_empty():
 		range_info = {"ok": false}
 		_draw_laser(emit, from + fwd * 40.0, false)
