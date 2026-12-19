@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Poly Haven models that could stand in for the hand-made props
         continue-on-error: true
-        run: python3 tools/probe_polyhaven.py
+        run: python3 tools/probe_polyhaven.py --all
       - name: What the BigSoundBank recordings are
         continue-on-error: true
         run: |
