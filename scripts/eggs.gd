@@ -2065,7 +2065,7 @@ func _input(e: InputEvent) -> void:
 		await get_tree().process_frame
 		await get_tree().process_frame
 		if get_tree().current_scene:
-			get_tree().reload_current_scene()
+			get_tree().change_scene_to_file("res://loading.tscn")
 
 ## BE-1 《入贅》: you picked up the red envelope.
 func bad_envelope() -> void:

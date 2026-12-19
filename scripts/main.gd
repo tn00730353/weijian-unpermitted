@@ -101,9 +101,36 @@ func _ready() -> void:
 	# a wall coming down is written in the book by itself
 	building.story.connect(func(ev: String): if ev.begins_with("clear_"): saver.save())
 	_place_books.call_deferred()
+	if mobile:
+		_cull_far()
 
 	if "--autostart" in OS.get_cmdline_user_args():
 		hud._start()
+
+## On a phone, only what is near is drawn: pieces of the building, lamps and stains further
+## than a room or two away are skipped (it is night: you would not see them in the dark anyway).
+func _cull_far() -> void:
+	for n in building.find_children("*", "GeometryInstance3D", true, false):
+		var g := n as GeometryInstance3D
+		if g is MeshInstance3D and (g as MeshInstance3D).mesh:
+			var sz: Vector3 = (g as MeshInstance3D).mesh.get_aabb().size
+			if maxf(sz.x, maxf(sz.y, sz.z)) > 16.0:
+				continue   # the street, the neighbours' walls: they stay
+		elif not (g is MeshInstance3D or g is MultiMeshInstance3D or g is Label3D):
+			continue
+		if g.visibility_range_end == 0.0:
+			g.visibility_range_end = 26.0
+			g.visibility_range_end_margin = 2.0
+	for l in building.find_children("*", "OmniLight3D", true, false):
+		var o := l as OmniLight3D
+		o.distance_fade_enabled = true
+		o.distance_fade_begin = 16.0
+		o.distance_fade_length = 4.0
+	for d in building.find_children("*", "Decal", true, false):
+		var dc := d as Decal
+		dc.distance_fade_enabled = true
+		dc.distance_fade_begin = 12.0
+		dc.distance_fade_length = 3.0
 
 func _place_books() -> void:
 	await get_tree().physics_frame
@@ -216,7 +243,9 @@ func _setup_environment() -> void:
 	moon.rotation_degrees = Vector3(-38, 140, 0)
 	moon.light_color = Color(0.62, 0.72, 1.0)
 	moon.light_energy = 0.32
-	moon.shadow_enabled = true
+	# indoors the moon's shadows cost a phone two more passes over the whole building for a few
+	# patches of light under the windows: phones go without
+	moon.shadow_enabled = not mobile
 	moon.directional_shadow_max_distance = 60.0 if not mobile else 40.0
 	# indoors the moon only matters through the windows: two splits are plenty on a phone
 	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if not mobile else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS

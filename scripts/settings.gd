@@ -42,6 +42,7 @@ func defaults() -> Dictionary:
 		"vol_sfx": 1.0,
 		"vol_voice": 1.0,
 		"subtitles": true,
+		"show_fps": false,                 # a frame-rate counter in the corner
 	}
 	return d
 
@@ -148,3 +149,4 @@ func apply(main: Node) -> void:
 		main.player.invert_y = bool(v.invert_y)
 	if main.hud:
 		main.hud.subtitles_on = bool(v.subtitles)
+		main.hud.show_fps = bool(v.show_fps)

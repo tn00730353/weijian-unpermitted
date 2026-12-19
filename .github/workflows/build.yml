@@ -137,6 +137,7 @@ jobs:
           timeout 600 ~/godot/godot --headless --path . --script res://tests/save_test.gd
           timeout 600 ~/godot/godot --headless --path . --script res://tests/clutter_test.gd
           timeout 600 ~/godot/godot --headless --path . --script res://tests/scare_test.gd
+          timeout 600 ~/godot/godot --headless --path . --script res://tests/loading_test.gd
 
       - name: Play every ending through (easter eggs, 3 bad endings, the normal and the true ending)
         run: |

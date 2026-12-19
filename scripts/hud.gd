@@ -33,6 +33,8 @@ var menu: Control
 var settings: GameSettings
 var main_node: Node
 var subtitles_on := true
+var show_fps := false
+var fps_label: Label
 var sub_label: Label
 var _sub_t := 0.0
 
@@ -114,6 +116,9 @@ func _ready() -> void:
 	floor_label = _label("", 26, Color(0.95, 0.94, 0.9))
 	floor_label.add_theme_stylebox_override("normal", FolkUI.flat(Color(0.05, 0.05, 0.06, 0.6), Color(1, 1, 1, 0.3), Vector4(16, 4, 16, 6)))
 	floor_label.position = Vector2(22, 16)
+	fps_label = _label("", 20, Color(0.75, 0.95, 0.7))
+	fps_label.position = Vector2(120, 22)
+	fps_label.visible = false
 	objective = _label("", 19, Color(0.94, 0.92, 0.86, 0.92))
 	objective.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
 	objective.add_theme_constant_override("shadow_offset_x", 1)
@@ -603,6 +608,10 @@ func set_fear(f: float) -> void:
 var _safe_poll := 0.0
 
 func _process(dt: float) -> void:
+	if fps_label:
+		fps_label.visible = show_fps and started
+		if fps_label.visible:
+			fps_label.text = "%d FPS" % Engine.get_frames_per_second()
 	if touch_ui and safe_override.x < 0.0:
 		_safe_poll -= dt
 		if _safe_poll <= 0.0:

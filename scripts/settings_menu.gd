@@ -217,6 +217,7 @@ func _build_rows() -> void:
 	if not m:
 		_toggle("vsync", "垂直同步")
 	_slider("fov", "視野", 55.0, 100.0, 1.0, func(x: float) -> String: return "%d°" % roundi(x))
+	_toggle("show_fps", "幀數（FPS）")
 	_section("操作")
 	_slider("sens", "視角靈敏度", 0.3, 2.5, 0.05, func(x: float) -> String: return "%.2f" % x)
 	_toggle("invert_y", "上下反轉")
@@ -287,7 +288,7 @@ func _home_pressed() -> void:
 	visible = false
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	get_tree().change_scene_to_file("res://main.tscn")
+	get_tree().change_scene_to_file("res://loading.tscn")
 
 ## The finger that tapped 暫停 can land on 繼續 as the menu appears; ignore that tap.
 func _close_pressed() -> void:
