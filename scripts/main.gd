@@ -119,17 +119,17 @@ func _cull_far() -> void:
 		elif not (g is MeshInstance3D or g is MultiMeshInstance3D or g is Label3D):
 			continue
 		if g.visibility_range_end == 0.0:
-			g.visibility_range_end = 26.0
+			g.visibility_range_end = 34.0
 			g.visibility_range_end_margin = 2.0
 	for l in building.find_children("*", "OmniLight3D", true, false):
 		var o := l as OmniLight3D
 		o.distance_fade_enabled = true
-		o.distance_fade_begin = 16.0
+		o.distance_fade_begin = 22.0
 		o.distance_fade_length = 4.0
 	for d in building.find_children("*", "Decal", true, false):
 		var dc := d as Decal
 		dc.distance_fade_enabled = true
-		dc.distance_fade_begin = 12.0
+		dc.distance_fade_begin = 16.0
 		dc.distance_fade_length = 3.0
 
 func _place_books() -> void:
@@ -243,9 +243,7 @@ func _setup_environment() -> void:
 	moon.rotation_degrees = Vector3(-38, 140, 0)
 	moon.light_color = Color(0.62, 0.72, 1.0)
 	moon.light_energy = 0.32
-	# indoors the moon's shadows cost a phone two more passes over the whole building for a few
-	# patches of light under the windows: phones go without
-	moon.shadow_enabled = not mobile
+	moon.shadow_enabled = true
 	moon.directional_shadow_max_distance = 60.0 if not mobile else 40.0
 	# indoors the moon only matters through the windows: two splits are plenty on a phone
 	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if not mobile else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -258,8 +256,8 @@ func _setup_environment() -> void:
 		get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 	else:
-		get_viewport().msaa_3d = Viewport.MSAA_2X
-		get_viewport().scaling_3d_scale = 0.85
+		get_viewport().msaa_3d = Viewport.MSAA_4X
+		get_viewport().scaling_3d_scale = 1.0
 
 func _process(dt: float) -> void:
 	if building == null:
