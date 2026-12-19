@@ -18,6 +18,9 @@ var range_label: Label
 var hint_label: Label
 var msg_label: Label
 var crosshair: Label
+var use_hint: Label        # what 互動 would do with the thing you are looking at
+var use_target := ""
+var _hint_t := 0.0
 var plan_view: Control
 var plan_vp: SubViewport
 var caught_layer: ColorRect
@@ -97,6 +100,10 @@ func _ready() -> void:
 	vignette.material = vig_mat
 	root.add_child(vignette)
 
+	use_hint = _label("", 19, Color(1, 0.95, 0.82, 0.92))
+	use_hint.set_anchors_preset(Control.PRESET_CENTER)
+	use_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_offsets(use_hint, Vector2(-160, 22), Vector2(320, 30))
 	crosshair = _label("·", 30, Color(1, 1, 1, 0.55))
 	crosshair.set_anchors_preset(Control.PRESET_CENTER)
 	crosshair.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -628,6 +635,16 @@ func _process(dt: float) -> void:
 	_update_range()
 	_update_tutorial(dt)
 	crosshair.visible = started and not _ending
+	_hint_t -= dt
+	if _hint_t <= 0.0:
+		_hint_t = 0.1
+		use_target = player.use_hint() if player and started and not _ending and not player.frozen else ""
+		if use_target == "":
+			use_hint.text = ""
+		else:
+			use_hint.text = ("「互動」：%s" if touch_ui else "E：%s") % use_target
+		if touch:
+			touch.queue_redraw()
 	floor_label.visible = started
 	objective.visible = started
 	# the story waits on each card until you tap: it never turns the page by itself
@@ -984,6 +1001,7 @@ class TouchPad extends Control:
 			"range": return hud.touch_range
 			"crouch": return p.crouch_toggled
 			"plan": return hud.plan_view.visible
+			"use": return hud.use_target != ""
 		return false
 
 	func _draw() -> void:

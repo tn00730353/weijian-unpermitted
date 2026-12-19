@@ -223,6 +223,28 @@ func open() -> void:
 	if r is String and r != "":
 		_say(r, 2.5)
 
+const USE_NAMES := {"mailbox": "信箱", "intercom": "對講機", "meter": "水表", "peephole": "門上的貓眼",
+	"newspaper": "舊報紙", "photo": "全家福", "tablet": "神主牌", "roofmirror": "鏡子",
+	"shrine": "擲筊問神", "envelope": "紅包", "save": "稽查日誌（存檔）"}
+
+## What 互動 would do with what is in front of you, for the hint under the crosshair ("" if nothing).
+func use_hint() -> String:
+	if building == null:
+		return ""
+	var h := _ray(2.2, 1 | 2)
+	if h.is_empty() or h.collider == null:
+		return ""
+	var c: Object = h.collider
+	for k in ["egg", "scare"]:
+		if c.has_meta(k):
+			return USE_NAMES.get(str(c.get_meta(k)), "看看")
+	if c.has_meta("save"):
+		return USE_NAMES.save
+	if c.has_meta("door"):
+		var d: Dictionary = building.doors[c.get_meta("door")]
+		return ("關上" if d.open else "打開") + ("鐵門" if d.gate else "門")
+	return ""
+
 ## 蹲 on phones: one tap down, one tap up.
 func toggle_crouch() -> void:
 	crouch_toggled = not crouch_toggled

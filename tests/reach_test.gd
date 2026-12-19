@@ -124,6 +124,10 @@ func _initialize() -> void:
 		await frames(30)
 		var h: Dictionary = p._ray(2.2, 1 | 2)
 		var ok: bool = not h.is_empty() and h.collider == body
+		var hint: String = p.use_hint()
+		if ok and hint == "":
+			print("  FAIL %-16s no 互動 hint while looking at it" % tag)
+			fails += 1
 		var msg := ""
 		if ok:
 			msg = str(b.interact(h.collider))
@@ -132,7 +136,7 @@ func _initialize() -> void:
 				await process_frame
 			if msg == "" and tag == "scare:shrine":
 				msg = main.hud.msg_label.text
-		print("  %s %-16s stand %s %s -> %s" % ["ok  " if ok else "FAIL", tag, foot, "crouched" if eye < 1.5 else "", msg.replace("\n", " ")])
+		print("  %s %-16s stand %s %s [%s] -> %s" % ["ok  " if ok else "FAIL", tag, foot, "crouched" if eye < 1.5 else "", hint, msg.replace("\n", " ")])
 		if not ok:
 			fails += 1
 			print("       ray hit: %s" % (str(h.collider.name) + " " + str(h.collider.get_meta("egg", "")) if not h.is_empty() else "nothing"))
