@@ -1,5 +1,5 @@
 extends SceneTree
-## Photographs the old man of the altar portrait: head and shoulders in a dark jacket, grey hair,
+## Photographs the old man of the altar portrait: head and shoulders in a dark jacket, grey hair (the MakeHuman model, tools/make_person.py),
 ## soft studio light against a plain backdrop. tools/make_portrait.py turns it into the aged,
 ## mosaicked 遺照 texture. Run under xvfb with --resolution 512x660; OUT=path.png.
 
@@ -26,12 +26,14 @@ func _initialize() -> void:
 	w.add_child(fill)
 	var me := Node3D.new()
 	w.add_child(me)
-	load("res://scripts/person.gd").build(me, 1, Color(0.1, 0.1, 0.11), false, Color(0.42, 0.41, 0.39))
+	var person: GDScript = load("res://scripts/person.gd")
+	person.build(me, 1, "elder")
+	var eyes: Vector3 = person._v(person.points("elder")["eyes"])
 	var cam := Camera3D.new()
 	cam.fov = 15.5
 	w.add_child(cam)
 	cam.current = true
-	cam.look_at_from_position(Vector3(0.0, 1.6, -1.45), Vector3(0, 1.525, 0))
+	cam.look_at_from_position(Vector3(0.0, eyes.y + 0.02, -1.45), Vector3(0, eyes.y - 0.07, 0))
 	for i in 8:
 		await process_frame
 	root.get_texture().get_image().save_png(OS.get_environment("OUT"))

@@ -1,14 +1,22 @@
 #!/usr/bin/env python3
 """Make the dialogue voices for 違建.
 
-Mandarin lines: Kokoro v1.1-zh (hexgrad, Apache-2.0), run through sherpa-onnx. It has a hundred
-recorded voices, so every character gets a real voice of their own (no pitch shifting).
+Mandarin lines: ZipVoice (k2-fsa, Apache-2.0), a flow-matching voice model trained on a hundred
+thousand hours of ordinary conversational speech, so it has the rise and fall of people talking,
+and it gets the tones of 一, 不 and words read several ways right far more often than Kokoro did.
+Each character's voice (timbre) comes from a short prompt spoken by their Kokoro v1.1-zh voice
+(hexgrad, Apache-2.0); ZipVoice then speaks the whole line in that voice in one go. Three takes
+of every line are made and a speech recogniser (Paraformer, Apache-2.0) listens to each: the take
+it understands best, with the most ordinary intonation, is kept. Without ZipVoice the line is
+spoken by Kokoro alone, as before.
 台語 lines: Meta's MMS Min Nan VITS (CC BY-NC 4.0), read from their Pe̍h-ōe-jī, one whole
 sentence at a time so the tones run on naturally; sentences are joined with a short breath.
 
 Run from the project root:
-    python3 tools/make_voices.py <kokoro_dir> [taigi_dir]
-kokoro_dir is kokoro-int8-multi-lang-v1_1 as sherpa-onnx ships it, taigi_dir vits-mms-nan.
+    python3 tools/make_voices.py <kokoro_dir> [taigi_dir] [zipvoice_dir] [asr_dir]
+kokoro_dir is kokoro-int8-multi-lang-v1_1 as sherpa-onnx ships it, taigi_dir vits-mms-nan,
+zipvoice_dir sherpa-onnx-zipvoice-distill-int8-zh-en-emilia with vocos_24khz.onnx put inside it,
+asr_dir sherpa-onnx-paraformer-zh-small-2024-03-09.
 It writes voice/<line id>.wav for every line in dialogue/lines.json. The game shows
 subtitles alone for any line that has no wav, so a failure here never breaks the game.
 """
@@ -26,6 +34,12 @@ import soundfile as sf
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KOKORO_DIR = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "build", "kokoro-int8-multi-lang-v1_1")
 TAIGI_DIR = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "build", "vits-mms-nan")
+ZIP_DIR = sys.argv[3] if len(sys.argv) > 3 else os.path.join(ROOT, "build", "sherpa-onnx-zipvoice-distill-int8-zh-en-emilia")
+ASR_DIR = sys.argv[4] if len(sys.argv) > 4 else os.path.join(ROOT, "build", "sherpa-onnx-paraformer-zh-small-2024-03-09")
+# the voice prompt: an everyday sentence, said casually, that gives ZipVoice each character's voice
+PROMPT = "欸，我跟你讲，那个东西你先放着，等一下我再过去看。"
+# words the voice models read the wrong way in these lines: 量 as a verb is liáng
+SAY = {"量完": "良完", "量一下": "良一下", "量到": "良到"}
 OUT = os.path.join(ROOT, "voice")
 RATE = 24000
 
@@ -79,6 +93,90 @@ def taigi(ns, nsw):
             num_threads=4, provider="cpu"),
         max_num_sentences=1)
     return sherpa_onnx.OfflineTts(cfg)
+
+
+def zipvoice():
+    d = ZIP_DIR
+    need = ["encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt", "lexicon.txt", "espeak-ng-data", "vocos_24khz.onnx"]
+    if not all(os.path.exists(os.path.join(d, n)) for n in need):
+        return None
+    cfg = sherpa_onnx.OfflineTtsConfig(
+        model=sherpa_onnx.OfflineTtsModelConfig(
+            zipvoice=sherpa_onnx.OfflineTtsZipvoiceModelConfig(
+                tokens=os.path.join(d, "tokens.txt"), encoder=os.path.join(d, "encoder.int8.onnx"),
+                decoder=os.path.join(d, "decoder.int8.onnx"), vocoder=os.path.join(d, "vocos_24khz.onnx"),
+                data_dir=os.path.join(d, "espeak-ng-data"), lexicon=os.path.join(d, "lexicon.txt")),
+            num_threads=4, provider="cpu"))
+    return sherpa_onnx.OfflineTts(cfg)
+
+
+def recogniser():
+    m = os.path.join(ASR_DIR, "model.int8.onnx")
+    if not os.path.exists(m):
+        return None
+    return sherpa_onnx.OfflineRecognizer.from_paraformer(paraformer=m, tokens=os.path.join(ASR_DIR, "tokens.txt"), num_threads=4)
+
+
+def _simplify(t):
+    # the recogniser writes simplified characters; compare like with like
+    try:
+        from opencc import OpenCC
+        t = OpenCC("t2s").convert(t)
+    except Exception:
+        pass
+    return re.sub(r"[^\u4e00-\u9fff]", "", t)
+
+
+def _edits(a, b):
+    p = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        q = [i]
+        for j, cb in enumerate(b, 1):
+            q.append(min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (ca != cb)))
+        p = q
+    return p[-1]
+
+
+def heard(asr, x, rate, text):
+    """How many characters the recogniser gets wrong (homophones count as right)."""
+    if asr is None:
+        return 0
+    import librosa
+    y = librosa.resample(x.astype(np.float32), orig_sr=rate, target_sr=16000)
+    s = asr.create_stream()
+    s.accept_waveform(16000, y)
+    asr.decode_stream(s)
+    try:
+        from pypinyin import lazy_pinyin, Style
+        ref = " ".join(lazy_pinyin(_simplify(text), style=Style.TONE3))
+        hyp = " ".join(lazy_pinyin(_simplify(s.result.text), style=Style.TONE3))
+        return _edits(ref.split(), hyp.split())
+    except Exception:
+        return _edits(_simplify(text), _simplify(s.result.text))
+
+
+def render_zip(zv, asr, prompt, text, speed, takes=3):
+    px, pr = prompt
+    say = text
+    for k, v in SAY.items():
+        say = say.replace(k, v)
+    syl = len(_simplify(text))
+    best = None
+    for t in range(takes):
+        a = zv.generate(say, PROMPT, px.tolist(), pr, speed, 8)
+        x = trim(np.asarray(a.samples, dtype=np.float32), a.sample_rate, 0.04)
+        if x.size < a.sample_rate * 0.3:
+            continue
+        err = heard(asr, x, a.sample_rate, text)
+        sc, _ = take_score(x, a.sample_rate, syl)
+        key = (err, -sc)
+        if best is None or key < best[0]:
+            best = (key, x, a.sample_rate)
+        if err == 0 and t >= 1:
+            break
+    if best is None:
+        return np.zeros(0, dtype=np.float32), -1
+    return resample(best[1], best[2], RATE), best[0][0]
 
 
 def zh_text(t):
@@ -197,6 +295,10 @@ def main():
     if zh is None:
         sys.exit("missing Kokoro model in " + KOKORO_DIR)
     print("Kokoro loaded: %d voices, %d Hz" % (zh.num_speakers, zh.sample_rate))
+    zv = zipvoice()
+    asr = recogniser() if zv else None
+    print("ZipVoice: %s; recogniser: %s" % ("loaded" if zv else "missing, Kokoro speaks the Mandarin", "loaded" if asr else "missing"))
+    prompts = {}
     nan = [e for e in (taigi(0.6, 0.8), taigi(0.667, 0.9), taigi(0.72, 1.0)) if e is not None]
     print("Taiwanese (MMS nan): %s" % ("loaded" if nan else "missing, 台語 lines are spoken in Mandarin"))
     with open(os.path.join(ROOT, "dialogue", "lines.json"), encoding="utf-8") as f:
@@ -224,8 +326,15 @@ def main():
             sid = int(sp.get("kokoro", 60))
             if sid >= zh.num_speakers:
                 sid = 60
-            x = render_zh(zh, text, sid, float(sp.get("kspeed", 1.0)))
-            info = "zh, voice %d" % sid
+            if zv:
+                if sid not in prompts:
+                    a = zh.generate(PROMPT, sid=sid, speed=1.0)
+                    prompts[sid] = (trim(np.asarray(a.samples, dtype=np.float32), a.sample_rate, 0.05), a.sample_rate)
+                x, err = render_zip(zv, asr, prompts[sid], text, float(sp.get("kspeed", 1.0)))
+                info = "zh, ZipVoice in voice %d, %d misheard" % (sid, err)
+            else:
+                x = render_zh(zh, text, sid, float(sp.get("kspeed", 1.0)))
+                info = "zh, voice %d" % sid
         if x.size < RATE * 0.3:
             print("  %s: no audio, subtitles only" % line["id"])
             continue

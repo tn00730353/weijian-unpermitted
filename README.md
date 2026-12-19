@@ -68,7 +68,7 @@
 
 ## 場景素材
 
-打包時會從 [Poly Haven](https://polyhaven.com) 下載免費的 CC0 掃描材質和家具模型（`tools/fetch_assets.py`，清單在 `assets/manifest.json`）：牆面、水泥、柏油、木頭、鐵皮、鐵捲門，以及沙發、茶几、電視、衣櫃、吊扇、紙箱、水桶、輪胎、水泥袋，神明桌上的銅香爐、燭台、水果、茶具，地上的掃把、垃圾袋、水桶、雨鞋等七十多件。每一戶的牆色、地板、窗簾和家具款式都不一樣，而且住的人不一樣：二樓是老夫妻和小家庭（上下鋪、書桌、玩具），三樓是打麻將的一家和做家庭代工的（縫紉機、一籃籃零件），四樓是分租的學生（地鋪、衣架、泡麵）和什麼都捨不得丟的人（堆到天花板的紙箱和報紙）。廚房有櫥櫃門、不鏽鋼水槽、接瓦斯桶的雙口爐和冰箱。門開關的範圍和走道不會被家具擋住（`tests/clutter_test.gd` 會檢查）。鏡子裡的你是一個真的人：穿短袖卡其制服、套著稽查背心。門上的喇叭鎖、鐵門的掛鎖和藍白拖是程式做的 3D 模型。手機版和 Mac 版都用 4K 材質和 2K 模型，錄音和配音都不壓縮。這些檔案不放在 repo 裡；下載失敗時遊戲改用自己畫的材質和家具。
+打包時會從 [Poly Haven](https://polyhaven.com) 下載免費的 CC0 掃描材質和家具模型（`tools/fetch_assets.py`，清單在 `assets/manifest.json`）：牆面、水泥、柏油、木頭、鐵皮、鐵捲門，以及沙發、茶几、電視、衣櫃、吊扇、紙箱、水桶、輪胎、水泥袋，神明桌上的銅香爐、燭台、水果、茶具，地上的掃把、垃圾袋、水桶、雨鞋等七十多件。每一戶的牆色、地板、窗簾和家具款式都不一樣，而且住的人不一樣：二樓是老夫妻和小家庭（上下鋪、書桌、玩具），三樓是打麻將的一家和做家庭代工的（縫紉機、一籃籃零件），四樓是分租的學生（地鋪、衣架、泡麵）和什麼都捨不得丟的人（堆到天花板的紙箱和報紙）。廚房有櫥櫃門、不鏽鋼水槽、接瓦斯桶的雙口爐和冰箱。門開關的範圍和走道不會被家具擋住（`tests/clutter_test.gd` 會檢查）。鏡子裡的你是按照真人人體模型做的：用 MakeHuman（CC0）以真實人體與臉部量測做成的基礎模型，調成一個快四十歲的台灣男人，用它的骨架擺出右手拿手電筒的姿勢，衣服從身體表面裁出來（短袖卡其制服、稽查背心、長褲、皮鞋），加上短髮、皮膚的毛孔與膚色貼圖和 MakeHuman 的眼球（`tools/make_person.py`）。門上的喇叭鎖、鐵門的掛鎖和藍白拖是程式做的 3D 模型。手機版和 Mac 版都用 4K 材質和 2K 模型，錄音和配音都不壓縮。這些檔案不放在 repo 裡；下載失敗時遊戲改用自己畫的材質和家具。
 
 音效是真實錄音（`tools/fetch_sounds.py`，打包時下載）：腳步聲（水泥地和木地板上的皮鞋，切成單步並去掉底噪）、公寓門的開關和門閂、鐵門、機車、狗叫、滴水、風、心跳、電風扇、水塔馬達、噴漆和夜晚街道來自 BigSoundBank 和維基共享資源（CC0、公共領域或 CC BY）。夜裡還會聽到台灣民俗的聲音：狗吠螺、樓上的木魚、帝鐘、遠處的鞭炮、嗩吶、念經、神明廳旁燒金紙，以及收垃圾車的《給愛麗絲》。每個檔案都轉成單聲道、裁切、淡入淡出並統一音量，作者和授權列在 Release 附的 `sound-credits.txt`。錄音不放在 repo 裡；下載失敗的那幾個聲音改用 `tools/make_sounds.py` 合成的版本。
 
@@ -78,7 +78,7 @@
 
 按「開始」後先有一段開場劇情，可以點畫面翻頁或按「跳過」。進入遊戲後，主任會用對講機跟你講話，住戶也會開口。台詞在 `dialogue/lines.json`，有字幕。
 
-語音是打包時產生的（`tools/make_voices.py`，透過 sherpa-onnx）：華語用 Kokoro v1.1-zh，每個角色用不同的聲線（主任、旁白、無線電各一個男聲），不再用變調硬拉出角色；台語用 Meta 的 MMS 閩南語模型，一次念完整句，句子之間留換氣的停頓。語音檔不放在 repo 裡，只在打包好的遊戲裡。產生失敗時遊戲照常打包，只是只有字幕。
+語音是打包時產生的（`tools/make_voices.py`，透過 sherpa-onnx）：華語用 ZipVoice（用十萬小時日常說話錄音訓練的模型，語調像人在講話，一、不和破音字的聲調也比較少念錯），每個角色的聲線來自 Kokoro v1.1-zh 的不同聲音（主任、旁白、無線電各一個男聲），整句一次念完；每句念三次，再用 Paraformer 語音辨識聽，留下聽得最清楚、語調最自然的一次；台語用 Meta 的 MMS 閩南語模型，一次念完整句，句子之間留換氣的停頓。語音檔不放在 repo 裡，只在打包好的遊戲裡。產生失敗時遊戲照常打包，只是只有字幕。
 
 住戶、歐巴桑和新娘講台語：字幕是台語漢字（下面附華語），語音用 k2-fsa/sherpa-onnx 發布的 MMS 閩南語模型（Meta MMS-TTS，CC BY-NC 4.0）照台詞的白話字（POJ）念出來。主任和公家機關的人講華語。
 
@@ -131,6 +131,8 @@ Mac 版用 Forward+ 算繪：即時全域光照（SDFGI）、體積霧、螢幕�
 - 高解析度材質和家具模型來自 Poly Haven，CC0（公共領域）。
 - 字型 `fonts/WeijianSans.ttf` 是文泉驛正黑的子集，GPLv2 加字型嵌入例外，見 `fonts/LICENSE.txt`。
 - 第一人稱的手是 WebXR Input Profiles 的手部模型（`assets/hands/`，Amazon，MIT 授權，見該資料夾的 LICENSE.md），在遊戲裡逐根手指擺出握姿。
-- 神明桌上的遺照是用遊戲裡的人物在攝影棚光下算出來、再做成老照片並打上馬賽克（`tools/portrait_render.gd`、`tools/make_portrait.py`），不是任何真實的人。
-- 華語語音模型 Kokoro-82M v1.1-zh 由 hexgrad 釋出，Apache-2.0 授權（sherpa-onnx 轉檔版 kokoro-int8-multi-lang-v1_1）。
+- 神明桌上的遺照是用同一套 MakeHuman 真人模型做出的老先生，在攝影棚光下算出來、再做成老照片並打上馬賽克（`tools/make_person.py`、`tools/portrait_render.gd`、`tools/make_portrait.py`），不是任何真實的人。
+- 主角與遺照人物：MakeHuman 的基礎人體、體型與臉型 targets、骨架、權重和眼球（CC0，Data Collection AB、Joel Palmius、Jonas Hauquier），見 `assets/person/LICENSE.md`。
+- 華語語音模型 ZipVoice 由 k2-fsa 釋出，Apache-2.0 授權（sherpa-onnx 版 zipvoice-distill-int8-zh-en-emilia，聲碼器 Vocos）；挑選用的語音辨識 Paraformer（Apache-2.0）。
+- 角色聲線 Kokoro-82M v1.1-zh 由 hexgrad 釋出，Apache-2.0 授權（sherpa-onnx 轉檔版 kokoro-int8-multi-lang-v1_1）。
 - 結局的〈給愛麗絲〉是貝多芬的作品，已是公共領域。

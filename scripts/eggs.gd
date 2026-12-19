@@ -491,7 +491,8 @@ func _build_me() -> void:
 	_me.name = "MyBack"
 	add_child(_me)
 	# a real person, not primitives: sculpted head, uniform shirt, the vest, trousers, shoes
-	var head: Node3D = load("res://scripts/person.gd").build(_me, L_ME)
+	var person: GDScript = load("res://scripts/person.gd")
+	var head: Node3D = person.build(_me, L_ME)
 	# the 拆 you painted on yourself (only after the altar)
 	var mq := QuadMesh.new()
 	mq.size = Vector2(0.075, 0.06)
@@ -499,14 +500,19 @@ func _build_me() -> void:
 	mm.albedo_texture = _spray_tex
 	mm.albedo_color = Color(0.85, 0.05, 0.03)
 	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	var fore: Vector3 = load("res://scripts/person.gd").head_point(Vector3(0, 0.55, -0.83).normalized())
-	_me_mark = _mi(mq, mm, fore + Vector3(0, 0, -0.004), head)
-	_me_mark.rotation.y = PI
+	var fh: Array = person.forehead()
+	var fore: Vector3 = fh[0]
+	var fn: Vector3 = fh[1]
+	_me_mark = _mi(mq, mm, fore + fn * 0.003, head)
+	# the quad faces +z: turn it to face out of the forehead
+	_me_mark.basis = Basis.looking_at(-fn, Vector3.UP)
 	_me_mark.layers = L_ME
 	_me_mark.visible = false
 	var torch := CylinderMesh.new()
 	torch.top_radius = 0.022; torch.bottom_radius = 0.018; torch.height = 0.2
-	var tm := _mi(torch, _mat(Color(0.08, 0.08, 0.09), 0.35, 0.6), Vector3(0.22, 1.11, -0.47), _me)
+	# the torch in your right hand, pointing ahead, its lens just past your fingers
+	var grip: Vector3 = person.grip()
+	var tm := _mi(torch, _mat(Color(0.08, 0.08, 0.09), 0.35, 0.6), grip + Vector3(0, 0, -0.04), _me)
 	tm.rotation.x = PI * 0.5
 	tm.layers = L_ME
 	var lens := CylinderMesh.new()
@@ -516,7 +522,7 @@ func _build_me() -> void:
 	lm.emission_enabled = true
 	lm.emission = Color(1.0, 0.93, 0.8)
 	lm.emission_energy_multiplier = 6.0
-	var ln := _mi(lens, lm, Vector3(0.22, 1.11, -0.572), _me)
+	var ln := _mi(lens, lm, grip + Vector3(0, 0, -0.142), _me)
 	ln.rotation.x = PI * 0.5
 	ln.layers = L_ME
 	# the torch beam coming back off the wall in front of you lights your own face and chest
