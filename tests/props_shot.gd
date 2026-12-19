@@ -47,6 +47,15 @@ func _initialize() -> void:
 			views["room_%d_%d" % [f, sd]] = [b.G(990, b.UY(sd, 250), zz + 175), b.G(640, b.UY(sd, 420), zz + 20)]
 			views["back_%d_%d" % [f, sd]] = [b.G(1785, b.UY(sd, 250), zz + 175), b.G(1530, b.UY(sd, 430), zz + 20)]
 			views["kit_%d_%d" % [f, sd]] = [b.G(1275, b.UY(sd, 290), zz + 170), b.G(1460, b.UY(sd, 430), zz + 60)]
+	# the toilet all the way round, on both sides of the building, from standing and crouching height
+	for sd in [-1, 1]:
+		var tc: Vector3 = b.G(1205, b.UY(sd, b.UW - 45.0), z + 35)
+		for k in 6:
+			var a := -PI * 0.5 + PI * (k / 5.0)
+			var out_dir: Vector3 = (b.G(1205, b.UY(sd, 0.0), z) - b.G(1205, b.UY(sd, b.UW), z)).normalized()
+			var side := Vector3(1, 0, 0)
+			var d := (out_dir * cos(a) + side * sin(a)).normalized()
+			views["toilet_%s_%d" % ["A" if sd < 0 else "B", k]] = [tc + d * 0.95 + Vector3.UP * (1.25 if k % 2 == 0 else 0.55), tc]
 	var out := OS.get_environment("SHOT_DIR")
 	var only := OS.get_environment("ONLY")
 	for k in views:

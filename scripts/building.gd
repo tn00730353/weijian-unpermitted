@@ -2101,6 +2101,7 @@ func _toilet(s: int, z0: float) -> void:
 	var rim_o := pring(wx, cyb, 18.0, 26.0, 2.1, z0 + 39)
 	var rim_i := pring(wx, cyb + s * 1.5 * ay, 14.5, 21.5, 2.1, z0 + 39)
 	world.grid_surface("White", [rim_i, rim_o], true, false)
+	world.grid_surface("White", [rim_i, rim_o], true, true)     # faces both ways: seen from above whichever side of the building
 	var inner := sloft("White", [[z0 + 22, wx, cyb + s * 3.0, 5.5, 7.0, 2.0], [z0 + 27, wx, cyb + s * 2.5, 9.5, 13.0, 2.0],
 		[z0 + 33, wx, cyb + s * 2.0, 13.0, 19.0, 2.1], [z0 + 39, wx, cyb + s * 1.5, 14.5, 21.5, 2.1]], true)
 	world.cap("Glass", pring(wx, cyb + s * 3.0, 6.2, 8.0, 2.0, z0 + 23.5), Vector3.UP)
@@ -2111,6 +2112,9 @@ func _toilet(s: int, z0: float) -> void:
 	world.grid_surface(seat, [pring(wx, cyb, 18.2, 26.2, 2.1, z0 + 39.2), so], true, false)
 	world.grid_surface(seat, [pring(wx, cyb, 18.2, 26.2, 2.1, z0 + 39.2), so], true, true)
 	world.grid_surface(seat, [si, so], true, false)
+	world.grid_surface(seat, [si, so], true, true)
+	world.grid_surface(seat, [pring(wx, cyb + s * 1.5, 12.5, 19.0, 2.1, z0 + 39.2), si], true, false)   # the seat's inner edge
+	world.grid_surface(seat, [pring(wx, cyb + s * 1.5, 12.5, 19.0, 2.1, z0 + 39.2), si], true, true)
 	# lid, raised against the tank
 	var lid: Array = []
 	for i in 28:
@@ -2120,6 +2124,7 @@ func _toilet(s: int, z0: float) -> void:
 		var h := 25.0 * signf(sn) * pow(absf(sn), 1.0 / 1.1)
 		lid.append(G(wx + u, F.call(17.5 + 0.12 * (h + 25.0)), z0 + 66.0 + h))
 	world.cap(seat, lid, G(0, -s, 0).normalized())
+	world.cap(seat, lid, G(0, s, 0).normalized())
 	# tank and its lid
 	var cyt: float = F.call(9.5)
 	sloft("White", [[z0 + 38, wx, cyt, 19.5, 8.0, 5.0], [z0 + 77, wx, cyt, 20.0, 8.5, 5.0]])
