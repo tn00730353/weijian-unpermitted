@@ -338,7 +338,11 @@ func _build_title() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 28)
 	box.add_child(row)
-	for pair in [["開始", _start_intro], ["設定", _open_menu_title]]:
+	var pairs := [["開始", _start_intro], ["設定", _open_menu_title]]
+	var sv: Dictionary = preload("res://scripts/save_game.gd").info()
+	if not sv.is_empty():
+		pairs.push_front(["繼續", _continue])
+	for pair in pairs:
 		var b := Button.new()
 		b.text = pair[0]
 		b.add_theme_font_size_override("font_size", 28)
@@ -470,6 +474,17 @@ func _start() -> void:
 	if building:
 		get_tree().create_timer(3.0).timeout.connect(func(): building.story.emit("start"))
 	show_message("騎樓下面就是樓梯間。\n建照圖在身上（%s）。" % ("點「建照圖」" if touch_ui else "按 Tab"), 6.0)
+
+## The title's 繼續: straight back to the last page of the 稽查日誌 (save_game.gd).
+func _continue() -> void:
+	if started or _intro_i >= 0 or (menu and menu.visible):
+		return
+	tut_step = 6
+	_start()
+	var ok: bool = main_node != null and main_node.saver != null and main_node.saver.restore()
+	if ok:
+		var f: int = player.current_floor()
+		show_message("你翻開稽查日誌，接著上次簽名的地方做下去。\n（%s）" % ("一樓" if f == 0 else ("頂樓" if f >= building.floors else "%d 樓" % (f + 1))), 5.0)
 
 func _open_menu_title() -> void:
 	if menu:

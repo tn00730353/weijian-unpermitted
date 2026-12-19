@@ -45,6 +45,7 @@ var moon: DirectionalLight3D
 var mobile := false
 var settings: GameSettings
 var dialogue: Node
+var saver: Node
 
 func _ready() -> void:
 	mobile = OS.has_feature("mobile") or RenderingServer.get_current_rendering_method() != "forward_plus"
@@ -89,8 +90,25 @@ func _ready() -> void:
 	add_child(dialogue)
 	building.story.connect(dialogue.event)
 
+	saver = preload("res://scripts/save_game.gd").new()
+	saver.name = "Save"
+	saver.building = building
+	saver.player = player
+	saver.hud = hud
+	saver.dialogue = dialogue
+	add_child(saver)
+	building.saver = saver
+	# a wall coming down is written in the book by itself
+	building.story.connect(func(ev: String): if ev.begins_with("clear_"): saver.save())
+	_place_books.call_deferred()
+
 	if "--autostart" in OS.get_cmdline_user_args():
 		hud._start()
+
+func _place_books() -> void:
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	saver.build_books()
 
 func _setup_input(touch_ui: bool) -> void:
 	var keys := {

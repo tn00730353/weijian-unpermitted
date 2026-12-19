@@ -124,6 +124,7 @@ jobs:
           ~/godot/godot --headless --path . --script res://tests/screens_test.gd -- --touch
           timeout 900 ~/godot/godot --headless --fixed-fps 60 --path . --script res://tests/walk_test.gd
           timeout 600 ~/godot/godot --headless --path . --script res://tests/reach_test.gd
+          timeout 600 ~/godot/godot --headless --path . --script res://tests/save_test.gd
 
       - name: Play every ending through (easter eggs, 3 bad endings, the normal and the true ending)
         run: |

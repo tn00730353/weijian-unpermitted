@@ -77,6 +77,8 @@ func _initialize() -> void:
 	p = main.player
 	p.frozen = false
 	await frames(20)
+	# the save files this test writes are not the player's
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.json"))
 	var out := OS.get_environment("SHOT_DIR")
 	if out != "":
 		main.hud.title_layer.hide()
@@ -88,6 +90,8 @@ func _initialize() -> void:
 			tag = str(n.get_meta("egg"))
 		elif n.has_meta("scare"):
 			tag = "scare:" + str(n.get_meta("scare"))
+		elif n.has_meta("save"):
+			tag = "save:%d" % int(n.get_meta("save"))
 		if tag != "" and (n as Node3D).is_visible_in_tree() and (n as CollisionObject3D).collision_layer != 0:
 			found.append([tag, n])
 	print("eggs and scares in the level: %d" % found.size())
@@ -123,6 +127,11 @@ func _initialize() -> void:
 		var msg := ""
 		if ok:
 			msg = str(b.interact(h.collider))
+			# the moon blocks are thrown by the hands first (rendered runs): the answer comes later
+			while p.hands and p.hands.throwing():
+				await process_frame
+			if msg == "" and tag == "scare:shrine":
+				msg = main.hud.msg_label.text
 		print("  %s %-16s stand %s %s -> %s" % ["ok  " if ok else "FAIL", tag, foot, "crouched" if eye < 1.5 else "", msg.replace("\n", " ")])
 		if not ok:
 			fails += 1
@@ -135,5 +144,6 @@ func _initialize() -> void:
 			b.eggs._paper.hide()
 		p.frozen = false
 		p.crouch_toggled = false
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.json"))
 	print("FAILS: %d" % fails)
 	quit(1 if fails > 0 else 0)

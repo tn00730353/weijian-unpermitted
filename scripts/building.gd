@@ -39,6 +39,7 @@ var resident: Node3D = null
 var player: Node3D = null
 var sounds := {}
 var scares: Node = null
+var saver: Node = null             # the 稽查日誌 save points (save_game.gd)
 var eggs: Node = null              # easter eggs, memory fragments and the five endings (eggs.gd)
 var shrines: Array = []            # {host, burner, right, fwd, idx}: burner in host space
 var growth_rects: Array = []       # [x0, x1, o0, o1, side] per rooftop module
@@ -2097,6 +2098,8 @@ func objective(pf: int) -> String:
 
 ## Door or gate interaction. Returns a message ("" if fine), or null when the body isn't a door.
 func interact(body: Object) -> Variant:
+	if body != null and body.has_meta("save") and saver:
+		return saver.use_book(body)
 	if body != null and body.has_meta("egg") and eggs:
 		return eggs.use(body.get_meta("egg"), body)
 	if body != null and body.has_meta("scare") and scares:
@@ -2217,6 +2220,30 @@ func _clear(idx: int) -> void:
 		get_tree().create_timer(2.4).timeout.connect(func(): play_at("Gate", landing(a.floor), 4.0))
 		var txt := "樓梯間的鐵門自己開了。\n頂樓的鐵皮屋，比你上來時多了好幾間。" if remaining_total(false) == 0 else "樓梯間傳來鐵門打開的聲音。"
 		get_tree().create_timer(7.5).timeout.connect(func(): message.emit(txt, 4.5))
+
+## Loading a save (save_game.gd): the wall was taken down earlier in the night. Quietly: no dust,
+## no sound, no story; the rooftop grows, the gates of finished floors stand open.
+func restore_cleared(idx: int) -> void:
+	if idx < 0 or idx >= anomalies.size():
+		return
+	var a: Dictionary = anomalies[idx]
+	if a.cleared or a.final:
+		return
+	a.marked = true
+	a.cleared = true
+	a.node.visible = false
+	for b in a.bodies:
+		b.collision_layer = 0
+	if a.has("lamp") and a.lamp:
+		_lamp_out(a.lamp)
+	cleared_count += 1
+	_reveal_growth(cleared_count)
+	if scares:
+		scares.unease = minf(1.0, scares.unease + 0.2)
+	if remaining_on(a.floor) == 0:
+		for d in doors:
+			if d.gate and d.lock == a.floor:
+				d.open = true
 
 func _lamp_out(lamp: OmniLight3D) -> void:
 	if not is_instance_valid(lamp):
