@@ -42,8 +42,15 @@ func _initialize() -> void:
 		for sd in [-1, 1]:
 			var zz: float = f * b.FH
 			views["flat_%d_%d" % [f, sd]] = [b.G(560, b.UY(sd, 120), zz + 165), b.G(60, b.UY(sd, 330), zz + 90)]
+			views["dine_%d_%d" % [f, sd]] = [b.G(40, b.UY(sd, 90), zz + 165), b.G(520, b.UY(sd, 330), zz + 40)]
+			views["room_%d_%d" % [f, sd]] = [b.G(990, b.UY(sd, 250), zz + 175), b.G(640, b.UY(sd, 420), zz + 20)]
+			views["back_%d_%d" % [f, sd]] = [b.G(1785, b.UY(sd, 250), zz + 175), b.G(1530, b.UY(sd, 430), zz + 20)]
+			views["kit_%d_%d" % [f, sd]] = [b.G(1275, b.UY(sd, 290), zz + 170), b.G(1460, b.UY(sd, 430), zz + 60)]
 	var out := OS.get_environment("SHOT_DIR")
+	var only := OS.get_environment("ONLY")
 	for k in views:
+		if only != "" and not str(k).begins_with(only.split(",")[0]) and not (only.find(",") > 0 and str(k).begins_with(only.split(",")[1])):
+			continue
 		cam.look_at_from_position(views[k][0], views[k][1])
 		for i in 10:
 			await process_frame
