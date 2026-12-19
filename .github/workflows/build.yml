@@ -125,6 +125,7 @@ jobs:
           ~/godot/godot --headless --path . --script res://tests/touch_test.gd -- --touch
           ~/godot/godot --headless --path . --script res://tests/screens_test.gd -- --touch
           timeout 900 ~/godot/godot --headless --fixed-fps 60 --path . --script res://tests/walk_test.gd
+          timeout 600 ~/godot/godot --headless --path . --script res://tests/reach_test.gd
 
       - name: Play every ending through (easter eggs, 3 bad endings, the normal and the true ending)
         run: |
@@ -154,6 +155,7 @@ jobs:
           SHOT_DIR="$PWD/shots" timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" ~/godot/godot --path . --resolution 1280x720 --script res://tests/shots.gd || true
           SHOT_DIR="$PWD/shots" timeout 600 xvfb-run -a -s "-screen 0 960x600x24" ~/godot/godot --path . --resolution 960x600 --script res://tests/props_shot.gd || true
           SHOT_DIR="$PWD/shots" timeout 600 xvfb-run -a -s "-screen 0 960x600x24" ~/godot/godot --path . --resolution 960x600 --script res://tests/mirror_shot.gd || true
+          SHOT_DIR="$PWD/shots" timeout 900 xvfb-run -a -s "-screen 0 960x600x24" ~/godot/godot --path . --resolution 960x600 --script res://tests/reach_test.gd || true
           cd shots && zip -q ../build/shots.zip *.png && ls
 
       - name: Export macOS app
@@ -178,6 +180,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           [ -f build/shots.zip ] && gh release create "check-${GITHUB_RUN_NUMBER}" build/shots.zip --draft --target "$GITHUB_SHA" --title "check ${GITHUB_RUN_NUMBER}" --notes "work branch check" || true
+          # the fetched models, so the level can be looked at with them on a work machine
+          (zip -q -r "$RUNNER_TEMP/hd.zip" hd -x 'hd/tex/*' && gh release upload "check-${GITHUB_RUN_NUMBER}" "$RUNNER_TEMP/hd.zip") || true
 
       - name: Publish to the Latest release
         if: github.ref == 'refs/heads/main'

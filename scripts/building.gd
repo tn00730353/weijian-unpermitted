@@ -1515,11 +1515,9 @@ func build_furniture(f: int, s: int, t: int) -> void:
 		uprop("Clock", s, xe - 100, xe - 80, 150, 180, top_of(wr, z0 + 200), 0, 1, 14, false, 1.0)
 
 	# --- bathroom ---
-	ubx("White", s, 1020, 1090, 250, UW - 14, z0, z0 + 55)
-	ubx("Black", s, 1026, 1084, 256, UW - 20, z0 + 54, z0 + 55.5, 0)
-	cy("White", 1205, UY(s, UW - 40), z0, 1205, UY(s, UW - 40), z0 + 40, 18, L_WORLD)
-	ubx("White", s, 1190, 1222, UW - 30, UW - 13, z0 + 40, z0 + 80)
-	ubx("White", s, 1180, 1240, 136, 180, z0 + 78, z0 + 92)
+	_bathtub(s, z0)
+	_toilet(s, z0)
+	_basin(s, z0)
 	ubx("Mosaic", s, 1013, 1249, UW - 13, UW - 12, z0, z0 + 150, 0)
 	uprop("Bleach", s, 1096, 1116, UW - 40, UW - 18, z0, -1, 0, 32, false, 1.0)
 	uprop("Dustpan", s, 1150, 1180, UW - 36, UW - 14, z0, -1, 0, 30, false, 1.0)
@@ -1595,16 +1593,251 @@ func _unit_sounds(f: int, s: int, t: int, z0: float) -> void:
 		sound3d("Mahjong", mahjong_at, -9.0, 11.0)
 
 ## Wooden bed frame, mattress, folded quilt and a pillow (sizes in cm, head end at x0).
+
+# ---------------- bathroom fixtures and beds: turned and lofted, not boxes ----------------
+
+## A ring of plan points round (cx, cy) at height z: a superellipse with half sizes ax, ay
+## (exponent ex: 2 an ellipse, higher squarer), as Godot points.
+func pring(cx: float, cy: float, ax: float, ay: float, ex: float, z: float, n: int = 28) -> Array:
+	var out: Array = []
+	for i in n:
+		var a := TAU * i / n
+		var c := cos(a); var sn := sin(a)
+		var px := cx + ax * signf(c) * pow(absf(c), 2.0 / ex)
+		var py := cy + ay * signf(sn) * pow(absf(sn), 2.0 / ex)
+		out.append(G(px, py, z))
+	return out
+
+## Stack of rings, bottom to top: each section [z, cx, cy, ax, ay, ex].
+func sloft(key: String, sections: Array, inward: bool = false, n: int = 28) -> Array:
+	var P: Array = []
+	for q in sections:
+		P.append(pring(q[1], q[2], q[3], q[4], q[5], q[0], n))
+	world.grid_surface(key, P, true, inward)
+	return P
+
+## 1970s white ceramic sit-down toilet against the party wall: tank, bowl on its pedestal,
+## the seat ring, the lid up against the tank, water in the trap, a chrome flush lever.
+func _toilet(s: int, z0: float) -> void:
+	var wx := 1205.0
+	var F := func(f: float) -> float: return UY(s, UW - 13.0 - f)
+	var cyb: float = F.call(36.0)
+	var ay := 1.0
+	# bowl and pedestal (outside)
+	sloft("White", [[z0, wx, cyb, 11.0, 15.0, 2.6], [z0 + 10, wx, cyb, 10.0, 14.0, 2.4], [z0 + 22, wx, cyb, 12.5, 18.0, 2.2],
+		[z0 + 32, wx, cyb, 17.0, 24.0, 2.1], [z0 + 37.5, wx, cyb, 18.5, 26.5, 2.1], [z0 + 39, wx, cyb, 18.0, 26.0, 2.1]])
+	# the rim top and the bowl inside
+	var rim_o := pring(wx, cyb, 18.0, 26.0, 2.1, z0 + 39)
+	var rim_i := pring(wx, cyb + s * 1.5 * ay, 14.5, 21.5, 2.1, z0 + 39)
+	world.grid_surface("White", [rim_i, rim_o], true, false)
+	var inner := sloft("White", [[z0 + 22, wx, cyb + s * 3.0, 5.5, 7.0, 2.0], [z0 + 27, wx, cyb + s * 2.5, 9.5, 13.0, 2.0],
+		[z0 + 33, wx, cyb + s * 2.0, 13.0, 19.0, 2.1], [z0 + 39, wx, cyb + s * 1.5, 14.5, 21.5, 2.1]], true)
+	world.cap("Glass", pring(wx, cyb + s * 3.0, 6.2, 8.0, 2.0, z0 + 23.5), Vector3.UP)
+	# seat ring (black plastic in a lot of flats, white in others)
+	var seat := "White" if int(absf(z0)) % 2 == 0 else "Black"
+	var so := pring(wx, cyb, 18.2, 26.2, 2.1, z0 + 40.5)
+	var si := pring(wx, cyb + s * 1.5, 12.5, 19.0, 2.1, z0 + 40.5)
+	world.grid_surface(seat, [pring(wx, cyb, 18.2, 26.2, 2.1, z0 + 39.2), so], true, false)
+	world.grid_surface(seat, [pring(wx, cyb, 18.2, 26.2, 2.1, z0 + 39.2), so], true, true)
+	world.grid_surface(seat, [si, so], true, false)
+	# lid, raised against the tank
+	var lid: Array = []
+	for i in 28:
+		var a := TAU * i / 28
+		var c := cos(a); var sn := sin(a)
+		var u := 18.0 * signf(c) * pow(absf(c), 1.0 / 1.1)
+		var h := 25.0 * signf(sn) * pow(absf(sn), 1.0 / 1.1)
+		lid.append(G(wx + u, F.call(17.5 + 0.12 * (h + 25.0)), z0 + 66.0 + h))
+	world.cap(seat, lid, G(0, -s, 0).normalized())
+	# tank and its lid
+	var cyt: float = F.call(9.5)
+	sloft("White", [[z0 + 38, wx, cyt, 19.5, 8.0, 5.0], [z0 + 77, wx, cyt, 20.0, 8.5, 5.0]])
+	sloft("White", [[z0 + 77, wx, cyt, 21.0, 9.5, 5.0], [z0 + 80.5, wx, cyt, 21.0, 9.5, 5.0]])
+	world.cap("White", pring(wx, cyt, 21.0, 9.5, 5.0, z0 + 80.5), Vector3.UP)
+	cy("Steel", wx - 14, F.call(18.2), z0 + 72, wx - 14, F.call(20.5), z0 + 72, 1.1, 0, null, 10)
+	cy("Steel", wx - 14, F.call(20.5), z0 + 72, wx - 22, F.call(20.5), z0 + 71, 0.6, 0, null, 8)
+	# the supply pipe and its stop valve
+	cy("Steel", wx + 15, F.call(1.0), z0 + 18, wx + 15, F.call(3.0), z0 + 18, 1.0, 0, null, 8)
+	cy("Steel", wx + 15, F.call(3.0), z0 + 18, wx + 15, F.call(3.0), z0 + 40, 0.6, 0, null, 8)
+	world.col_box(L_WORLD, G(wx - 18, F.call(0.0), z0).min(G(wx + 18, F.call(62.0), z0 + 40)), G(wx - 18, F.call(0.0), z0).max(G(wx + 18, F.call(62.0), z0 + 40)))
+	world.col_box(L_WORLD, G(wx - 21, F.call(0.0), z0 + 40).min(G(wx + 21, F.call(19.0), z0 + 81)), G(wx - 21, F.call(0.0), z0 + 40).max(G(wx + 21, F.call(19.0), z0 + 81)))
+
+## An enamelled tub across the end of the bathroom: rounded apron, a rim you could sit on,
+## the basin sloping up at the back, chrome taps and spout on the wall, the drain and its chain.
+func _bathtub(s: int, z0: float) -> void:
+	var cx := 1055.0
+	var co := 343.0
+	var cyy := UY(s, co)
+	sloft("White", [[z0, cx, cyy, 34.0, 92.0, 8.0], [z0 + 52, cx, cyy, 35.0, 93.0, 8.0], [z0 + 55, cx, cyy, 35.0, 93.0, 8.0]])
+	var ro := pring(cx, cyy, 35.0, 93.0, 8.0, z0 + 55, 36)
+	var ri := pring(cx, cyy, 29.0, 86.0, 5.0, z0 + 55, 36)
+	world.grid_surface("White", [ri, ro], true, false)
+	# the basin: deeper at the drain end, a sloped back at the other
+	var secs := []
+	for k in 6:
+		var t := float(k) / 5.0
+		var z := z0 + 9.0 + 46.0 * t
+		var ax := lerpf(20.0, 29.0, pow(t, 0.6))
+		var ay := lerpf(66.0, 86.0, pow(t, 0.8))
+		var shift := s * lerpf(-12.0, 0.0, pow(t, 0.7))   # bottom sits toward the drain (the far wall)
+		secs.append([z, cx, cyy - shift, ax, ay, lerpf(3.2, 5.0, t)])
+	sloft("White", secs, true, 36)
+	world.cap("White", pring(cx, cyy + s * 12.0, 20.0, 66.0, 3.2, z0 + 9.0, 36), Vector3.UP)
+	var dr := UY(s, co + 62.0)
+	cy("Steel", cx, dr, z0 + 9.05, cx, dr, z0 + 9.4, 3.2, 0, null, 16)
+	cy("Black", cx, dr, z0 + 9.3, cx, dr, z0 + 9.5, 2.2, 0, null, 12)
+	for k in 9:
+		sp("Steel", cx + 2.0 + k * 1.8, UY(s, co + 62.0 + k * 0.6), z0 + 9.6 + k * 4.6, 0.45)
+	# taps and spout on the end wall
+	var wo := UY(s, UW - 13.0)
+	for k in [-1.0, 1.0]:
+		var tx: float = cx + k * 12.0
+		cy("Steel", tx, wo, z0 + 72, tx, UY(s, UW - 18.0), z0 + 72, 1.3, 0, null, 12)
+		world.lathe("Steel", G(tx, UY(s, UW - 18.0), z0 + 72), G(0, -s, 0).normalized(),
+			[[0.0, 0.0], [0.024, 0.0], [0.026, 0.01], [0.018, 0.02], [0.0, 0.022]], 6)
+		sp("White" if k < 0.0 else "PlasticRed", tx, UY(s, UW - 20.3), z0 + 72, 0.7)
+	cy("Steel", cx, wo, z0 + 64, cx, UY(s, UW - 24.0), z0 + 64, 1.6, 0, null, 14)
+	cy("Steel", cx, UY(s, UW - 24.0), z0 + 64, cx, UY(s, UW - 24.0), z0 + 60, 1.4, 0, null, 14)
+	world.col_box(L_WORLD, G(cx - 35, UY(s, co - 93), z0).min(G(cx + 35, UY(s, co + 93), z0 + 55)), G(cx - 35, UY(s, co - 93), z0).max(G(cx + 35, UY(s, co + 93), z0 + 55)))
+
+## A wall-hung basin under the mirror, on two iron brackets, with one chrome tap.
+func _basin(s: int, z0: float) -> void:
+	var cx := 1210.0
+	var cyy := UY(s, 158.0)
+	sloft("White", [[z0 + 70, cx, cyy, 15.0, 11.0, 2.4], [z0 + 78, cx, cyy, 22.0, 17.0, 2.6], [z0 + 85, cx, cyy, 26.0, 21.0, 2.8], [z0 + 88, cx, cyy, 26.0, 21.0, 2.8]])
+	world.cap("White", pring(cx, cyy, 15.0, 11.0, 2.4, z0 + 70), Vector3.DOWN)
+	world.grid_surface("White", [pring(cx, cyy + s * 1.0, 22.5, 17.5, 2.8, z0 + 88), pring(cx, cyy, 26.0, 21.0, 2.8, z0 + 88)], true, false)
+	sloft("White", [[z0 + 74, cx, cyy + s * 2.0, 5.0, 4.0, 2.0], [z0 + 80, cx, cyy + s * 1.5, 15.0, 11.0, 2.2], [z0 + 88, cx, cyy + s * 1.0, 22.5, 17.5, 2.8]], true)
+	world.cap("Steel", pring(cx, cyy + s * 2.0, 2.0, 2.0, 2.0, z0 + 74.3, 12), Vector3.UP)
+	for k in [-1.0, 1.0]:
+		bx("Iron", cx + k * 14 - 1, cx + k * 14 + 1, UY(s, 133), UY(s, 160), z0 + 68, z0 + 70, 0)
+	var tb := UY(s, 140.0)
+	cy("Steel", cx, UY(s, 132.5), z0 + 96, cx, tb, z0 + 96, 1.2, 0, null, 12)
+	cy("Steel", cx, tb, z0 + 96, cx, tb, z0 + 89, 1.0, 0, null, 12)
+	cy("Steel", cx, tb, z0 + 96, cx, UY(s, 147.0), z0 + 93, 0.8, 0, null, 10)
+	world.lathe("Steel", G(cx, tb, z0 + 99), Vector3.UP, [[0.0, 0.0], [0.022, 0.0], [0.022, 0.008], [0.008, 0.02], [0.0, 0.021]], 6)
+	cy("Steel", cx, UY(s, 160.0), z0, cx, UY(s, 160.0), z0 + 70, 1.6, 0, null, 10)   # the trap and waste pipe
+	world.col_box(L_WORLD, G(cx - 26, UY(s, 133), z0 + 68).min(G(cx + 26, UY(s, 180), z0 + 89)), G(cx - 26, UY(s, 133), z0 + 68).max(G(cx + 26, UY(s, 180), z0 + 89)))
+
 func _bed(s: int, x0: float, x1: float, o0: float, o1: float, z0: float, quilt: String) -> void:
-	ubx("Wood", s, x0, x1, o0, o1, z0 + 6, z0 + 30, L_WORLD)
-	ubx("Wood", s, x0, x0 + 5, o0, o1, z0, z0 + 80)   # headboard
-	for lx in [x0 + 2.0, x1 - 6.0]:
-		for lo in [o0 + 2.0, o1 - 6.0]:
-			ubx("Wood", s, lx, lx + 4, lo, lo + 4, z0, z0 + 6)
-	urbox("PaintWhite", s, x0 + 6, x1 - 2, o0 + 3, o1 - 3, z0 + 30, z0 + 44, 5, L_WORLD)
-	urbox(quilt, s, x0 + 40, x1 - 4, o0 + 4, o1 - 4, z0 + 42, z0 + 50, 3)
-	urbox(quilt, s, x1 - 50, x1 - 8, o0 + 8, o1 - 8, z0 + 49, z0 + 58, 4)
-	urbox("White", s, x0 + 8, x0 + 38, o0 + 14, o1 - 14, z0 + 44, z0 + 55, 5)
+	# drawn head-at-x0 below, then mirrored so the head sits at x1, against the end wall
+	var SX := x0 + x1
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(Vector3(x0, o0, z0))
+	var wood := "RedWood" if r.randf() < 0.5 else "Wood"
+	var oc := (o0 + o1) * 0.5
+	var hw := (o1 - o0) * 0.5
+	# turned posts: tall at the head, short at the foot
+	for px in [x0 + 3.5, x1 - 3.5]:
+		var tall: bool = px < (x0 + x1) * 0.5
+		var top := 96.0 if tall else 58.0
+		for po in [o0 + 3.5, o1 - 3.5]:
+			world.lathe(wood, G(SX - px, UY(s, po), z0), Vector3.UP, [[0.0, 0.0], [0.034, 0.0], [0.034, 0.05], [0.028, 0.07],
+				[0.028, (top - 12.0) * 0.01], [0.034, (top - 9.0) * 0.01], [0.034, (top - 6.0) * 0.01], [0.022, (top - 3.0) * 0.01],
+				[0.026, (top - 1.0) * 0.01], [0.0, top * 0.01]], 14)
+	# side rails and end rails
+	for po in [o0 + 1.5, o1 - 5.5]:
+		ubx(wood, s, SX - (x1 - 7), SX - (x0 + 7), po, po + 4, z0 + 16, z0 + 30, 0)
+	ubx(wood, s, SX - (x1 - 1.5), SX - (x1 - 5.5), o0 + 7, o1 - 7, z0 + 16, z0 + 30, 0)
+	# headboard: two rails and a sunk panel; a lower footboard
+	ubx(wood, s, SX - (x0 + 5.5), SX - (x0 + 1.5), o0 + 7, o1 - 7, z0 + 30, z0 + 36, 0)
+	ubx(wood, s, SX - (x0 + 5.5), SX - (x0 + 1.5), o0 + 7, o1 - 7, z0 + 84, z0 + 91, 0)
+	ubx(wood, s, SX - (x0 + 4.5), SX - (x0 + 2.5), o0 + 7, o1 - 7, z0 + 36, z0 + 84, 0)
+	for k in 3:
+		var pc := o0 + 7 + (o1 - o0 - 14) * (k + 0.5) / 3.0
+		ubx(wood, s, SX - (x0 + 5.3), SX - (x0 + 4.5), pc - (o1 - o0 - 26) / 6.0, pc + (o1 - o0 - 26) / 6.0, z0 + 42, z0 + 78, 0)
+	ubx(wood, s, SX - (x1 - 1.5), SX - (x1 - 5.5), o0 + 7, o1 - 7, z0 + 30, z0 + 50, 0)
+	# slats under the mattress
+	for k in 7:
+		var sx := x0 + 14 + (x1 - x0 - 28) * k / 6.0
+		ubx("Wood", s, SX - (sx + 4), SX - (sx - 4), o0 + 5, o1 - 5, z0 + 27, z0 + 29, 0)
+	# mattress, soft edges and a slight crown
+	var mx0 := x0 + 6.0
+	var mx1 := x1 - 6.0
+	var mcx := SX - (mx0 + mx1) * 0.5
+	var mhx := (mx1 - mx0) * 0.5
+	var cyy := UY(s, oc)
+	sloft("Linen", [[z0 + 29, mcx, cyy, mhx - 1.0, hw - 4.0, 9.0], [z0 + 31, mcx, cyy, mhx, hw - 3.0, 10.0],
+		[z0 + 41, mcx, cyy, mhx, hw - 3.0, 10.0], [z0 + 43.2, mcx, cyy, mhx - 1.2, hw - 4.2, 8.0], [z0 + 43.8, mcx, cyy, mhx - 4.0, hw - 7.0, 6.0]], false, 40)
+	world.cap("Linen", pring(mcx, cyy, mhx - 4.0, hw - 7.0, 6.0, z0 + 43.8, 40), Vector3.UP)
+	# a 草蓆 straw mat on it, the summer bedding of every flat
+	if r.randf() < 0.7:
+		var mz := z0 + 44.0
+		world.grid_surface("Straw", [pring(mcx, cyy, mhx - 6.0, hw - 6.5, 12.0, mz, 40), pring(mcx, cyy, mhx - 6.0, hw - 6.5, 12.0, mz, 40)], true, false)
+		world.cap("Straw", pring(mcx, cyy, mhx - 6.0, hw - 6.5, 12.0, mz + 0.25, 40), Vector3.UP)
+	var zt := z0 + 44.6
+	# pillows: puffy, a dent where a head was
+	var pn := 1 if hw < 60.0 else 2
+	for k in pn:
+		var po := oc + (0.0 if pn == 1 else (k - 0.5) * hw)
+		var pw := (hw - 10.0) if pn == 1 else hw * 0.42
+		var px := SX - x0 - 26.0 + r.randf_range(-2, 2)
+		var py := UY(s, po)
+		sloft("White", [[zt, px, py, 15.0, pw - 2.0, 3.0], [zt + 4.5, px, py, 17.0, pw, 3.4], [zt + 9.5, px, py, 14.0, pw - 3.0, 3.0], [zt + 11.5, px, py, 8.0, pw - 9.0, 2.6]], false, 28)
+		world.cap("White", pring(px, py, 8.0, pw - 9.0, 2.6, zt + 10.8, 28), Vector3.UP)
+	# the quilt: laid over the lower two thirds, turned down at the top, hanging over the sides
+	_quilt(s, quilt, x0 + 48.0 + r.randf_range(-4, 6), mx1, oc, hw - 3.0, zt + 0.6, z0, r, SX)
+	world.col_box(L_WORLD, G(x0, UY(s, o0), z0).min(G(x1, UY(s, o1), z0 + 44)), G(x0, UY(s, o0), z0).max(G(x1, UY(s, o1), z0 + 44)))
+	world.col_box(L_WORLD, G(x0, UY(s, o0), z0).min(G(x0 + 6, UY(s, o1), z0 + 92)), G(x0, UY(s, o0), z0).max(G(x0 + 6, UY(s, o1), z0 + 92)))
+
+## Cloth laid on a bed top and hanging over its edges: bends round a soft edge, falls straight,
+## folds where it hangs, and the top edge turned back on itself.
+func _quilt(s: int, key: String, xa: float, xe: float, oc: float, hw: float, zt: float, z0: float, r: RandomNumberGenerator, SX: float) -> void:
+	var over := minf(26.0, zt - z0 - 18.0)
+	var R := 5.0
+	var L1 := PI * 0.5 * R
+	var nu := 30
+	var nv := 26
+	var ph := r.randf() * TAU
+	var drape := func(u: float, v: float) -> Vector3:
+		# u along the bed from xa, v across from the centre line
+		var x := u
+		var o := v
+		var z := zt + 1.2
+		var dv := absf(v) - hw
+		if dv > 0.0:
+			var sg := signf(v)
+			if dv < L1:
+				var a := dv / R
+				o = sg * (hw + R * sin(a))
+				z -= R * (1.0 - cos(a))
+			else:
+				o = sg * (hw + R + 1.2 * sin(u * 0.21 + ph) * clampf((dv - L1) / 10.0, 0.0, 1.0))
+				z -= R + (dv - L1)
+		var du := u - xe
+		if du > 0.0:
+			if du < L1:
+				var a2 := du / R
+				x = xe + R * sin(a2)
+				z -= R * (1.0 - cos(a2))
+			else:
+				x = xe + R + 1.0 * sin(v * 0.23 + ph)
+				z -= R + (du - L1)
+		if dv <= 0.0 and du <= 0.0:
+			z += 0.7 * sin(u * 0.17 + ph) * sin(v * 0.11 + ph * 0.5) + 0.5 * sin(u * 0.05 + v * 0.09)
+		return G(SX - x, UY(s, oc + o), maxf(z, z0 + 2.0))
+	var P: Array = []
+	for j in nu + 1:
+		var u := lerpf(xa, xe + 3.0, float(j) / nu)   # the foot is tucked in at the footboard
+		var row: Array = []
+		for i in nv + 1:
+			var v := lerpf(-(hw + over), hw + over, float(i) / nv)
+			row.append(drape.call(u, v))
+		P.append(row)
+	world.grid_surface(key, P, false, false)
+	world.grid_surface(key, P, false, true)
+	# the turned-down band at the top, a little proud of the rest
+	var B: Array = []
+	for j in 5:
+		var u2 := lerpf(xa - 1.0, xa + 16.0, float(j) / 4.0)
+		var row2: Array = []
+		for i in nv + 1:
+			var v2 := lerpf(-(hw + over) - 0.5, hw + over + 0.5, float(i) / nv)
+			var q: Vector3 = drape.call(u2, v2)
+			row2.append(q + Vector3.UP * (2.2 if j > 0 else 0.6) * 0.01)
+		B.append(row2)
+	world.grid_surface(key, B, false, false)
+	world.grid_surface(key, B, false, true)
 
 # ---------------- roof: penthouse, water tanks, the additions ----------------
 

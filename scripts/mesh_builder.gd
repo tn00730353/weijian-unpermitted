@@ -206,6 +206,73 @@ func lathe(key: String, a: Vector3, axis: Vector3, profile: Array, segs: int = 2
 				face(key, p00, p01, p11, p10, n, (e1 - e0).normalized(),
 					Vector2(uv0, t0 * 8), Vector2(uv1, t0 * 8), Vector2(uv1, t1 * 8), Vector2(uv0, t1 * 8))
 
+## A smooth surface through a grid of points (rows of columns), normals averaged per vertex.
+## closed_u joins each row's last point to its first. inward flips which side is the front
+## (the inside of a bowl). One surface per material key.
+func grid_surface(key: String, P: Array, closed_u: bool = true, inward: bool = false) -> void:
+	var rows := P.size()
+	if rows < 2:
+		return
+	var cols: int = (P[0] as Array).size()
+	var nu := cols if closed_u else cols - 1
+	var N: Array = []
+	for j in rows:
+		var row: Array = []
+		for i in cols:
+			var pa: Vector3 = P[j][(i + 1) % cols] if (closed_u or i + 1 < cols) else P[j][i]
+			var pb: Vector3 = P[j][(i - 1 + cols) % cols] if (closed_u or i > 0) else P[j][i]
+			var pc: Vector3 = P[mini(j + 1, rows - 1)][i]
+			var pd: Vector3 = P[maxi(j - 1, 0)][i]
+			var n := (pa - pb).cross(pc - pd)
+			if n.length_squared() < 1e-14:
+				n = Vector3.UP
+			row.append(n.normalized())
+		N.append(row)
+	# which way is out: compare with the direction from the grid's centre
+	var cen := Vector3.ZERO
+	for j in rows:
+		for i in cols:
+			cen += P[j][i]
+	cen /= float(rows * cols)
+	var probe: Vector3 = P[rows / 2][0]
+	var sgn := 1.0 if (N[rows / 2][0] as Vector3).dot(probe - cen) >= 0.0 else -1.0
+	if inward:
+		sgn = -sgn
+	var s := _s(key, cen)
+	for j in rows - 1:
+		for i in nu:
+			var i1 := (i + 1) % cols
+			var q := [[j, i], [j, i1], [j + 1, i1], [j + 1, i]]
+			var tris := [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]
+			for t in tris:
+				var a: Vector3 = P[t[0][0]][t[0][1]]
+				var b: Vector3 = P[t[1][0]][t[1][1]]
+				var c: Vector3 = P[t[2][0]][t[2][1]]
+				var na: Vector3 = N[t[0][0]][t[0][1]] * sgn
+				var nb: Vector3 = N[t[1][0]][t[1][1]] * sgn
+				var nc: Vector3 = N[t[2][0]][t[2][1]] * sgn
+				var fn := na + nb + nc
+				var tg := (b - a).normalized()
+				var ua := Vector2(float(t[0][1]) / cols, float(t[0][0]) / rows)
+				var ub := Vector2(float(t[1][1]) / cols, float(t[1][0]) / rows)
+				var uc := Vector2(float(t[2][1]) / cols, float(t[2][0]) / rows)
+				# Godot: clockwise seen from the front
+				if (b - a).cross(c - a).dot(fn) > 0.0:
+					_vert(s, a, na, tg, ua); _vert(s, c, nc, tg, uc); _vert(s, b, nb, tg, ub)
+				else:
+					_vert(s, a, na, tg, ua); _vert(s, b, nb, tg, ub); _vert(s, c, nc, tg, uc)
+
+## Flat cap over a closed ring of points (a fan from its centre), facing n.
+func cap(key: String, ring: Array, n: Vector3) -> void:
+	var c := Vector3.ZERO
+	for p in ring:
+		c += p
+	c /= float(ring.size())
+	for i in ring.size():
+		var a: Vector3 = ring[i]
+		var b: Vector3 = ring[(i + 1) % ring.size()]
+		tri(key, c, a, b, n, (b - a).normalized(), Vector2(0.5, 0.5), Vector2(0, 0), Vector2(1, 0))
+
 func is_empty() -> bool:
 	return surf.is_empty() and col.is_empty()
 

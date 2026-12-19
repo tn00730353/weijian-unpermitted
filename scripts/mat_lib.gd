@@ -49,6 +49,8 @@ const FLATS := {
 	"Rubber": [Color(0.03, 0.03, 0.03), 0.85, 0.0],
 	"Brass": [Color(0.55, 0.4, 0.15), 0.35, 0.9],
 	"CurtainRed": [Color(0.4, 0.07, 0.06), 0.95, 0.0],
+	"Straw": [Color(0.52, 0.43, 0.25), 0.85, 0.0],
+	"Linen": [Color(0.68, 0.66, 0.6), 0.95, 0.0],
 	"CurtainGreen": [Color(0.15, 0.28, 0.19), 0.95, 0.0],
 	"CurtainBeige": [Color(0.58, 0.5, 0.36), 0.95, 0.0],
 	"CurtainBlue": [Color(0.12, 0.19, 0.38), 0.95, 0.0],
