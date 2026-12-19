@@ -2574,8 +2574,17 @@ func interact(body: Object) -> Variant:
 	if d.gate:
 		play_at("Gate", d.hinge.global_position, -4.0, rng.randf_range(0.85, 1.1))
 	else:
-		# a real latch and an old wooden door
-		play_at("DoorOpen" if now else "DoorClose", d.hinge.global_position, -5.0, rng.randf_range(0.97, 1.03))
+		# a real latch and an old wooden door. Opening: the handle and latch as you pull it.
+		# Closing: the door swings back by itself and the sound is it meeting the frame, so it
+		# waits until the door gets there (it takes 1 / 1.4 s, slowing at the end).
+		if now:
+			play_at("DoorOpen", d.hinge.global_position, -5.0, rng.randf_range(0.97, 1.03))
+		else:
+			var at: Vector3 = d.hinge.global_position
+			var p := rng.randf_range(0.97, 1.03)
+			get_tree().create_timer(0.62).timeout.connect(func() -> void:
+				if not d.open:
+					play_at("DoorClose", at, -5.0, p))
 	return ""
 
 func anomaly_of(body: Object) -> int:

@@ -164,7 +164,13 @@ ONESHOT = {"DoorOpen", "DoorClose", "DoorSlam", "Gate", "Knock", "Knock2", "Thud
            "Debris1", "Debris2", "Debris3", "WoodDrop", "Tiles"}
 
 
-def oneshot_to_wav(src_bytes, ext, dst, keep_s, loud, start=0.0):
+# recordings that are a whole action where the game wants only its end: BigSoundBank's door
+# closing is a latch click, two seconds of the door creaking and rubbing round, then the shut.
+# The game swings the door itself and plays the shut as it meets the frame.
+LAST_HIT = {"DoorClose"}
+
+
+def oneshot_to_wav(src_bytes, ext, dst, keep_s, loud, start=0.0, last_hit=False):
     """Cut a one-shot to the event itself: from just before it starts until it has died away
     (40 dB under its peak for 0.18 s), take out the steady hiss, set the level by the peak."""
     import numpy as np
@@ -180,6 +186,12 @@ def oneshot_to_wav(src_bytes, ext, dst, keep_s, loud, start=0.0):
     floor = np.percentile(db, 10)
     peak = db.max()
     on = int(np.argmax(db > max(floor + 12, peak - 30)))
+    if last_hit:
+        # the loudest moment, from where it rises out of what comes before it
+        top = int(np.argmax(db))
+        on = top
+        while on > 0 and top - on < 30 and db[on - 1] > peak - 16:
+            on -= 1
     a = max(0, on - 2)
     end = n
     quiet = 0
@@ -255,7 +267,7 @@ def bsb_slot(slot, spec, credits, index):
             data, ext = bsb_mix(sid.split("+")) if "+" in sid else bsb_fetch(sid)
             dst = os.path.join(OUT, "S_%s.wav" % slot)
             if slot in ONESHOT and not loop:
-                oneshot_to_wav(data, ext, dst, keep, loud, start)
+                oneshot_to_wav(data, ext, dst, keep, loud, start, slot in LAST_HIT)
             else:
                 ffmpeg_to_wav(data, ext, dst, keep, loop, loud, start)
         except Exception as e:
