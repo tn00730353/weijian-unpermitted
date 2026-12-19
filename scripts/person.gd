@@ -1,11 +1,16 @@
 extends RefCounted
-## The people of 違建, from the MakeHuman human model (CC0; built by tools/make_person.py): the
-## inspector you see in the mirrors, and the old man in the altar portrait. Real body and face
-## proportions, skinned and posed with MakeHuman's skeleton, clothes cut from the body, short
-## hair, a baked skin texture, MakeHuman's eyes. Feet at the origin, facing -Z. Every mesh goes
-## on `layer`.
+## The people of 違建. The inspector you see in the mirrors is Business_Male_02 of the Microsoft
+## Rocketbox avatar library (MIT; assets/rocketbox): a rigged, photo-textured man in shirt, tie
+## and suit, posed here with his own skeleton so he holds the torch at his chest in his right
+## hand. The old man in the altar portrait is built from the MakeHuman model (CC0,
+## tools/make_person.py). Feet at the origin, facing -Z. Every mesh goes on `layer`.
 
 const DIR := "res://assets/person/"
+const RB := "res://assets/rocketbox/"
+const RB_HEIGHT := 1.823
+const HEIGHT := 1.71
+
+static var _rb_pts := {}
 
 static var _cache := {}
 
@@ -75,6 +80,8 @@ static func materials(who: String, shirt_col: Color = Color(0.72, 0.66, 0.5)) ->
 
 ## Puts the person under parent and returns a node at the head (the 拆 on the forehead hangs on it).
 static func build(parent: Node3D, layer: int, who: String = "inspector", shirt_col: Color = Color(0.72, 0.66, 0.5)) -> Node3D:
+	if who == "inspector" and ResourceLoader.exists(RB + "inspector.fbx"):
+		return _build_rocketbox(parent, layer)
 	var mesh := load(DIR + who + ".obj") as Mesh
 	var mi := MeshInstance3D.new()
 	mi.name = "Person"
@@ -114,8 +121,151 @@ static func build(parent: Node3D, layer: int, who: String = "inspector", shirt_c
 		parent.add_child(lf)
 	return head
 
+static func _rb_mat(part: String, sss: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = _tex(RB + "m008_%s_color.jpg" % part)
+	m.normal_enabled = true
+	m.normal_texture = _tex(RB + "m008_%s_normal.png" % part)
+	m.roughness_texture = _tex(RB + "m008_%s_rough.jpg" % part)
+	m.roughness = 1.0
+	m.metallic_specular = 0.45
+	if sss > 0.0:
+		m.subsurf_scatter_enabled = true
+		m.subsurf_scatter_strength = sss
+		m.subsurf_scatter_skin_mode = true
+	return m
+
+static func _build_rocketbox(parent: Node3D, layer: int) -> Node3D:
+	var sc: PackedScene = load(RB + "inspector.fbx")
+	var who: Node3D = sc.instantiate()
+	who.name = "Person"
+	who.scale = Vector3.ONE * (HEIGHT / RB_HEIGHT)
+	who.rotation.y = PI                       # the model looks along +z; the player along -z
+	parent.add_child(who)
+	var hair := StandardMaterial3D.new()
+	hair.albedo_texture = _tex(RB + "m008_opacity_color.png")
+	hair.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_HASH
+	hair.cull_mode = BaseMaterial3D.CULL_DISABLED
+	hair.roughness = 0.85
+	hair.metallic_specular = 0.2
+	hair.albedo_color = Color(1.25, 1.2, 1.15)
+	var mats := {"m008_body": _rb_mat("body", 0.0), "m008_head": _rb_mat("head", 0.3), "m008_opacity": hair}
+	var sk: Skeleton3D = null
+	for c in who.find_children("*", "", true, false):
+		if c is Skeleton3D:
+			sk = c
+		elif c is MeshInstance3D:
+			var mi: MeshInstance3D = c
+			mi.layers = layer
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			for i in mi.mesh.get_surface_count():
+				var nm: String = mi.mesh.surface_get_name(i)
+				if mats.has(nm):
+					mi.set_surface_override_material(i, mats[nm])
+	for c in who.find_children("*", "AnimationPlayer", true, false):
+		c.queue_free()
+	var head := Node3D.new()
+	head.name = "Head"
+	parent.add_child(head)
+	if sk:
+		var g := _rb_pose(sk)
+		if not sk.is_inside_tree():
+			# a skeleton posed before it is in the tree forgets it: pose it again once it is
+			sk.tree_entered.connect(func() -> void: _rb_pose.call_deferred(sk), CONNECT_ONE_SHOT)
+		var to_parent: Transform3D = who.transform
+		var brow: Transform3D = g[sk.find_bone("Bip01 MMiddleEyebrow")]
+		var hd: Transform3D = g[sk.find_bone("Bip01 Head")]
+		var fore: Vector3 = brow.origin + Vector3(0, 0.032, -0.012)
+		_rb_pts["forehead"] = to_parent * fore
+		_rb_pts["forehead_normal"] = (to_parent.basis * Vector3(0, 0.25, 1)).normalized()
+		var hand: Transform3D = g[sk.find_bone("Bip01 R Hand")]
+		var mid: Vector3 = g[sk.find_bone("Bip01 R Finger2")].origin
+		_rb_pts["grip"] = to_parent * (hand.origin.lerp(mid, 0.75) + Vector3(0.015, -0.01, 0.0))
+	return head
+
+## Poses the Rocketbox skeleton (it comes in a T-pose): the left arm hangs, the right holds the
+## torch ahead at the chest, its fingers round the grip. Returns each bone's posed transform in
+## the skeleton's space.
+static func _rb_pose(sk: Skeleton3D) -> Array:
+	var n := sk.get_bone_count()
+	var rest_g: Array = []
+	for b in n:
+		rest_g.append(sk.get_bone_global_rest(b))
+	var id := func(nm: String) -> int: return sk.find_bone(nm)
+	var aims := {}                              # bone -> [child bone, target direction]
+	aims[id.call("Bip01 L UpperArm")] = [id.call("Bip01 L Forearm"), Vector3(0.16, -1.0, 0.04)]
+	aims[id.call("Bip01 L Forearm")] = [id.call("Bip01 L Hand"), Vector3(0.07, -1.0, 0.2)]
+	aims[id.call("Bip01 L Hand")] = [id.call("Bip01 L Finger2"), Vector3(0.03, -1.0, 0.12)]
+	# the right arm: two-bone IK to put the wrist ahead of the chest
+	var k := RB_HEIGHT / HEIGHT
+	var sh: Vector3 = rest_g[id.call("Bip01 R UpperArm")].origin
+	var el: Vector3 = rest_g[id.call("Bip01 R Forearm")].origin
+	var wr: Vector3 = rest_g[id.call("Bip01 R Hand")].origin
+	var l1 := sh.distance_to(el)
+	var l2 := el.distance_to(wr)
+	var target := Vector3(-0.17, 1.075, 0.3) * k
+	var t := target - sh
+	var dist := minf(t.length(), (l1 + l2) * 0.995)
+	var td := t.normalized()
+	var ca := clampf((l1 * l1 + dist * dist - l2 * l2) / (2.0 * l1 * dist), -1.0, 1.0)
+	var pole := Vector3(-0.35, -0.6, -0.25)
+	pole = (pole - td * pole.dot(td)).normalized()
+	var elbow := sh + l1 * (cos(acos(ca)) * td + sin(acos(ca)) * pole)
+	var wrist := sh + td * dist
+	aims[id.call("Bip01 R UpperArm")] = [id.call("Bip01 R Forearm"), elbow - sh]
+	aims[id.call("Bip01 R Forearm")] = [id.call("Bip01 R Hand"), wrist - elbow]
+	aims[id.call("Bip01 R Hand")] = [id.call("Bip01 R Finger2"), Vector3(0.04, -0.06, 1.0)]
+	var curls := {}
+	for f in [1, 2, 3, 4]:
+		for seg in ["", "1", "2"]:
+			curls[id.call("Bip01 R Finger%d%s" % [f, seg])] = [-1.0, [1.25, 1.35, 0.9][["", "1", "2"].find(seg)]]
+			curls[id.call("Bip01 L Finger%d%s" % [f, seg])] = [1.0, [0.25, 0.35, 0.25][["", "1", "2"].find(seg)]]
+	curls[id.call("Bip01 R Finger01")] = [-1.0, 0.5]
+	curls[id.call("Bip01 R Finger02")] = [-1.0, 0.4]
+	var g: Array = []
+	for b in n:
+		var p := sk.get_bone_parent(b)
+		var gp: Transform3D = g[p] if p >= 0 else Transform3D.IDENTITY
+		var cur: Transform3D = gp * sk.get_bone_rest(b)
+		if aims.has(b):
+			var child: int = aims[b][0]
+			var now: Vector3 = cur.basis * sk.get_bone_rest(child).origin
+			var want: Vector3 = (aims[b][1] as Vector3).normalized()
+			var q := Quaternion(now.normalized(), want)
+			cur.basis = Basis(q) * cur.basis
+			if b == id.call("Bip01 R Hand"):
+				# turn the hand about its length so the thumb is on top, the palm toward the body
+				var thumb: Vector3 = cur.basis * sk.get_bone_rest(id.call("Bip01 R Finger0")).origin
+				var along := want
+				var tp := (thumb - along * thumb.dot(along)).normalized()
+				var up := (Vector3.UP - along * Vector3.UP.dot(along)).normalized()
+				var ang := tp.signed_angle_to(up, along)
+				cur.basis = Basis(along, ang) * cur.basis
+		elif curls.has(b) and p >= 0:
+			# bend toward the palm, about the hand's side-to-side axis (index knuckle to little finger)
+			var right: bool = sk.get_bone_name(b).contains(" R ")
+			var pre: String = "Bip01 R " if right else "Bip01 L "
+			var hand_t: Transform3D = g[sk.find_bone(pre + "Hand")]
+			var i1: Vector3 = hand_t * sk.get_bone_rest(sk.find_bone(pre + "Finger1")).origin
+			var i4: Vector3 = hand_t * sk.get_bone_rest(sk.find_bone(pre + "Finger4")).origin
+			var side: Vector3 = (i1 - i4).normalized()
+			var child_dir: Vector3 = cur.basis * Vector3(0.02, 0, 0)
+			var palm_dir := Vector3(1, 0, 0) if right else Vector3(-1, 0, 0)
+			var a: float = curls[b][1]
+			var R := Basis(side, a)
+			if (R * child_dir - child_dir).dot(palm_dir) < 0.0:
+				R = Basis(side, -a)
+			cur.basis = R * cur.basis
+		g.append(cur)
+		var local: Transform3D = gp.affine_inverse() * cur
+		sk.set_bone_pose_rotation(b, local.basis.get_rotation_quaternion())
+	sk.force_update_all_bone_transforms()
+	return g
+
 ## Where the 拆 goes on the forehead (in the person's own space), and which way it faces.
 static func forehead() -> Array:
+	if _rb_pts.has("forehead"):
+		return [_rb_pts["forehead"], _rb_pts["forehead_normal"]]
 	var pts := points("inspector")
 	if pts.has("forehead"):
 		return [_v(pts["forehead"]), _v(pts["forehead_normal"])]
@@ -123,6 +273,8 @@ static func forehead() -> Array:
 
 ## Where the right hand holds the torch.
 static func grip() -> Vector3:
+	if _rb_pts.has("grip"):
+		return _rb_pts["grip"]
 	var pts := points("inspector")
 	return _v(pts["grip"]) if pts.has("grip") else Vector3(0.22, 1.11, -0.47)
 
