@@ -38,8 +38,10 @@ ZIP_DIR = sys.argv[3] if len(sys.argv) > 3 else os.path.join(ROOT, "build", "she
 ASR_DIR = sys.argv[4] if len(sys.argv) > 4 else os.path.join(ROOT, "build", "sherpa-onnx-paraformer-zh-small-2024-03-09")
 # the voice prompt: an everyday sentence, said casually, that gives ZipVoice each character's voice
 PROMPT = "欸，我跟你讲，那个东西你先放着，等一下我再过去看。"
-# words the voice models read the wrong way in these lines: 量 as a verb is liáng
-SAY = {"量完": "良完", "量一下": "良一下", "量到": "良到"}
+# words the voice models read the wrong way in these lines: 量 as a verb is liáng, 都更 is dū gēng,
+# 麻將 is májiàng
+# (simplified keys: the text is simplified before this is applied)
+SAY = {"量完": "良完", "量一下": "良一下", "量到": "良到", "都更": "嘟耕", "麻将": "麻酱", "有空间": "有箜间", "著": "着"}
 OUT = os.path.join(ROOT, "voice")
 RATE = 24000
 
@@ -155,28 +157,109 @@ def heard(asr, x, rate, text):
         return _edits(_simplify(text), _simplify(s.result.text))
 
 
-def render_zip(zv, asr, prompt, text, speed, takes=3):
-    px, pr = prompt
-    say = text
+_LEX = {}
+
+
+def _tone(ch):
+    """The tone ZipVoice's lexicon gives a character on its own (5 = neutral, 0 = unknown)."""
+    if not _LEX:
+        f = os.path.join(ZIP_DIR, "lexicon.txt")
+        if os.path.exists(f):
+            for l in open(f, encoding="utf-8"):
+                p = l.split()
+                if len(p) > 1:
+                    _LEX.setdefault(p[0], p[-1])
+    t = _LEX.get(ch, "")
+    return int(t[-1]) if t[-1:].isdigit() else 0
+
+
+DIGITS = set("零一二三四五六七八九十百千万第")
+
+
+def zv_text(text):
+    """The words as ZipVoice should read them. Its lexicon is in simplified characters and reads
+    each character one fixed way, so: simplified text; the words it gets wrong spelled with
+    homophones (SAY); and the tone changes of 一 that every speaker makes but the lexicon does not
+    (yí before a fourth tone, yì before the others; yī in numbers and at the end)."""
+    t = text
+    try:
+        from opencc import OpenCC
+        t = OpenCC("t2s").convert(t)
+    except Exception:
+        pass
     for k, v in SAY.items():
-        say = say.replace(k, v)
-    syl = len(_simplify(text))
+        t = t.replace(k, v)
+    out = []
+    for i, ch in enumerate(t):
+        if ch == "一":
+            prev = t[i - 1] if i > 0 else ""
+            nxt = t[i + 1] if i + 1 < len(t) else ""
+            if prev not in DIGITS and nxt and nxt not in DIGITS and "\u4e00" <= nxt <= "\u9fff":
+                tn = _tone(nxt)
+                if tn == 4:
+                    ch = "移"
+                elif tn in (1, 2, 3):
+                    ch = "意"
+        out.append(ch)
+    return "".join(out)
+
+
+def _sps(x, rate, syl):
+    """Syllables a second over the time the voice is sounding (pauses left out)."""
+    import librosa
+    iv = librosa.effects.split(x, top_db=32)
+    voiced = sum(int(b - a) for a, b in iv) / rate
+    return syl / max(voiced, 0.1)
+
+
+def _zip_once(zv, asr, prompt, ref, say, speed, rate_want, takes):
+    px, pr = prompt
+    syl = len(_simplify(ref))
     best = None
     for t in range(takes):
-        a = zv.generate(say, PROMPT, px.tolist(), pr, speed, 8)
-        x = trim(np.asarray(a.samples, dtype=np.float32), a.sample_rate, 0.04)
-        if x.size < a.sample_rate * 0.3:
+        sp = speed
+        for _ in range(2):          # if the take came out too slow or too fast, say it again at the right pace
+            a = zv.generate(say, PROMPT, px.tolist(), pr, sp, 8)
+            x = trim(np.asarray(a.samples, dtype=np.float32), a.sample_rate, 0.04)
+            if x.size < a.sample_rate * 0.2:
+                break
+            r = _sps(x, a.sample_rate, syl)
+            if abs(r / rate_want - 1.0) < 0.12:
+                break
+            sp = float(np.clip(sp * rate_want / r, 0.7, 1.4))
+        if x.size < a.sample_rate * 0.2:
             continue
-        err = heard(asr, x, a.sample_rate, text)
+        err = heard(asr, x, a.sample_rate, ref)
         sc, _ = take_score(x, a.sample_rate, syl)
-        key = (err, -sc)
+        pace = abs(_sps(x, a.sample_rate, syl) / rate_want - 1.0)
+        key = (err, pace > 0.15, -sc)
         if best is None or key < best[0]:
             best = (key, x, a.sample_rate)
         if err == 0 and t >= 1:
             break
     if best is None:
-        return np.zeros(0, dtype=np.float32), -1
+        return None, 0
     return resample(best[1], best[2], RATE), best[0][0]
+
+
+def render_zip(zv, asr, prompt, text, speed, takes=3):
+    """One sentence at a time, each at an even speaking pace (about four and a half syllables a
+    second while the voice is sounding, scaled by the speaker's kspeed), with the pause after it
+    that a person leaves: longer after a question, shorter after a comma-break line."""
+    rate_want = 4.6 * speed
+    parts = [p for p in re.split(r"(?<=[。？！])", text) if _simplify(p)]
+    out, errs = [], 0
+    for p in parts:
+        x, err = _zip_once(zv, asr, prompt, p, zv_text(p), 1.0, rate_want, takes)
+        if x is None:
+            continue
+        errs += err
+        out.append(x)
+        gap = 0.45 if p.endswith(("？", "！")) else 0.36
+        out.append(np.zeros(int(RATE * gap), dtype=np.float32))
+    if not out:
+        return np.zeros(0, dtype=np.float32), -1
+    return np.concatenate(out[:-1]), errs
 
 
 def zh_text(t):
