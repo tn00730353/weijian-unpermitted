@@ -1728,8 +1728,8 @@ func _kitchen(s: int, z0: float, hh: int, r: RandomNumberGenerator) -> void:
 		cy("Steel", 1288, UY(s, o0 - 22), z0 + 52, 1288, UY(s, o0 - 22), z0 + 57, 9, 0, null, 16)
 		cy("Brass", 1288, UY(s, o0 - 22), z0 + 57, 1288, UY(s, o0 - 22), z0 + 62, 2.2, 0, null, 10)
 		if hh != HH_PIECEWORK:   # the wok on the front ring
-			cy("Iron", 1316, UY(s, o0 + 33), zt + 17.5, 1316, UY(s, o0 + 33), zt + 19, 9, 0, null, 18)
-			cy("Iron", 1316, UY(s, o0 + 33), zt + 19, 1316, UY(s, o0 + 33), zt + 25, 15, 0, null, 22)
+			cy("Wok", 1316, UY(s, o0 + 33), zt + 17.5, 1316, UY(s, o0 + 33), zt + 19, 9, 0, null, 18)
+			cy("Wok", 1316, UY(s, o0 + 33), zt + 19, 1316, UY(s, o0 + 33), zt + 25, 15, 0, null, 22)
 			cy("WoodDark", 1316, UY(s, o0 + 18), zt + 24, 1316, UY(s, o0 - 2), zt + 28, 1.3)
 	# the fridge: rounded corners, a chrome handle, the freezer seam
 	var fk: String = ["Enamel", "PlasticBlue", "Enamel", "Enamel", "PlasticRed", "Enamel"][hh]
