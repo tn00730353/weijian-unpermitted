@@ -32,28 +32,49 @@ static func info() -> Dictionary:
 func build_books() -> void:
 	var space: PhysicsDirectSpaceState3D = building.get_world_3d().direct_space_state
 	for f in range(0, building.floors + 1):
-		var at: Vector3 = building.landing(f) + Vector3.UP * 1.35
 		var best: Dictionary = {}
-		for k in 8:
-			var dir := Vector3(cos(TAU * k / 8.0), 0, sin(TAU * k / 8.0))
-			var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(at, at + dir * 1.8, 1))
-			if h.is_empty() or absf(h.normal.y) > 0.2:
-				continue
-			# a solid, flat stretch of wall: rays a hand's width round the spot meet it at the same
-			# depth (not a window grille, a door edge or a pipe)
-			var side := Vector3.UP.cross(h.normal).normalized()
-			var flat := true
-			var d0: float = at.distance_to(h.position)
-			for off in [side * 0.2, -side * 0.2, Vector3.UP * 0.2, Vector3.DOWN * 0.22]:
-				var h2 := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + off, at + off + dir * 1.8, 1))
-				if h2.is_empty() or absf((at + off).distance_to(h2.position) - d0) > 0.03:
-					flat = false
-					break
-			if flat and (best.is_empty() or d0 < at.distance_to(best.position)):
-				best = h
+		var at := Vector3.ZERO
+		# a wall near the landing at eye height first; then farther off, a narrower flat patch,
+		# lower or higher on the wall
+		var passes := [[1.8, 0.2, 1.35, Vector3.ZERO], [3.2, 0.2, 1.35, Vector3.ZERO], [3.2, 0.1, 1.35, Vector3.ZERO]]
+		for o in [Vector3(-0.8, 0, 0), Vector3(0, 0, -0.8), Vector3(0, 0, 0.8), Vector3(-1.6, 0, 0), Vector3(0, 0, -1.6), Vector3(0, 0, 1.6)]:
+			passes.append([2.4, 0.2, 1.35, o])         # stepped off the landing (the roof landing is all gates)
+		for pass_ in passes:
+			if not best.is_empty():
+				break
+			var reach: float = pass_[0]
+			var w: float = pass_[1]
+			at = building.landing(f) + Vector3.UP * float(pass_[2]) + (pass_[3] as Vector3)
+			for k in 16:
+				var dir := Vector3(cos(TAU * k / 16.0), 0, sin(TAU * k / 16.0))
+				var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(at, at + dir * reach, 1))
+				if h.is_empty() or absf(h.normal.y) > 0.2 or _moves(h.collider):
+					continue
+				# a solid, flat stretch of wall: rays a hand's width round the spot meet it at the same
+				# depth (not a window grille, a door edge or a pipe)
+				var side := Vector3.UP.cross(h.normal).normalized()
+				var flat := true
+				var d0: float = at.distance_to(h.position)
+				for off in [side * w, -side * w, Vector3.UP * 0.2, Vector3.DOWN * 0.22]:
+					var h2 := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + off, at + off + dir * reach, 1))
+					if h2.is_empty() or h2.collider != h.collider and _moves(h2.collider) or absf((at + off).distance_to(h2.position) - d0) > 0.03:
+						flat = false
+						break
+				if flat and (best.is_empty() or d0 < at.distance_to(best.position)):
+					best = h
 		if best.is_empty():
 			continue
 		books.append([_book(best.position, best.normal, f), f])
+
+## A door, a gate or anything that swings: a book nailed to it would hang in the air once it opened
+## and stand in the doorway.
+func _moves(o: Object) -> bool:
+	var n := o as Node
+	while n and n != building:
+		if n.has_meta("door") or n.name.begins_with("Cavity") or n is RigidBody3D or n is AnimatableBody3D:
+			return true
+		n = n.get_parent()
+	return false
 
 func _mat(c: Color, rough: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()

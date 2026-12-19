@@ -25,6 +25,15 @@ func _initialize() -> void:
 	await process_frame
 	await frames(5)
 	check(main.saver.books.size() == main.building.floors + 1, "a logbook on every landing (%d)" % main.saver.books.size())
+	# none hangs on a door: it would float in the doorway once the door opened
+	var sp: PhysicsDirectSpaceState3D = main.building.get_world_3d().direct_space_state
+	for bk in main.saver.books:
+		var rt: Node3D = (bk[0] as Node3D).get_parent()
+		var n: Vector3 = rt.global_basis.z
+		var q := PhysicsRayQueryParameters3D.create(rt.global_position + n * 0.15, rt.global_position - n * 0.05, 1)
+		q.exclude = [(bk[0] as StaticBody3D).get_rid()]
+		var h := sp.intersect_ray(q)
+		check(not h.is_empty() and not main.saver._moves(h.collider), "the %dF logbook hangs on a wall, not a door" % [int(bk[1]) + 1])
 	main.hud._start()
 	var b = main.building
 	var p = main.player
