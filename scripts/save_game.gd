@@ -37,7 +37,7 @@ func build_books() -> void:
 		# a wall near the landing at eye height first; then farther off, a narrower flat patch,
 		# lower or higher on the wall
 		var passes := [[1.8, 0.2, 1.35, Vector3.ZERO], [3.2, 0.2, 1.35, Vector3.ZERO], [3.2, 0.1, 1.35, Vector3.ZERO]]
-		for o in [Vector3(-0.8, 0, 0), Vector3(0, 0, -0.8), Vector3(0, 0, 0.8), Vector3(-1.6, 0, 0), Vector3(0, 0, -1.6), Vector3(0, 0, 1.6)]:
+		for o in [Vector3(-0.8, 0, 0), Vector3(0, 0, -0.8), Vector3(0, 0, 0.8), Vector3(0.8, 0, 0), Vector3(-1.6, 0, 0), Vector3(0, 0, -1.6), Vector3(0, 0, 1.6), Vector3(1.6, 0, 0), Vector3(2.4, 0, 0), Vector3(0, 0, -2.4), Vector3(0, 0, 2.4), Vector3(3.2, 0, 0)]:
 			passes.append([2.4, 0.2, 1.35, o])         # stepped off the landing (the roof landing is all gates)
 		for pass_ in passes:
 			if not best.is_empty():
@@ -60,11 +60,34 @@ func build_books() -> void:
 					if h2.is_empty() or h2.collider != h.collider and _moves(h2.collider) or absf((at + off).distance_to(h2.position) - d0) > 0.03:
 						flat = false
 						break
+				if flat and not _reachable(space, h, building.landing(f).y):
+					flat = false
 				if flat and (best.is_empty() or d0 < at.distance_to(best.position)):
 					best = h
 		if best.is_empty():
 			continue
 		books.append([_book(best.position, best.normal, f), f])
+
+## Somewhere to stand in front of it: floor at the landing's height half a metre out, room for a
+## body, nothing between the eye and the book.
+func _reachable(space: PhysicsDirectSpaceState3D, h: Dictionary, floor_y: float) -> bool:
+	var out: Vector3 = h.position + (h.normal as Vector3) * 0.6
+	var q := PhysicsRayQueryParameters3D.create(Vector3(out.x, floor_y + 0.5, out.z), Vector3(out.x, floor_y - 0.6, out.z), 1 | 2)
+	var fl := space.intersect_ray(q)
+	if fl.is_empty() or (fl.normal as Vector3).y < 0.7:
+		return false
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.27
+	cap.height = 1.6
+	var sq := PhysicsShapeQueryParameters3D.new()
+	sq.shape = cap
+	sq.transform = Transform3D(Basis(), (fl.position as Vector3) + Vector3.UP * 0.9)
+	sq.collision_mask = 1 | 2
+	if not space.intersect_shape(sq, 1).is_empty():
+		return false
+	var eye: Vector3 = (fl.position as Vector3) + Vector3.UP * 1.6
+	var r := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, (h.position as Vector3) + (h.normal as Vector3) * 0.02, 1 | 2))
+	return r.is_empty()
 
 ## A door, a gate or anything that swings: a book nailed to it would hang in the air once it opened
 ## and stand in the doorway.

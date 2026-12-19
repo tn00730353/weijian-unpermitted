@@ -14,7 +14,7 @@
 2. 拿起測距儀（電腦按住右鍵，手機點一下「測距」）對著牆量。量到的距離比建照圖上的短，就代表那裡多了一面圖上沒有的牆。
 3. 走到那面牆前面噴「拆」。牆倒下後，後面是被砌起來的房間，常常還供著神桌。
 4. 這層的違建全部標完，往上的樓梯鐵門才會打開。一路清到頂樓。
-5. 沒有東西會追你，但東西會在你轉身時移動。地上的紅包不要撿。拆出來的神桌可以擲筊問神。
+5. 東西會在你轉身時移動。地上的紅包不要撿。拆出來的神桌可以擲筊問神。拆過牆之後，樓裡會出現一個穿紅衣的女人：走廊盡頭、鏡子裡你的身後、剛打開的房間裡。手電筒每熄一次，她就更近一點。
 
 畫面左上角的「須知」卡會一步一步教你，做完一步才換下一張。
 
@@ -108,7 +108,8 @@ Mac 版用 Forward+ 算繪：即時全域光照（SDFGI）、體積霧、螢幕�
 
 - `scripts/building.gd`：建築產生器，包含騎樓、樓梯間、八戶住宅、頂樓、街景，還有遊戲流程。
 - `scripts/player.gd`：測量員、測距儀、手電筒、噴漆。
-- `scripts/scares.gd`：民俗事件（紙紮人、紅包、神桌與擲筊、停電）。
+- `scripts/scares.gd`：民俗事件（紙紮人、紅包、神桌與擲筊、停電）和紅衣女（走廊逼近到貼臉尖叫、鏡中站在身後、拆開的房間裡面壁站著）。
+- `scripts/ghost.gd`、`tools/make_ghost.py`：紅衣女，用 Microsoft Rocketbox 角色庫的 Female_Adult_11（MIT）重新上色：紅衣、死灰的皮膚、混濁的眼睛和血淚。
 - `scripts/eggs.gd`：十個彩蛋、四段記憶和五個結局。
 - `scripts/scooter.gd`：騎樓下停的 125cc 機車。
 - `scripts/folk_ui.gd`：紅紙、金紙、符令、春聯和印章的介面樣式。
@@ -132,6 +133,7 @@ Mac 版用 Forward+ 算繪：即時全域光照（SDFGI）、體積霧、螢幕�
 - 字型 `fonts/WeijianSans.ttf` 是文泉驛正黑的子集，GPLv2 加字型嵌入例外，見 `fonts/LICENSE.txt`。
 - 第一人稱的手是 WebXR Input Profiles 的手部模型（`assets/hands/`，Amazon，MIT 授權，見該資料夾的 LICENSE.md），在遊戲裡逐根手指擺出握姿。
 - 神明桌上的遺照每一張都是不同的老先生（樓裡六座神明桌，六個人）：一位是 MakeHuman 真人模型做的，另外五位是 Microsoft Rocketbox 角色庫（MIT）的真人模型，在攝影棚光下拍、再做成泛黃的老照片，臉都打上馬賽克（`tools/portrait_render.gd`、`tools/portrait_render_rb.gd`、`tools/make_portrait.py`），不是任何真實的人。
+- 紅衣女：Microsoft Rocketbox 角色庫的 Female_Adult_11（MIT，Microsoft），見 `assets/ghost/LICENSE-Rocketbox.md`。
 - 鏡子裡的主角：Microsoft Rocketbox 角色庫的 Business_Male_02（MIT，Microsoft），見 `assets/rocketbox/LICENSE-Rocketbox.md`。
 - 遺照人物：Rocketbox 的 Male_Adult_03、Male_Adult_05、Gardener_Male_01、Business_Male_07、Medical_Male_03（MIT，Microsoft，只放拍好的照片）；另一位用 MakeHuman 的基礎人體、體型與臉型 targets、骨架、權重和眼球（CC0，Data Collection AB、Joel Palmius、Jonas Hauquier），見 `assets/person/LICENSE.md`。
 - 華語語音模型 ZipVoice 由 k2-fsa 釋出，Apache-2.0 授權（sherpa-onnx 版 zipvoice-distill-int8-zh-en-emilia，聲碼器 Vocos）；挑選用的語音辨識 Paraformer（Apache-2.0）。

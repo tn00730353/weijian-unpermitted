@@ -135,6 +135,7 @@ jobs:
           timeout 600 ~/godot/godot --headless --path . --script res://tests/reach_test.gd
           timeout 600 ~/godot/godot --headless --path . --script res://tests/save_test.gd
           timeout 600 ~/godot/godot --headless --path . --script res://tests/clutter_test.gd
+          timeout 600 ~/godot/godot --headless --path . --script res://tests/scare_test.gd
 
       - name: Play every ending through (easter eggs, 3 bad endings, the normal and the true ending)
         run: |
@@ -166,6 +167,7 @@ jobs:
           SHOT_DIR="$PWD/shots" timeout 600 xvfb-run -a -s "-screen 0 960x600x24" ~/godot/godot --path . --resolution 960x600 --script res://tests/mirror_shot.gd || true
           SHOT_DIR="$PWD/shots" timeout 900 xvfb-run -a -s "-screen 0 960x600x24" ~/godot/godot --path . --resolution 960x600 --script res://tests/reach_test.gd || true
           SHOT_DIR="$PWD/shots" timeout 600 xvfb-run -a -s "-screen 0 960x600x24" ~/godot/godot --path . --resolution 960x600 --script res://tests/person_shot.gd || true
+          SHOT_DIR="$PWD/shots" timeout 600 xvfb-run -a -s "-screen 0 960x540x24" ~/godot/godot --path . --resolution 960x540 --script res://tests/scare_test.gd || true
           SHOT_DIR="$PWD/shots" timeout 1500 xvfb-run -a -s "-screen 0 960x600x24" ~/godot/godot --fixed-fps 30 --path . --resolution 960x600 --script res://tests/hands_shot.gd || true
           cd shots && zip -q ../build/shots.zip *.png && ls
 
@@ -206,5 +208,5 @@ jobs:
           [ -f audio/real/credits.txt ] && cp audio/real/credits.txt build/sound-credits.txt && ASSETS="$ASSETS build/sound-credits.txt"
           gh release create "$TAG" $ASSETS \
             --title "違建 第 ${GITHUB_RUN_NUMBER} 版" \
-            --notes "自動打包：Android APK（arm64）和 Mac 版（Apple Silicon 與 Intel）。華語對話語音由 ZipVoice 以各角色的 Kokoro 聲音說出（皆 Apache-2.0），並用 Paraformer 語音辨識挑出最清楚自然的一次、台語由 Meta MMS（CC BY-NC 4.0）產生；場景材質與家具模型來自 Poly Haven（CC0）；手部模型來自 WebXR Input Profiles（MIT）；鏡中主角和大部分遺照人物是 Microsoft Rocketbox 角色庫的真人模型（MIT），另一位遺照人物以 MakeHuman 真人人體模型（CC0）製作；真實錄音音效來自 Kenney（CC0）與維基共享資源，作者與授權見 sound-credits.txt。安裝方式見 README。" \
+            --notes "自動打包：Android APK（arm64）和 Mac 版（Apple Silicon 與 Intel）。華語對話語音由 ZipVoice 以各角色的 Kokoro 聲音說出（皆 Apache-2.0），並用 Paraformer 語音辨識挑出最清楚自然的一次、台語由 Meta MMS（CC BY-NC 4.0）產生；場景材質與家具模型來自 Poly Haven（CC0）；手部模型來自 WebXR Input Profiles（MIT）；鏡中主角和大部分遺照人物是 Microsoft Rocketbox 角色庫的真人模型（MIT），另一位遺照人物以 MakeHuman 真人人體模型（CC0）製作；紅衣女是 Rocketbox 的 Female_Adult_11（MIT）重新上色；真實錄音音效來自 Kenney（CC0）與維基共享資源，作者與授權見 sound-credits.txt。安裝方式見 README。" \
             --latest

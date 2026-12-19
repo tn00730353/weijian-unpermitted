@@ -8,6 +8,12 @@ extends Node3D
 ##  - 4F: an old phone rings in an empty flat; a pair of paper funeral effigies turn to face you.
 ##  - every altar you uncover can be asked with moon blocks (擲筊) whether you may go on.
 ##  - later on: someone runs across the floor above you; joss paper drifts down the stairwell.
+##  - 紅衣女, the woman in red (ghost.gd), who does come for you:
+##      * once a wall is down, at the far end of a long view: each time the torch dies she is
+##        nearer, the last time right in your face, screaming;
+##      * in a mirror, standing behind you. Turn round and nobody is there. Look back: she is at
+##        your shoulder;
+##      * the second room you open: someone is already standing inside, facing the wall.
 ## `unease` (0..1) drives the heartbeat and the vignette in place of a monster.
 
 var building: Node3D
@@ -36,6 +42,18 @@ var _yin_streak := 0
 var _blocks: Array = []
 var silenced := false
 const PAPER_RED := Color(0.62, 0.05, 0.05)
+const Ghost := preload("res://scripts/ghost.gd")
+const L_ME := 1 << 19          # only the mirrors see this layer (eggs.gd)
+var bride: Node3D = null       # the corridor one
+var _bride_stage := 0
+var _bride_seen := 0.0
+var _bride_unseen := 0.0
+var _bride_busy := false
+var _mirror_her: Node3D = null
+var _mirror_stage := 0
+var _mirror_t := 0.0
+var _room_her: Node3D = null
+var _room_seen := 0.0
 
 func _player() -> Node3D:
 	return building.player if building else null
@@ -85,6 +103,15 @@ func _process(dt: float) -> void:
 			_run_above(p)
 	if building.cleared_count >= 2 and _paper == null:
 		_start_paper()
+	if Ghost.available():
+		if not done.has("bride") and building.cleared_count >= 1 and (f == 1 or f == 2) and _floor_time > 12.0 and _blackout_t <= 0.0:
+			_try_bride(p)
+		_update_bride(p, dt)
+		if not done.has("mirror_her"):
+			_update_mirror(p, dt)
+		if not done.has("room_her") and building.cleared_count >= 2:
+			_place_room_her(p)
+		_update_room_her(p, dt)
 	_update_slippers(p, dt)
 	_update_effigies(p, dt)
 	_update_blackout(dt)
@@ -616,3 +643,228 @@ func silence() -> void:
 	if _paper:
 		_paper.emitting = false
 	unease = 0.0
+
+
+# --- 紅衣女: the woman in red ------------------------------------------------------------------
+
+## Where the camera's view runs a long way down a corridor: a spot on the floor 6-9 m off.
+func _far_spot(p: Node3D) -> Variant:
+	var cam: Camera3D = p.cam
+	var fwd := -cam.global_transform.basis.z
+	fwd.y = 0.0
+	if fwd.length() < 0.5:
+		return null
+	fwd = fwd.normalized()
+	var from: Vector3 = p.global_position + Vector3.UP * 1.0
+	var q := PhysicsRayQueryParameters3D.create(from, from + fwd * 11.0, 1 | 2)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var d := 11.0 if hit.is_empty() else from.distance_to(hit.position)
+	if d < 6.5:
+		return null
+	var at := from + fwd * minf(d - 0.8, 9.0)
+	at.y = _ground(at)
+	if absf(at.y - p.global_position.y) > 0.6:
+		return null
+	return at
+
+func _face_to(n: Node3D, p: Node3D) -> void:
+	var t: Vector3 = p.global_position
+	t.y = n.global_position.y
+	if t.distance_to(n.global_position) > 0.05:
+		n.look_at(t, Vector3.UP)
+
+func _try_bride(p: Node3D) -> void:
+	var at = _far_spot(p)
+	if at == null:
+		return
+	done["bride"] = true
+	_bride_busy = true
+	p.flash_out(0.6)
+	building.play_2d("Click", -6.0, 0.5)
+	get_tree().create_timer(0.25).timeout.connect(func() -> void:
+		bride = Ghost.build(self, 1)
+		if bride == null:
+			return
+		bride.global_position = at
+		_face_to(bride, p)
+		Ghost.bow(bride, true)
+		_bride_stage = 0
+		_bride_seen = 0.0
+		_bride_unseen = 0.0
+		_bride_busy = false
+		building.play_at("Breath", at + Vector3.UP * 1.4, -8.0, 0.8)
+		_bump(0.25))
+
+func _update_bride(p: Node3D, dt: float) -> void:
+	if bride == null or _bride_busy:
+		return
+	var head: Vector3 = bride.global_position + Vector3.UP * 1.3
+	var d := Vector2(bride.global_position.x - p.global_position.x, bride.global_position.z - p.global_position.z).length()
+	if _seen(p, head, 0.75):
+		_bride_seen += dt
+		_bride_unseen = 0.0
+	else:
+		_bride_unseen += dt
+		if _bride_unseen > 9.0:
+			bride.queue_free()
+			bride = null
+			return
+	# looked at long enough, or walked up to her: the torch dies and she is nearer
+	if _bride_seen > 1.4 or d < 2.2:
+		_bride_seen = 0.0
+		_bride_busy = true
+		_bride_stage += 1
+		if _bride_stage >= 3 or d < 2.2:
+			_jump(p)
+			return
+		p.flash_out(0.55)
+		building.play_2d("Heartbeat", -2.0, 1.2)
+		_bump(0.2)
+		get_tree().create_timer(0.3).timeout.connect(func() -> void:
+			if bride == null:
+				return
+			var to := p.global_position - bride.global_position
+			to.y = 0.0
+			var nd := maxf(to.length() * 0.45, 2.4)
+			var at: Vector3 = p.global_position - to.normalized() * nd
+			at.y = _ground(at)
+			bride.global_position = at
+			_face_to(bride, p)
+			_bride_busy = false)
+
+## She is right in front of you, head up, face lit, screaming. Then she is gone.
+func _jump(p: Node3D) -> void:
+	p.flash_out(0.18)
+	get_tree().create_timer(0.12).timeout.connect(func() -> void:
+		if bride == null:
+			return
+		var cam: Camera3D = p.cam
+		var fwd := -cam.global_transform.basis.z
+		fwd.y = 0.0
+		fwd = fwd.normalized()
+		Ghost.bow(bride, false)
+		# feet so that her face is 0.45 m in front of the eyes, at eye height
+		var face_off: Vector3 = Ghost.face(bride) - bride.global_position
+		var want: Vector3 = cam.global_position + fwd * 0.45
+		bride.global_position = Vector3(want.x, want.y - face_off.y + 0.02, want.z)
+		_face_to(bride, p)
+		Ghost.light_face(bride, 1.5)
+		building.play_2d("Scream", 6.0, 0.92)
+		building.play_2d("Stinger", 4.0)
+		_bump(1.0)
+		building.story.emit("bride")
+		get_tree().create_timer(0.75).timeout.connect(func() -> void:
+			p.flash_out(1.3)
+			get_tree().create_timer(0.15).timeout.connect(func() -> void:
+				if bride:
+					bride.queue_free()
+					bride = null
+				_bride_busy = false)))
+
+## In a mirror: standing behind you. Turn round and nobody is there. Look back: at your shoulder.
+func _update_mirror(p: Node3D, dt: float) -> void:
+	var eggs = building.get("eggs")
+	if eggs == null or eggs.get("mirrors") == null:
+		return
+	var m = eggs.mirrors.live_one()
+	var cam: Camera3D = p.cam
+	var looking := false
+	if m != null:
+		var to: Vector3 = (m.c as Vector3) - cam.global_position
+		looking = to.length() < 2.6 and to.normalized().dot(-cam.global_transform.basis.z) > 0.8
+	var back := cam.global_transform.basis.z
+	back.y = 0.0
+	back = back.normalized()
+	match _mirror_stage:
+		0:
+			_mirror_t = _mirror_t + dt if looking and building.cleared_count >= 1 else 0.0
+			if _mirror_t > 1.3:
+				_mirror_her = Ghost.build(self, L_ME)
+				if _mirror_her == null:
+					done["mirror_her"] = true
+					return
+				# a step behind and off to one side, so the mirror shows her past your own shoulder
+				var at: Vector3 = p.global_position + back * 1.2 + cam.global_transform.basis.x * 0.55
+				at.y = _ground(at)
+				_mirror_her.global_position = at
+				_face_to(_mirror_her, p)
+				Ghost.bow(_mirror_her, true)
+				Ghost.light_face(_mirror_her, 1.0)
+				building.play_2d("Breath", -12.0, 0.85)
+				_bump(0.25)
+				_mirror_stage = 1
+				_mirror_t = 0.0
+		1:
+			_mirror_t += dt
+			if not looking:
+				# you turned round: nobody
+				_mirror_her.visible = false
+				_mirror_stage = 2
+				_mirror_t = 0.0
+			elif _mirror_t > 4.0:
+				_mirror_stage = 2      # you didn't turn round: she comes anyway
+				_mirror_t = 1.0
+		2:
+			_mirror_t = _mirror_t + dt if looking else 0.0
+			if _mirror_t > 0.5:
+				var at: Vector3 = p.global_position + back * 0.4 + cam.global_transform.basis.x * 0.3
+				at.y = _ground(at)
+				_mirror_her.global_position = at
+				_face_to(_mirror_her, p)
+				Ghost.bow(_mirror_her, false)
+				Ghost.light_face(_mirror_her, 2.6)
+				_mirror_her.visible = true
+				building.play_2d("Scream", 4.0, 1.0)
+				building.play_2d("Stinger", 2.0)
+				_bump(1.0)
+				building.story.emit("mirror_her")
+				done["mirror_her"] = true
+				var her := _mirror_her
+				get_tree().create_timer(0.9).timeout.connect(func() -> void:
+					p.flash_out(1.0)
+					get_tree().create_timer(0.15).timeout.connect(func() -> void:
+						if is_instance_valid(her):
+							her.queue_free()))
+				_mirror_her = null
+				_mirror_stage = 3
+
+## The second room opened: someone already standing in it, face to the wall.
+func _place_room_her(p: Node3D) -> void:
+	done["room_her"] = true
+	var best = null
+	for a in building.anomalies:
+		if a.cleared and not a.final:
+			best = a
+	if best == null:
+		return
+	_room_her = Ghost.build(self, 1)
+	if _room_her == null:
+		return
+	var c: Vector3 = best.center
+	var at := c
+	at.y = _ground(c + Vector3.UP * 0.5)
+	_room_her.global_position = at
+	# her back to the way in
+	var t: Vector3 = at + (at - p.global_position)
+	t.y = at.y
+	if t.distance_to(at) > 0.05:
+		_room_her.look_at(t, Vector3.UP)
+	Ghost.bow(_room_her, true)
+	_room_seen = 0.0
+
+func _update_room_her(p: Node3D, dt: float) -> void:
+	if _room_her == null:
+		return
+	if _seen(p, _room_her.global_position + Vector3.UP * 1.2, 0.8):
+		_room_seen += dt
+		if _room_seen > 1.6 or _room_her.global_position.distance_to(p.global_position) < 1.6:
+			var her := _room_her
+			_room_her = null
+			p.flash_out(0.5)
+			_bump(0.5)
+			get_tree().create_timer(0.2).timeout.connect(func() -> void:
+				if is_instance_valid(her):
+					her.queue_free()
+				# and now she is behind you
+				var cam: Camera3D = p.cam
+				building.play_at("Whisper", cam.global_position + cam.global_transform.basis.z * 0.6, -2.0, 0.9))
