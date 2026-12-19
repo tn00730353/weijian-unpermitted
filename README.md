@@ -130,5 +130,7 @@ Mac 版用 Forward+ 算繪：即時全域光照（SDFGI）、體積霧、螢幕�
 - 真實錄音音效來自 Kenney（CC0）和維基共享資源，各檔案的作者與授權見 `sound-credits.txt`。
 - 高解析度材質和家具模型來自 Poly Haven，CC0（公共領域）。
 - 字型 `fonts/WeijianSans.ttf` 是文泉驛正黑的子集，GPLv2 加字型嵌入例外，見 `fonts/LICENSE.txt`。
+- 第一人稱的手是 WebXR Input Profiles 的手部模型（`assets/hands/`，Amazon，MIT 授權，見該資料夾的 LICENSE.md），在遊戲裡逐根手指擺出握姿。
+- 神明桌上的遺照是用遊戲裡的人物在攝影棚光下算出來、再做成老照片並打上馬賽克（`tools/portrait_render.gd`、`tools/make_portrait.py`），不是任何真實的人。
 - 華語語音模型 Kokoro-82M v1.1-zh 由 hexgrad 釋出，Apache-2.0 授權（sherpa-onnx 轉檔版 kokoro-int8-multi-lang-v1_1）。
 - 結局的〈給愛麗絲〉是貝多芬的作品，已是公共領域。

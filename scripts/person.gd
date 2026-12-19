@@ -108,8 +108,8 @@ static func _limb(joints: Array, seg: int = 16, sub: int = 4) -> ArrayMesh:
 		rows.append(row)
 	for i in rows.size() - 1:
 		for k in seg:
-			st.add_vertex(rows[i][k]); st.add_vertex(rows[i + 1][k + 1]); st.add_vertex(rows[i][k + 1])
-			st.add_vertex(rows[i][k]); st.add_vertex(rows[i + 1][k]); st.add_vertex(rows[i + 1][k + 1])
+			st.add_vertex(rows[i][k]); st.add_vertex(rows[i][k + 1]); st.add_vertex(rows[i + 1][k + 1])
+			st.add_vertex(rows[i][k]); st.add_vertex(rows[i + 1][k + 1]); st.add_vertex(rows[i + 1][k])
 	# domed caps
 	for e in [0, rows.size() - 1]:
 		var p: Vector3 = path[e][0]
@@ -118,9 +118,9 @@ static func _limb(joints: Array, seg: int = 16, sub: int = 4) -> ArrayMesh:
 		var tip := p + dir * r * 0.8
 		for k in seg:
 			if e == 0:
-				st.add_vertex(tip); st.add_vertex(rows[e][k + 1]); st.add_vertex(rows[e][k])
-			else:
 				st.add_vertex(tip); st.add_vertex(rows[e][k]); st.add_vertex(rows[e][k + 1])
+			else:
+				st.add_vertex(tip); st.add_vertex(rows[e][k + 1]); st.add_vertex(rows[e][k])
 	st.index()
 	st.generate_normals()
 	return st.commit()
@@ -237,13 +237,14 @@ static func hair_limit(n: Vector3) -> float:
 	return lim
 
 ## Build the whole person under parent. Returns the head node (for marks on the forehead).
-static func build(parent: Node3D, layer: int, shirt_col: Color = Color(0.72, 0.66, 0.5)) -> Node3D:
+static func build(parent: Node3D, layer: int, shirt_col: Color = Color(0.72, 0.66, 0.5), vest_on: bool = true,
+		hair_col: Color = Color(0.035, 0.03, 0.026)) -> Node3D:
 	var skin := _mat(SKIN, 0.62)
 	var face := _mat(Color.WHITE, 0.58, 0.0, true)
 	face.vertex_color_is_srgb = true
 	face.subsurf_scatter_enabled = true
 	face.subsurf_scatter_strength = 0.25
-	var hair := _mat(Color(0.035, 0.03, 0.026), 0.82)
+	var hair := _mat(hair_col, 0.82)
 	var shirt := _mat(shirt_col, 0.88)
 	var pants := _mat(Color(0.13, 0.13, 0.15), 0.85)
 	var leather := _mat(Color(0.06, 0.035, 0.022), 0.35)
@@ -314,35 +315,36 @@ static func build(parent: Node3D, layer: int, shirt_col: Color = Color(0.72, 0.6
 		b.rotation.x = PI * 0.5
 
 	# --- the inspector's vest: a loose shell over the shirt, open at the arms, reflective bands ---
-	var vest: Array = []
-	for r in torso.slice(1, 7):
-		vest.append([r[0] + Vector3(0, 0, 0), r[1] + 0.012, r[2] + 0.014, r[3]])
-	_put(parent, _loft(vest, 32, false, false), fluo, layer)
-	for zb in [1.02, 1.12]:
-		var band: Array = []
-		for r in [[zb, 0.0], [zb + 0.035, 0.0]]:
-			var rr := _torso_ring(torso, r[0])
-			band.append([rr[0], rr[1] + 0.0145, rr[2] + 0.0165, rr[3]])
-		_put(parent, _loft(band, 32, false, false), strip, layer)
-	var lb := Label3D.new()
-	lb.text = "違建稽查"
-	lb.font_size = 48
-	lb.pixel_size = 0.0016
-	lb.modulate = Color(0.06, 0.06, 0.06)
-	lb.outline_size = 0
-	lb.layers = layer
-	lb.position = Vector3(0, 1.27, _torso_z(torso, 1.27, true) + 0.016)
-	parent.add_child(lb)
-	var lf := Label3D.new()
-	lf.text = "市政府"
-	lf.font_size = 32
-	lf.pixel_size = 0.0011
-	lf.modulate = Color(0.06, 0.06, 0.06)
-	lf.outline_size = 0
-	lf.layers = layer
-	lf.rotation.y = PI
-	lf.position = Vector3(-0.08, 1.3, -_torso_z(torso, 1.3) - 0.016)
-	parent.add_child(lf)
+	if vest_on:
+		var vest: Array = []
+		for r in torso.slice(1, 7):
+			vest.append([r[0] + Vector3(0, 0, 0), r[1] + 0.012, r[2] + 0.014, r[3]])
+		_put(parent, _loft(vest, 32, false, false), fluo, layer)
+		for zb in [1.02, 1.12]:
+			var band: Array = []
+			for r in [[zb, 0.0], [zb + 0.035, 0.0]]:
+				var rr := _torso_ring(torso, r[0])
+				band.append([rr[0], rr[1] + 0.0145, rr[2] + 0.0165, rr[3]])
+			_put(parent, _loft(band, 32, false, false), strip, layer)
+		var lb := Label3D.new()
+		lb.text = "違建稽查"
+		lb.font_size = 48
+		lb.pixel_size = 0.0016
+		lb.modulate = Color(0.06, 0.06, 0.06)
+		lb.outline_size = 0
+		lb.layers = layer
+		lb.position = Vector3(0, 1.27, _torso_z(torso, 1.27, true) + 0.016)
+		parent.add_child(lb)
+		var lf := Label3D.new()
+		lf.text = "市政府"
+		lf.font_size = 32
+		lf.pixel_size = 0.0011
+		lf.modulate = Color(0.06, 0.06, 0.06)
+		lf.outline_size = 0
+		lf.layers = layer
+		lf.rotation.y = PI
+		lf.position = Vector3(-0.08, 1.3, -_torso_z(torso, 1.3) - 0.016)
+		parent.add_child(lf)
 
 	# --- belt and trousers ---
 	var belt := _loft([[Vector3(0, 0.845, 0.0), 0.168, 0.113, 2.4], [Vector3(0, 0.885, 0.0), 0.168, 0.113, 2.4]], 32, false, false)

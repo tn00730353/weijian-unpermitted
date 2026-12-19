@@ -1772,6 +1772,36 @@ func _kitchen(s: int, z0: float, hh: int, r: RandomNumberGenerator) -> void:
 			for k in 3:
 				sp(["PlasticPink", "PlasticRed", "White"][k], 1462 + k * 9, UY(s, o0 - 10 - k * 7), z0 + 12, 12)
 
+static func _spow(v: float, e: float) -> float:
+	return signf(v) * pow(absf(v), e)
+
+## A pillow: hx, ho half its size in plan (cm), ht half its thickness. Built as a squashed sphere:
+## square in plan, full in the middle, thinning to a seam round the edge and to points at the corners.
+func _pillow(s: int, cx: float, co: float, z: float, hx: float, ho: float, ht: float, r: RandomNumberGenerator, key: String = "PillowCase") -> void:
+	var n := 22
+	var dent := r.randf_range(0.5, 1.0) if r else 0.6
+	var dx := r.randf_range(-0.15, 0.15) if r else 0.05
+	for top in [true, false]:
+		var P: Array = []
+		for j in n + 1:
+			var v := sin((float(j) / n - 0.5) * PI)
+			var row: Array = []
+			for i in n + 1:
+				var u := sin((float(i) / n - 0.5) * PI)
+				if not top:
+					u = -u
+				var e := maxf(absf(u), absf(v))
+				# full in the middle, pinched to the seam, flatter still into the corners
+				var thick := ht * sqrt(maxf(0.0, 1.0 - pow(e, 4.0))) * (1.0 - 0.3 * absf(u * v))
+				var hz := thick if top else -thick * 0.75
+				if top:
+					hz -= dent * ht * 0.38 * exp(-((u - dx) * (u - dx) + v * v * 0.6) / 0.18)
+					hz += 0.2 * sin(u * 9.0 + v * 4.0) * (1.0 - e)
+				var bulge := 1.0 + 0.05 * (1.0 - absf(u * v))
+				row.append(G(cx + u * hx * bulge, UY(s, co + v * ho * bulge), z + ht * 0.75 + hz))
+			P.append(row)
+		world.grid_surface(key, P, false)
+
 # ---------------- households: what each family left behind ----------------
 
 ## A square dining table on four legs with four wooden chairs (the young family).
@@ -1960,7 +1990,7 @@ func _bunk(s: int, x0: float, x1: float, o0: float, o1: float, z0: float) -> voi
 		sloft("Linen", [[zz + 2, mcx, cyy, (x1 - x0) * 0.5 - 5, (o1 - o0) * 0.5 - 5, 8.0], [zz + 11, mcx, cyy, (x1 - x0) * 0.5 - 5, (o1 - o0) * 0.5 - 5, 8.0], [zz + 12.5, mcx, cyy, (x1 - x0) * 0.5 - 8, (o1 - o0) * 0.5 - 8, 6.0]], false, 32)
 		world.cap("Linen", pring(mcx, cyy, (x1 - x0) * 0.5 - 8, (o1 - o0) * 0.5 - 8, 6.0, zz + 12.5, 32), Vector3.UP)
 		urbox("Quilt" if zz < z0 + 100 else "CurtainBlue", s, mcx - 20, x1 - 8, o0 + 6, o1 - 6, zz + 12, zz + 17, 3)
-		urbox("White", s, x0 + 8, x0 + 40, o0 + 14, o1 - 14, zz + 12, zz + 21, 4)
+		_pillow(s, x0 + 25, (o0 + o1) * 0.5, zz + 11.5, 17.0, (o1 - o0) * 0.5 - 14, 7.0, null)
 	# guard rail on the top bunk and the ladder at the foot
 	for po in [o0 + 2, o1 - 2]:
 		cy("PlasticBlue", x0 + 2, UY(s, po), z0 + 150, x1 - 40, UY(s, po), z0 + 150, 1.6, 0, null, 8)
@@ -1978,7 +2008,7 @@ func _floor_mattress(s: int, x0: float, x1: float, o0: float, o1: float, z0: flo
 	sloft("Linen", [[z0, mcx, cyy, ax, ay, 10.0], [z0 + 14, mcx, cyy, ax, ay, 10.0], [z0 + 16, mcx, cyy, ax - 2.5, ay - 2.5, 8.0]], false, 36)
 	world.cap("Linen", pring(mcx, cyy, ax - 2.5, ay - 2.5, 8.0, z0 + 16, 36), Vector3.UP)
 	world.cap("Straw", pring(mcx, cyy, ax - 6, ay - 6, 12.0, z0 + 16.3, 36), Vector3.UP)
-	urbox("White", s, x1 - 36, x1 - 8, o0 + 15, o1 - 15, z0 + 16, z0 + 26, 5)
+	_pillow(s, x1 - 24, (o0 + o1) * 0.5, z0 + 15.5, 17.0, (o1 - o0) * 0.5 - 14, 7.0, null)
 	urbox("CurtainBlue", s, x0 + 8, x0 + 90, o0 + 6, o1 - 6, z0 + 16, z0 + 22, 3)
 	world.col_box(L_WORLD, G(x0, UY(s, o0), z0).min(G(x1, UY(s, o1), z0 + 16)), G(x0, UY(s, o0), z0).max(G(x1, UY(s, o1), z0 + 16)))
 
@@ -2203,15 +2233,14 @@ func _bed(s: int, x0: float, x1: float, o0: float, o1: float, z0: float, quilt: 
 		world.grid_surface("Straw", [pring(mcx, cyy, mhx - 6.0, hw - 6.5, 12.0, mz, 40), pring(mcx, cyy, mhx - 6.0, hw - 6.5, 12.0, mz, 40)], true, false)
 		world.cap("Straw", pring(mcx, cyy, mhx - 6.0, hw - 6.5, 12.0, mz + 0.25, 40), Vector3.UP)
 	var zt := z0 + 44.6
-	# pillows: puffy, a dent where a head was
+	# pillows: a stuffed cotton case, fullest in the middle, pinched flat at the seam and the corners,
+	# a dent where a head was
 	var pn := 1 if hw < 60.0 else 2
 	for k in pn:
 		var po := oc + (0.0 if pn == 1 else (k - 0.5) * hw)
-		var pw := (hw - 10.0) if pn == 1 else hw * 0.42
-		var px := SX - x0 - 26.0 + r.randf_range(-2, 2)
-		var py := UY(s, po)
-		sloft("White", [[zt, px, py, 15.0, pw - 2.0, 3.0], [zt + 4.5, px, py, 17.0, pw, 3.4], [zt + 9.5, px, py, 14.0, pw - 3.0, 3.0], [zt + 11.5, px, py, 8.0, pw - 9.0, 2.6]], false, 28)
-		world.cap("White", pring(px, py, 8.0, pw - 9.0, 2.6, zt + 10.8, 28), Vector3.UP)
+		var pw := (hw - 10.0) if pn == 1 else hw * 0.44
+		var px := SX - x0 - 24.0 + r.randf_range(-2, 2)
+		_pillow(s, px, po, zt - 1.0, 19.0, pw, 6.5, r, "PillowPink" if r.randf() < 0.3 else "PillowCase")
 	# the quilt: laid over the lower two thirds, turned down at the top, hanging over the sides
 	_quilt(s, quilt, x0 + 48.0 + r.randf_range(-4, 6), mx1, oc, hw - 3.0, zt + 0.6, z0, r, SX)
 	world.col_box(L_WORLD, G(x0, UY(s, o0), z0).min(G(x1, UY(s, o1), z0 + 44)), G(x0, UY(s, o0), z0).max(G(x1, UY(s, o1), z0 + 44)))

@@ -197,5 +197,5 @@ jobs:
           [ -f audio/real/credits.txt ] && cp audio/real/credits.txt build/sound-credits.txt && ASSETS="$ASSETS build/sound-credits.txt"
           gh release create "$TAG" $ASSETS \
             --title "違建 第 ${GITHUB_RUN_NUMBER} 版" \
-            --notes "自動打包：Android APK（arm64）和 Mac 版（Apple Silicon 與 Intel）。華語對話語音由 Kokoro（Apache-2.0）產生、台語由 Meta MMS（CC BY-NC 4.0）產生；場景材質與家具模型來自 Poly Haven（CC0）；真實錄音音效來自 Kenney（CC0）與維基共享資源，作者與授權見 sound-credits.txt。安裝方式見 README。" \
+            --notes "自動打包：Android APK（arm64）和 Mac 版（Apple Silicon 與 Intel）。華語對話語音由 Kokoro（Apache-2.0）產生、台語由 Meta MMS（CC BY-NC 4.0）產生；場景材質與家具模型來自 Poly Haven（CC0）；手部模型來自 WebXR Input Profiles（MIT）；真實錄音音效來自 Kenney（CC0）與維基共享資源，作者與授權見 sound-credits.txt。安裝方式見 README。" \
             --latest

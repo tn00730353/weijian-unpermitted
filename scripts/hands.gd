@@ -17,8 +17,7 @@ var _skin: StandardMaterial3D
 var _sleeve: StandardMaterial3D
 var right: Node3D
 var left: Node3D
-var _fingers := {}          # hand -> [finger root nodes]
-var _thumb := {}
+var _fingers := {}          # hand -> {sk: Skeleton3D, rest: {bone name: rest pose}}
 
 var rangefinder: Node3D
 var _screen: Label3D
@@ -73,84 +72,77 @@ func _capsule(r: float, h: float) -> CapsuleMesh:
 func _hand(side: float) -> Node3D:
 	var h := Node3D.new()
 	add_child(h)
-	var palm := SphereMesh.new()
-	palm.radius = 0.5; palm.height = 1.0; palm.radial_segments = 16; palm.rings = 8
-	var pm := _mi(palm, _skin, Vector3(0, 0, 0), h)
-	pm.scale = Vector3(0.028, 0.082, 0.094)
-	# the wrist and the cuff of the sleeve
-	var wr := _mi(_capsule(0.024, 0.07), _skin, Vector3(side * 0.004, -0.004, 0.055), h)
-	wr.rotation.x = PI * 0.5
-	wr.scale = Vector3(0.75, 1.0, 1.0)
-	var arm := CylinderMesh.new()
-	arm.top_radius = 0.027; arm.bottom_radius = 0.036; arm.height = 0.34; arm.radial_segments = 14
-	# from the wrist back and steeply down, so it leaves through the bottom edge of the screen
-	var fwd := Vector3(side * 0.25, -0.75, 0.6).normalized()
-	var am := _mi(arm, _sleeve, Vector3(side * 0.004, -0.006, 0.07) + fwd * 0.17, h)
-	am.basis = Basis(Quaternion(Vector3.UP, fwd))
+	# the forearm: carries straight on out of the wrist, then away under the bottom of the screen
+	var fwd := Vector3(side * 0.14, -0.2, 0.97).normalized()
+	# the model's wrist section (measured from its vertices): centre, 3.6 cm thick, 5.2 cm wide
+	var w0 := Vector3(side * 0.005, 0.0096, 0.05)
+	var w1 := w0 + Vector3(0, 0.002, 0.034)
+	var limb: Mesh = load("res://scripts/person.gd")._limb([[w0 - Vector3(0, 0, 0.03), 0.022], [w0, 0.026], [w1, 0.0292], [w1 + fwd * 0.12, 0.031], [w1 + fwd * 0.5, 0.038]], 20)
+	var am := _mi(limb, _sleeve, Vector3.ZERO, h)
+	am.scale = Vector3(0.7, 1.0, 1.0)
 	# no cuff (short sleeves): a wristwatch on the left wrist instead
 	var cuff := CylinderMesh.new()
 	cuff.top_radius = 0.0285; cuff.bottom_radius = 0.0285; cuff.height = 0.016; cuff.radial_segments = 16
-	var cm := _mi(cuff, _mat(Color(0.12, 0.07, 0.04), 0.6), Vector3(side * 0.006, -0.008, 0.09), h)
-	cm.rotation.x = PI * 0.5 - 0.2
-	cm.scale = Vector3(0.82, 1.0, 1.0)
+	var cm := _mi(cuff, _mat(Color(0.12, 0.07, 0.04), 0.6), Vector3(side * 0.0035, 0.0096, 0.075), h)
+	cm.position.x = side * 0.0035
+	cm.basis = Basis(Quaternion(Vector3.UP, Vector3.BACK))
+	cm.scale = Vector3(0.72, 1.0, 1.0)
 	cm.visible = side < 0.0
 	var face := CylinderMesh.new()
 	face.top_radius = 0.014; face.bottom_radius = 0.014; face.height = 0.006; face.radial_segments = 16
-	var fm := _mi(face, _mat(Color(0.75, 0.74, 0.7), 0.2, 0.8), Vector3(side * 0.006, 0.016, 0.09), h)
+	var fm := _mi(face, _mat(Color(0.75, 0.74, 0.7), 0.2, 0.8), Vector3(side * 0.024, 0.0096, 0.075), h)
+	fm.rotation.z = PI * 0.5   # on the back of the wrist
 	fm.visible = side < 0.0
-	# four fingers stacked top to bottom, three joints each
-	var fs: Array = []
-	var lens := [[0.042, 0.026, 0.02], [0.046, 0.029, 0.021], [0.043, 0.027, 0.02], [0.034, 0.021, 0.018]]
-	for k in 4:
-		var root := Node3D.new()
-		h.add_child(root)
-		root.position = Vector3(-side * 0.002, 0.03 - k * 0.02, -0.044)
-		var j := root
-		for s in 3:
-			var L: float = lens[k][s]
-			var seg := _mi(_capsule(0.0085 - s * 0.0007, L + 0.012), _skin, Vector3(0, 0, -L * 0.5), j)
-			seg.rotation.x = PI * 0.5
-			var nx := Node3D.new()
-			j.add_child(nx)
-			nx.position = Vector3(0, 0, -L)
-			j = nx
-		fs.append(root)
-	_fingers[h] = fs
-	var th := Node3D.new()
-	h.add_child(th)
-	th.position = Vector3(-side * 0.012, 0.03, -0.0)
-	var tj := th
-	for s in 2:
-		var L := 0.034 - s * 0.006
-		var seg := _mi(_capsule(0.0098, L + 0.012), _skin, Vector3(0, 0, -L * 0.5), tj)
-		seg.rotation.x = PI * 0.5
-		var nx := Node3D.new()
-		tj.add_child(nx)
-		nx.position = Vector3(0, 0, -L)
-		tj = nx
-	_thumb[h] = th
+	# the hand itself: a modelled, skinned human hand (WebXR hand model, MIT) posed bone by bone
+	var model: Node3D = load("res://assets/hands/%s.glb" % ("right" if side > 0.0 else "left")).instantiate()
+	h.add_child(model)
+	# model space: fingers along -Y, thumb toward -Z, palm toward -X (right) / +X (left)
+	var B := Basis(Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, -1, 0))
+	model.transform = Transform3D(B, -(B * Vector3(side * 0.03, 0.0, 0.022)))
+	var sk: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
+	for m in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		mi.material_override = _skin
+		mi.layers = L_VIEW
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var rest := {}
+	for i in sk.get_bone_count():
+		rest[sk.get_bone_name(i)] = sk.get_bone_global_rest(i)
+	_fingers[h] = {"sk": sk, "rest": rest}
 	h.set_meta("side", side)
 	h.position = REST_R if side > 0.0 else REST_L
 	return h
 
 ## grip 0 = open flat hand, 1 = a fist round something thick.
 func _curl(h: Node3D, grip: float, thumb: float) -> void:
-	var side: float = h.get_meta("side")
-	for f in _fingers[h]:
-		var j: Node3D = f
-		var k := 0
-		while j:
-			j.rotation = Vector3(0, side * grip * (0.95 if k == 0 else 1.15), 0)
-			var nx: Node3D = null
-			for c in j.get_children():
-				if c is Node3D and not (c is MeshInstance3D):
-					nx = c
-			j = nx
-			k += 1
-	var t: Node3D = _thumb[h]
-	t.rotation = Vector3(-0.35, side * (0.5 + thumb * 0.7), 0)
-	var c2: Node3D = t.get_child(t.get_child_count() - 1)
-	c2.rotation = Vector3(0, side * thumb * 0.6, 0)
+	var d: Dictionary = _fingers[h]
+	var sk: Skeleton3D = d.sk
+	var spread := [0.0, 0.0, 0.05, 0.12]
+	var k := 0
+	for f in ["index-finger", "middle-finger", "ring-finger", "pinky-finger"]:
+		var g: float = grip * (1.0 + float(spread[k]))
+		_chain(sk, d.rest, [f + "-metacarpal", f + "-phalanx-proximal", f + "-phalanx-intermediate", f + "-phalanx-distal", f + "-tip"],
+			[0.0, 0.15 + g * 1.2, 0.12 + g * 1.45, 0.08 + g * 0.95, 0.0])
+		k += 1
+	_chain(sk, d.rest, ["thumb-metacarpal", "thumb-phalanx-proximal", "thumb-phalanx-distal", "thumb-tip"],
+		[thumb * 0.3, 0.1 + thumb * 0.55, 0.1 + thumb * 0.75, 0.0])
+
+## Bend a finger: every joint turns about its own x axis (positive = toward the palm), carrying the
+## joints beyond it (the model's bones are stored flat, so the chain is walked here).
+func _chain(sk: Skeleton3D, rest: Dictionary, names: Array, ang: Array) -> void:
+	var prev_n := Transform3D()
+	var prev_r := Transform3D()
+	for k in names.size():
+		var i := sk.find_bone(names[k])
+		if i < 0:
+			continue
+		var r: Transform3D = rest[names[k]]
+		var n := r if k == 0 else prev_n * (prev_r.affine_inverse() * r)
+		n = n * Transform3D(Basis(Vector3.RIGHT, -float(ang[k])), Vector3.ZERO)
+		sk.set_bone_pose_position(i, n.origin)
+		sk.set_bone_pose_rotation(i, n.basis.get_rotation_quaternion())
+		prev_n = n
+		prev_r = r
 
 func _ready() -> void:
 	_skin = _mat(Color(0.66, 0.49, 0.39), 0.62)   # the same skin as the body in the mirror
