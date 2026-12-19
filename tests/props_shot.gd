@@ -65,6 +65,16 @@ func _initialize() -> void:
 			var side := Vector3(1, 0, 0)
 			var d := (out_dir * cos(a) + side * sin(a)).normalized()
 			views["toilet_%s_%d" % ["A" if sd < 0 else "B", k]] = [tc + d * 0.95 + Vector3.UP * (1.25 if k % 2 == 0 else 0.55), tc]
+	if OS.get_environment("GROWTH_ON") != "":
+		for m in b.growth:
+			b._set_growth(m, true)
+		var rzz: float = b.floors * b.FH
+		for k in b.growth_rects.size():
+			var g: Array = b.growth_rects[k]
+			var mid: float = (g[0] + g[1]) * 0.5
+			views["growth_door_%d" % k] = [b.G(mid - 60, b.UY(g[4], g[3] + 110), rzz + 160), b.G(mid, b.UY(g[4], g[3]), rzz + 100)]
+		var g0: Array = b.growth_rects[0]
+		views["growth_walk"] = [b.G(g0[0] - 60, b.UY(g0[4], g0[3] + 60), rzz + 165), b.G(b.DEPTH - 60, b.UY(g0[4], g0[3] + 20), rzz + 110)]
 	if OS.get_environment("TV_ON") != "":
 		for tv in b.eggs.tv_sets:
 			b.eggs._tv_power(tv, true)
