@@ -43,6 +43,11 @@ PROMPT = "欸，我跟你讲，那个东西你先放着，等一下我再过去�
 # (simplified keys: the text is simplified before this is applied)
 SAY = {"量完": "良完", "量一下": "良一下", "量到": "良到", "都更": "嘟耕", "麻将": "麻酱", "有空间": "有箜间", "著": "着"}
 OUT = os.path.join(ROOT, "voice")
+# Lines already spoken from a real person's recording (made on a workstation, see below) are
+# kept in voice_rec/ and copied as they are; the recording itself never goes in the repo.
+# To make them: VOICE_PROMPTS=prompts.json VOICE_SPEAKERS=主任,旁白 python3 tools/make_voices.py ...
+# where prompts.json is {"主任": ["boss.wav", "what the clip says"], ...}; they are written to voice_rec/.
+REC = os.path.join(ROOT, "voice_rec")
 RATE = 24000
 
 
@@ -388,13 +393,40 @@ def main():
         data = json.load(f)
     speakers = data["speakers"]
     only = set(os.environ.get("VOICE_ONLY", "").split(",")) - {""}
+    own = {}
+    if os.environ.get("VOICE_PROMPTS"):
+        for k, (wav, txt) in json.load(open(os.environ["VOICE_PROMPTS"], encoding="utf-8")).items():
+            px, pr = sf.read(wav, dtype="float32")
+            if px.ndim > 1:
+                px = px.mean(axis=1)
+            own[k] = (trim(px, pr, 0.05), pr, zv_text(zh_text(txt)))
+    speakers_only = set(os.environ.get("VOICE_SPEAKERS", "").split(",")) - {""}
+    global OUT
+    if own:
+        OUT = REC
+        os.makedirs(OUT, exist_ok=True)
     os.makedirs(OUT, exist_ok=True)
     made = 0
     for line in data["lines"]:
         if only and line["id"] not in only:
             continue
         sp = speakers.get(line["speaker"], {})
-        if line.get("lang") == "nan" and line.get("poj") and nan:
+        if speakers_only and line["speaker"] not in speakers_only:
+            continue
+        rec = os.path.join(REC, line["id"] + ".wav")
+        if not own and sp.get("recorded") and os.path.exists(rec):
+            x, _ = sf.read(rec, dtype="float32")
+            write(line["id"], x)
+            made += 1
+            print("  %s  %.1fs  recorded voice (voice_rec/)" % (line["id"], x.size / RATE))
+            continue
+        if line["speaker"] in own:
+            global PROMPT
+            px, pr, PROMPT = own[line["speaker"]]
+            x, err = render_zip(zv, asr, (px, pr), zh_text(line["text"]), float(sp.get("kspeed", 1.0)))
+            info = "zh, ZipVoice from a recording, %d misheard" % err
+            text = line["text"]
+        elif line.get("lang") == "nan" and line.get("poj") and nan:
             x, spread = render_taigi(nan, line["poj"], float(sp.get("speed", 1.0)))
             pitch = float(sp.get("pitch", 1.0))
             # the one Min Nan voice is moved a little for each resident; only a little, since
