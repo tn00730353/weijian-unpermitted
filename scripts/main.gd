@@ -49,7 +49,9 @@ var saver: Node
 
 func _ready() -> void:
 	mobile = OS.has_feature("mobile") or RenderingServer.get_current_rendering_method() != "forward_plus"
-	var touch_ui := OS.has_feature("mobile") or DisplayServer.is_touchscreen_available() and OS.has_feature("android")
+	# a phone's browser runs the web build: it gets the same on-screen sticks as the APK
+	var web_phone := OS.has_feature("web_android") or OS.has_feature("web_ios")
+	var touch_ui := OS.has_feature("mobile") or web_phone or DisplayServer.is_touchscreen_available() and OS.has_feature("android")
 	if "--touch" in OS.get_cmdline_user_args():
 		touch_ui = true
 	_setup_input(touch_ui)

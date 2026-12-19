@@ -131,7 +131,9 @@ Mac 版用 Forward+ 算繪：即時全域光照（SDFGI）、體積霧、螢幕�
 - 真實錄音音效來自 Kenney（CC0）和維基共享資源，各檔案的作者與授權見 `sound-credits.txt`。
 - 高解析度材質和家具模型來自 Poly Haven，CC0（公共領域）。
 - 字型 `fonts/WeijianSans.ttf` 是文泉驛正黑的子集（`tools/make_font.py` 依遊戲用到的字重新產生），GPLv2 加字型嵌入例外，見 `fonts/LICENSE.txt`。
-- 網頁版原型：`web/index.html`，單一檔案，用瀏覽器直接打開就能玩。
+- 網頁版：就是同一個遊戲（同一份程式、同一棟樓、同樣的語音和彩蛋），每次推上 main 由 CI 匯出成 WebAssembly，放在 GitHub Pages：<https://tn00730353.github.io/weijian-unpermitted/>。手機瀏覽器打開會有和 APK 一樣的觸控按鈕；電腦用鍵盤滑鼠。為了讓瀏覽器下載得動，網頁版的家具與材質圖縮小（`tools/web_shrink.py`），大檔切成 30–40 MB 的分段、由頁面自己接回去（`tools/web_split.py`）。第一次要下載約 180 MB，之後瀏覽器會快取。
+  - 第一次要在 GitHub 的 Settings → Pages → Build and deployment → Source 選「GitHub Actions」，之後每次打包都會自動更新。
+- 舊的網頁原型（另做的簡化版）：`web/index.html`。
 - 改版企劃：`docs/改版企劃_v10.md`。
 - 第一人稱的手是 WebXR Input Profiles 的手部模型（`assets/hands/`，Amazon，MIT 授權，見該資料夾的 LICENSE.md），在遊戲裡逐根手指擺出握姿。
 - 神明桌上的遺照每一張都是不同的老先生（樓裡六座神明桌，六個人）：一位是 MakeHuman 真人模型做的，另外五位是 Microsoft Rocketbox 角色庫（MIT）的真人模型，在攝影棚光下拍、再做成泛黃的老照片，臉都打上馬賽克（`tools/portrait_render.gd`、`tools/portrait_render_rb.gd`、`tools/make_portrait.py`），不是任何真實的人。

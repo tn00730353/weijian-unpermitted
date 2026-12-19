@@ -16,6 +16,7 @@ func _initialize() -> void:
 	var cam := Camera3D.new()
 	cam.fov = 40
 	cam.near = 0.02
+	cam.cull_mask &= ~(1 << 17)   # not the first-person hands, which hang wherever the player stands
 	root.add_child(cam)
 	cam.current = true
 	var lamp := OmniLight3D.new()
@@ -53,6 +54,7 @@ func _initialize() -> void:
 			views["room_%d_%d" % [f, sd]] = [b.G(990, b.UY(sd, 250), zz + 175), b.G(640, b.UY(sd, 420), zz + 20)]
 			views["back_%d_%d" % [f, sd]] = [b.G(1785, b.UY(sd, 250), zz + 175), b.G(1530, b.UY(sd, 430), zz + 20)]
 			views["tv_%d_%d" % [f, sd]] = [b.G(185, b.UY(sd, 230), zz + 140), b.G(182, b.UY(sd, 35), zz + 90)]
+			views["rack_%d_%d" % [f, sd]] = [b.G(300, b.UY(sd, 260), zz + 150), b.G(530, b.UY(sd, 405), zz + 110)]
 			views["kit_%d_%d" % [f, sd]] = [b.G(1275, b.UY(sd, 290), zz + 170), b.G(1460, b.UY(sd, 430), zz + 60)]
 	# the toilet all the way round, on both sides of the building, from standing and crouching height
 	for sd in [-1, 1]:

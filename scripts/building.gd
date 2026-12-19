@@ -380,6 +380,92 @@ func _blade(base: Vector3, up: Vector3, side: Vector3, length: float, width: flo
 				world.tri("Leaf", a, c2, b, -nrm, side, Vector2(0, v0), Vector2(1, v1), Vector2(1, v0))
 				world.tri("Leaf", a, d, c2, -nrm, side, Vector2(0, v0), Vector2(0, v1), Vector2(1, v1))
 
+## 電風扇: a round base, a pole, the motor, three blades in a wire cage, turned a little toward the room.
+func _standing_fan(s: int, x: float, o: float, z0: float, seed_: int) -> void:
+	var body := "PlasticBlue" if seed_ % 2 == 0 else "PaintWhite"
+	cy("White", x, UY(s, o), z0, x, UY(s, o), z0 + 3, 17, L_WORLD, null, 16)
+	cy(body, x, UY(s, o), z0 + 3, x, UY(s, o), z0 + 7, 10, 0, null, 14)
+	cy("Chrome", x, UY(s, o), z0 + 7, x, UY(s, o), z0 + 108, 1.4, 0, null, 8)
+	# it faces into the room (+o), turned 25 degrees toward the room's middle
+	var a := deg_to_rad(25.0)
+	var fwd := Vector2(sin(a), cos(a))          # (dx, do) per cm
+	var hc := Vector2(x, o) + fwd * 4.0
+	var zc := z0 + 120.0
+	var at := func(dist: float, side: float, up: float) -> Vector3:
+		var q: Vector2 = hc + fwd * dist + Vector2(fwd.y, -fwd.x) * side
+		return G(q.x, UY(s, q.y), zc + up)
+	# motor and its neck
+	var m0: Vector3 = at.call(-14.0, 0.0, 0.0); var m1: Vector3 = at.call(-3.0, 0.0, 0.0)
+	world.cyl(body, m0, m1, 0.075, 14, 0)
+	cy(body, x, UY(s, o), z0 + 106, x, UY(s, o), zc - 6, 2.4, 0, null, 8)
+	# blades: three soft blue-white petals round the hub
+	var hub: Vector3 = at.call(0.0, 0.0, 0.0)
+	var axis: Vector3 = (at.call(1.0, 0.0, 0.0) - hub).normalized()
+	var upv := Vector3.UP
+	var sidev := axis.cross(upv).normalized()
+	for k in 3:
+		var ang := k * TAU / 3.0 + 0.4
+		var dir := (upv * cos(ang) + sidev * sin(ang)).normalized()
+		var tang := axis.cross(dir).normalized()
+		var tip := hub + dir * 0.15
+		var base := hub + dir * 0.025
+		for sgn: float in [1.0, -1.0]:
+			var n := axis * sgn
+			world.tri("PlasticBlue" if body != "PlasticBlue" else "PaintWhite", base - tang * 0.012, tip - tang * 0.045 + axis * 0.01, tip + tang * 0.045 - axis * 0.01, n, tang, Vector2(0, 0), Vector2(0, 1), Vector2(1, 1))
+			world.tri("PlasticBlue" if body != "PlasticBlue" else "PaintWhite", base - tang * 0.012, tip + tang * 0.045 - axis * 0.01, base + tang * 0.012, n, tang, Vector2(0, 0), Vector2(1, 1), Vector2(1, 0))
+	var cap0: Vector3 = at.call(-1.0, 0.0, 0.0); var cap1: Vector3 = at.call(2.5, 0.0, 0.0)
+	world.cyl("PaintWhite", cap0, cap1, 0.032, 12, 0)
+	# the wire cage: two rings and spokes front and back
+	for ring_d: float in [-4.0, 5.0]:
+		var prev := Vector3.ZERO
+		for i in 25:
+			var t := i * TAU / 24.0
+			var pt: Vector3 = at.call(ring_d, cos(t) * 18.0, sin(t) * 18.0)
+			if i > 0:
+				world.cyl("Chrome", prev, pt, 0.0025, 4, 0)
+			prev = pt
+	for i in 12:
+		var t := i * TAU / 12.0
+		var rim_f: Vector3 = at.call(5.0, cos(t) * 18.0, sin(t) * 18.0)
+		var mid_f: Vector3 = at.call(8.0, cos(t) * 6.0, sin(t) * 6.0)
+		var rim_b: Vector3 = at.call(-4.0, cos(t) * 18.0, sin(t) * 18.0)
+		world.cyl("Chrome", rim_f, mid_f, 0.0022, 4, 0)
+		world.cyl("Chrome", rim_f, rim_b, 0.0022, 4, 0)
+	world.cyl("PaintRed", at.call(8.0, 0.0, 0.0), at.call(8.6, 0.0, 0.0), 0.022, 10, 0)   # the maker's badge
+	world.col_box(L_WORLD, G(x - 18, UY(s, o - 18), z0).min(G(x + 18, UY(s, o + 18), z0 + 140)), G(x - 18, UY(s, o - 18), z0).max(G(x + 18, UY(s, o + 18), z0 + 140)))
+
+## A hanging piece of cloth: the quad top-a, top-b, bottom-b, bottom-a (plan x, height above z0 in cm)
+## in the vertical plane at plan y = y, rippled in soft folds that deepen toward the hem, both sides drawn.
+## With side set, the cloth hangs across the room instead: its plane is plan x = y, and the
+## Vector2s are (o, height) on that side of the building.
+func _cloth(key: String, ta: Vector2, tb: Vector2, ba: Vector2, bb: Vector2, y: float, z0: float, folds: int, side: int = 0) -> void:
+	var nx := maxi(folds * 2, 2)
+	var nz := 6
+	var grid: Array = []
+	for j in nz + 1:
+		var v := float(j) / nz
+		var row: Array = []
+		for i in nx + 1:
+			var u := float(i) / nx
+			var top := ta.lerp(tb, u)
+			var bot := ba.lerp(bb, u)
+			var q := top.lerp(bot, v)
+			var dep := sin(u * PI * folds) * (0.6 + 1.6 * v) + sin(u * PI) * 0.8 * v
+			row.append(G(q.x, y + dep, z0 + q.y) if side == 0 else G(y + dep, UY(side, q.x), z0 + q.y))
+		grid.append(row)
+	for j in nz:
+		for i in nx:
+			var a: Vector3 = grid[j][i]; var b: Vector3 = grid[j][i + 1]
+			var c: Vector3 = grid[j + 1][i + 1]; var d: Vector3 = grid[j + 1][i]
+			var n := (b - a).cross(d - a).normalized()
+			var t := (b - a).normalized()
+			var u0 := float(i) / nx; var u1 := float(i + 1) / nx
+			var v0 := float(j) / nz; var v1 := float(j + 1) / nz
+			world.tri(key, a, b, c, n, t, Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1))
+			world.tri(key, a, c, d, n, t, Vector2(u0, v0), Vector2(u1, v1), Vector2(u0, v1))
+			world.tri(key, a, c, b, -n, t, Vector2(u0, v0), Vector2(u1, v1), Vector2(u1, v0))
+			world.tri(key, a, d, c, -n, t, Vector2(u0, v0), Vector2(u0, v1), Vector2(u1, v1))
+
 func add_plan(f: int, ax: float, ay: float, bxx: float, byy: float) -> void:
 	if f < 0:
 		return
@@ -1560,11 +1646,7 @@ func build_furniture(f: int, s: int, t: int) -> void:
 		uprop("Vase", s, 392, 410, UW - 36, UW - 16, z0 + 132, -1, 0, 30, false)
 	if (f + s) % 2 == 1:
 		uprop("Cassette", s, 230, 258, 18, 50, z0 + 0.5, 0, 1, 18, false, 1.0)
-	# standing fan
-	cy("White", 80, UY(s, 40), z0, 80, UY(s, 40), z0 + 2, 16, 0, null, 12)
-	cy("White", 80, UY(s, 40), z0 + 2, 80, UY(s, 40), z0 + 110, 1.6)
-	cy("PlasticBlue", 80, UY(s, 40), z0 + 118, 86, UY(s, 40), z0 + 118, 22, 0, null, 16)
-	cy("White", 74, UY(s, 40), z0 + 118, 80, UY(s, 40), z0 + 118, 7, 0, null, 10)
+	_standing_fan(s, 80, 40, z0, f + s)
 	# the table in the middle of the room: what it is says who lived here
 	# (with the type-1 partition, that corner is the sealed room: nothing of theirs goes in it)
 	if t == 1:
@@ -1662,7 +1744,10 @@ func build_furniture(f: int, s: int, t: int) -> void:
 	if t == 0:
 		pass   # it is the sealed room: see build_shrine
 	elif t == 3:
-		_bed(s, 1596, DEPTH - 14, 208, 298, z0, "Fabric")   # beside the door's swing, not in it
+		# her bed is behind the new wall (build_shrine): this side keeps only her wardrobe and a stool
+		if not uprop(vary("Wardrobe", f, s), s, 1690, 1776, 136, 184, z0, 0, 1, 190):
+			ubx("Wood", s, 1690, 1776, 136, 180, z0, z0 + 190)
+		uprop("MetalStool", s, 1600, 1640, 240, 280, z0, 0, 1, 50)
 	elif hh == HH_MAHJONG:
 		# the back room was the mahjong room: you can still hear the game behind the wall
 		_mahjong_table(s, 1660, 300, z0, hr)
@@ -1683,7 +1768,7 @@ func build_furniture(f: int, s: int, t: int) -> void:
 		if hh == HH_ELDERLY:
 			uprop("MedBox", s, 1550, 1590, 300, 330, top_of(drawers, z0 + 76), 0, -1, 14, false, 1.0)
 		else:
-			uprop("Books", s, 1545, 1585, 300, 326, top_of(drawers, z0 + 76), 0, -1, 22, false, 1.0)
+			_book_row(s, 1545, 1600, 304, 326, top_of(drawers, z0 + 76), f * 7 + s)
 		if hh == HH_HOARDER or hh == HH_PIECEWORK:
 			_box_wall(s, 1726, 1776, 196, 300, z0, 3 if hh == HH_HOARDER else 2, hr)
 	_floor_items(f, s, t, z0, hh)
@@ -1692,6 +1777,22 @@ func build_furniture(f: int, s: int, t: int) -> void:
 ## What people leave on the floor and the counters, different in every flat: a broom in the corridor,
 ## a water gallon, a basket, the rubbish bag by the back door, a bucket by the bath, tins and a kettle
 ## on the counter. Its own RNG, so the level's other draws are unchanged.
+## A row of upright books between two ends, square to the wall, with a brick of a dictionary lying flat.
+func _book_row(s: int, x0: float, x1: float, o0: float, o1: float, z: float, seed_: int) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed_ * 31 + 5
+	var keys := ["RedWood", "PlasticBlue", "PaintRed", "CurtainGreen", "Paper", "WoodDark", "Linen", "PlasticYellow"]
+	var x := x0
+	while x < x1 - 8.0:
+		var w := r.randf_range(2.0, 4.2)
+		var hgt := r.randf_range(17.0, 25.0)
+		var d := r.randf_range(14.0, o1 - o0)
+		ubx(keys[r.randi() % keys.size()], s, x, x + w, o1 - d, o1, z, z + hgt, 0)
+		ubx("Paper", s, x + 0.3, x + w - 0.3, o1 - d - 0.2, o1 - d + 0.6, z + 0.6, z + hgt - 0.6, 0)
+		x += w + 0.15
+	ubx("WoodDark", s, x1 - 7.5, x1, o0 + 2, o1, z, z + 5, 0)
+	ubx("Paper", s, x1 - 7.2, x1 - 0.3, o0 + 1.6, o0 + 2.2, z + 0.4, z + 4.6, 0)
+
 func _floor_items(f: int, s: int, t: int, z0: float, hh: int = -1) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = hash(Vector3i(f, s, t + 7))
@@ -1986,18 +2087,18 @@ func _clothes_rack(s: int, x0: float, x1: float, o: float, z0: float, r: RandomN
 		cy("Steel", x, UY(s, o), zh + 6, x, UY(s, o - 20), zh, 0.35, 0, null, 4)
 		cy("Steel", x, UY(s, o), zh + 6, x, UY(s, o + 20), zh, 0.35, 0, null, 4)
 		cy("Steel", x, UY(s, o - 20), zh, x, UY(s, o + 20), zh, 0.35, 0, null, 4)
+		var lean := r.randf_range(-1.5, 1.5)
 		if k % 3 == 2:
-			# trousers folded over the bar: two legs hanging down from it
+			# trousers folded over the bar: both legs hang from it, a little apart
 			for sgn in [-1.0, 1.0]:
-				ubx(c, s, x - 2.5, x + 2.5, o + sgn * 1.0 - (14.0 if sgn < 0 else 0.0), o + sgn * 1.0 + (14.0 if sgn > 0 else 0.0), z0 + 72, zh + 1, 0)
-			ubx(c, s, x - 3.2, x + 3.2, o - 15, o + 15, zh - 4, zh + 1.5, 0)
+				_cloth(c, Vector2(o + sgn * 1.0, zh + 1 - z0), Vector2(o + sgn * 16.0, zh + 1 - z0), Vector2(o + sgn * 2.0 + lean, 72), Vector2(o + sgn * 15.0 + lean, 74), x + sgn * 1.2, z0, 3, s)
 		else:
-			# a short-sleeved shirt: body, shoulders sloping to the hanger, short sleeves
-			ubx(c, s, x - 2.8, x + 2.8, o - 18, o + 18, z0 + 84, zh - 6, 0)
+			# a shirt on the hanger: shoulders following the wire, body falling straight, short sleeves
+			_cloth(c, Vector2(o - 19, zh - 1 - z0), Vector2(o + 19, zh - 1 - z0), Vector2(o - 17 + lean, 82), Vector2(o + 17 + lean, 82), x, z0, 5, s)
+			_cloth(c, Vector2(o - 5, zh + 4 - z0), Vector2(o + 5, zh + 4 - z0), Vector2(o - 19, zh - 1 - z0), Vector2(o + 19, zh - 1 - z0), x + 0.3, z0, 2, s)
 			for sgn in [-1.0, 1.0]:
-				cy(c, x, UY(s, o + sgn * 5), zh + 1, x, UY(s, o + sgn * 19), zh - 5, 2.8, 0, null, 6)
-				cy(c, x, UY(s, o + sgn * 17), zh - 6, x, UY(s, o + sgn * 25), zh - 20, 4.5, 0, null, 8)
-			ubx("Black" if c != "Black" else "PaintWhite", s, x - 3, x + 3, o - 4, o + 4, zh - 1, zh + 1.5, 0)   # collar
+				_cloth(c, Vector2(o + sgn * 18, zh - 2 - z0), Vector2(o + sgn * 19, zh - 16 - z0), Vector2(o + sgn * 25, zh - 8 - z0), Vector2(o + sgn * 27, zh - 20 - z0), x + 0.5, z0, 1, s)
+			ubx("Black" if c != "Black" else "PaintWhite", s, x - 1.2, x + 1.2, o - 4, o + 4, zh + 2, zh + 4.5, 0)   # collar tag
 	world.col_box(L_WORLD, G(x0, UY(s, o - 25), z0).min(G(x1, UY(s, o + 25), z0 + 150)), G(x0, UY(s, o - 25), z0).max(G(x1, UY(s, o + 25), z0 + 150)))
 
 ## A tower of see-through plastic drawers.
@@ -2423,21 +2524,24 @@ func build_roof() -> void:
 	cy("Iron", 120, UY(ys, 120), rz, 120, UY(ys, 120), rz + 180, 2.5)
 	cy("Iron", 520, UY(ys, 120), rz, 520, UY(ys, 120), rz + 180, 2.5)
 	cy("Rubber", 120, UY(ys, 120), rz + 178, 520, UY(ys, 120), rz + 178, 0.6)
-	# laundry pegged on the line: shirts with their sleeves, a towel, a pair of trousers
+	# laundry pegged on the line: soft cloth with folds, hanging a little crooked from two pegs
 	var lc := ["PaintWhite", "CurtainBlue", "Fabric", "PlasticPink", "CurtainGreen", "White"]
+	var yl := UY(ys, 120)
 	for k in 6:
 		var cx := 160.0 + k * 60.0
 		var c: String = lc[k]
-		var yl := UY(ys, 120)
-		if k % 3 == 1:
-			bx(c, cx - 22, cx + 22, UY(ys, 119.4), UY(ys, 120.6), rz + 104, rz + 177, 0)   # a towel
-		elif k % 3 == 2:
+		var tilt := (k % 2) * 2.0 - 1.0
+		if k % 3 == 1:   # a towel folded over the line: both halves hang
+			_cloth(c, Vector2(cx - 22, 177.5), Vector2(cx + 22, 177.5), Vector2(cx - 22, 112 + tilt * 3), Vector2(cx + 22, 112 - tilt * 3), yl - 0.8, rz, 7)
+			_cloth(c, Vector2(cx - 22, 177.5), Vector2(cx + 22, 177.5), Vector2(cx - 21, 128), Vector2(cx + 21, 129), yl + 0.8, rz, 7)
+		elif k % 3 == 2:   # trousers by the waistband, legs apart
+			_cloth(c, Vector2(cx - 17, 177), Vector2(cx - 1, 177), Vector2(cx - 18, 94 + tilt * 2), Vector2(cx - 4, 96), yl, rz, 4)
+			_cloth(c, Vector2(cx + 1, 177), Vector2(cx + 17, 177), Vector2(cx + 4, 96), Vector2(cx + 18, 94 - tilt * 2), yl, rz, 4)
+			_cloth(c, Vector2(cx - 17, 177.5), Vector2(cx + 17, 177.5), Vector2(cx - 17, 168), Vector2(cx + 17, 168), yl - 0.6, rz, 6)
+		else:   # a shirt by its hem, upside down the way it is pegged, sleeves hanging
+			_cloth(c, Vector2(cx - 19, 177), Vector2(cx + 19, 177), Vector2(cx - 17, 120 + tilt * 2), Vector2(cx + 17, 120 - tilt * 2), yl, rz, 8)
 			for sgn in [-1.0, 1.0]:
-				bx(c, cx + sgn * 1.0 - (16.0 if sgn < 0 else 0.0), cx + sgn * 1.0 + (16.0 if sgn > 0 else 0.0), UY(ys, 118.8), UY(ys, 121.2), rz + 92, rz + 176, 0)
-		else:
-			bx(c, cx - 18, cx + 18, UY(ys, 118.6), UY(ys, 121.4), rz + 120, rz + 175, 0)
-			for sgn in [-1.0, 1.0]:
-				cy(c, cx + sgn * 16, yl, rz + 172, cx + sgn * 27, yl, rz + 156, 4.5, 0, null, 8)
+				_cloth(c, Vector2(cx + sgn * 17, 128), Vector2(cx + sgn * 17, 142), Vector2(cx + sgn * 25, 122), Vector2(cx + sgn * 26, 136), yl + 0.4, rz, 2)
 		for sgn in [-1.0, 1.0]:
 			bx("PlasticRed" if k % 2 == 0 else "PlasticBlue", cx + sgn * 14 - 1, cx + sgn * 14 + 1, UY(ys, 118.6), UY(ys, 121.4), rz + 172, rz + 182, 0)   # clothes pegs
 	for k in 5:
