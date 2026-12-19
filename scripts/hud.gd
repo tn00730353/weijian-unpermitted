@@ -329,7 +329,7 @@ func _build_title() -> void:
 	story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var ctl := ""
 	if touch_ui:
-		ctl = "左邊拖動：走路　右邊拖動：看　「跳」「蹲」在旁邊\n按住「測距」對牆，數字跟建照圖不一樣就按「噴漆」；開門、神桌、信箱、對講機這些都按「互動」\n地上的紅包不要撿"
+		ctl = "左邊拖動：走路　右邊拖動：看　「跳」「蹲」在旁邊\n點一下「測距」拿起測距儀（再點一下收起來）對牆，數字跟建照圖不一樣就按「噴漆」；開門、神桌、信箱、對講機這些都按「互動」\n地上的紅包不要撿"
 	else:
 		ctl = "WASD 移動　滑鼠 看　Shift 跑　Ctrl 蹲　空白鍵 跳\n按住右鍵 測距　左鍵或 Q 噴漆　E 互動　F 手電筒　Tab 建照圖\n地上的紅包不要撿"
 	var c := _label(ctl, 18, Color(0.7, 0.7, 0.66), box)
@@ -630,7 +630,7 @@ func _tut_text(i: int) -> String:
 		1:
 			return "怎麼玩 2/6\n打開建照圖（%s）。圖上畫的是合法的牆，圖上沒有的就是違建。" % k.call("Tab", "建照圖")
 		2:
-			return "怎麼玩 3/6\n按住測距（%s）對著牆。量到的距離比建照圖短，代表中間多了一面牆，畫面下方會變紅。" % k.call("按住右鍵", "測距")
+			return "怎麼玩 3/6\n%s拿起測距儀對著牆。量到的距離比建照圖短，代表中間多了一面牆，畫面下方會變紅。" % ("點一下「測距」（再點一下收起來）" if touch_ui else "按住右鍵")
 		3:
 			return "怎麼玩 4/6\n走到那面多出來的牆前面，噴上「拆」（%s）。" % k.call("左鍵或 Q", "噴漆")
 		4:
@@ -872,15 +872,18 @@ class TouchPad extends Control:
 		var p := u * 0.3
 		var rx := s.x - p
 		var by := s.y - p
+		# the right thumb rests on 互動 in the corner; what it needs most often sits in an arc
+		# round it, one short reach away (噴漆 to the left, 測距 up-left, 跳 straight up), the
+		# drawing a little further out; 蹲 by the left thumb; the rare ones along the top
 		return [
-			{"id": "use", "label": "互動", "c": Vector2(rx - 1.05 * u, by - 1.05 * u), "r": u * 0.95},
-			{"id": "range", "label": "測距", "c": Vector2(rx - 3.4 * u, by - 0.9 * u), "r": u * 0.8},
-			{"id": "jump", "label": "跳", "c": Vector2(rx - 0.85 * u, by - 3.35 * u), "r": u * 0.7},
-			{"id": "spray", "label": "噴漆", "c": Vector2(rx - 3.15 * u, by - 3.0 * u), "r": u * 0.7},
-			{"id": "crouch", "label": "蹲", "c": Vector2(p + 0.65 * u, s.y * 0.5 + 0.5 * u), "r": u * 0.6},
+			{"id": "use", "label": "互動", "c": Vector2(rx - 1.1 * u, by - 1.1 * u), "r": u * 0.92},
+			{"id": "spray", "label": "噴漆", "c": Vector2(rx - 3.0 * u, by - 0.82 * u), "r": u * 0.72},
+			{"id": "range", "label": "測距", "c": Vector2(rx - 2.75 * u, by - 2.62 * u), "r": u * 0.72},
+			{"id": "jump", "label": "跳", "c": Vector2(rx - 0.86 * u, by - 3.02 * u), "r": u * 0.66},
+			{"id": "plan", "label": "建照圖", "c": Vector2(rx - 4.55 * u, by - 1.55 * u), "r": u * 0.62},
+			{"id": "crouch", "label": "蹲", "c": Vector2(p + 0.65 * u, s.y * 0.5 + 0.2 * u), "r": u * 0.6},
 			{"id": "menu", "label": "暫停", "c": Vector2(rx - 0.5 * u, p * 0.4 + 0.5 * u), "r": u * 0.48},
-			{"id": "plan", "label": "建照圖", "c": Vector2(rx - 1.75 * u, p * 0.4 + 0.5 * u), "r": u * 0.48},
-			{"id": "flash", "label": "手電筒", "c": Vector2(rx - 3.0 * u, p * 0.4 + 0.5 * u), "r": u * 0.48},
+			{"id": "flash", "label": "手電筒", "c": Vector2(rx - 1.75 * u, p * 0.4 + 0.5 * u), "r": u * 0.48},
 		]
 
 	func _hit(p: Vector2) -> String:
@@ -936,7 +939,8 @@ class TouchPad extends Control:
 			_flash[id] = 0.18
 		match id:
 			"range":
-				hud.touch_range = down
+				# a tap raises the rangefinder and a tap lowers it: the thumb is free to aim
+				if down: hud.touch_range = not hud.touch_range
 			"spray":
 				if down: p.spray()
 			"use":
