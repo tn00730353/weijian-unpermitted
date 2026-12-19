@@ -186,7 +186,7 @@ static func _build_rocketbox(parent: Node3D, layer: int) -> Node3D:
 ## Poses the Rocketbox skeleton (it comes in a T-pose): the left arm hangs, the right holds the
 ## torch ahead at the chest, its fingers round the grip. Returns each bone's posed transform in
 ## the skeleton's space.
-static func _rb_pose(sk: Skeleton3D) -> Array:
+static func _rb_pose(sk: Skeleton3D, relaxed: bool = false) -> Array:
 	var n := sk.get_bone_count()
 	var rest_g: Array = []
 	for b in n:
@@ -215,10 +215,14 @@ static func _rb_pose(sk: Skeleton3D) -> Array:
 	aims[id.call("Bip01 R UpperArm")] = [id.call("Bip01 R Forearm"), elbow - sh]
 	aims[id.call("Bip01 R Forearm")] = [id.call("Bip01 R Hand"), wrist - elbow]
 	aims[id.call("Bip01 R Hand")] = [id.call("Bip01 R Finger2"), Vector3(0.04, -0.06, 1.0)]
+	if relaxed:                                 # both arms at the sides (the altar portraits)
+		aims[id.call("Bip01 R UpperArm")] = [id.call("Bip01 R Forearm"), Vector3(-0.16, -1.0, 0.04)]
+		aims[id.call("Bip01 R Forearm")] = [id.call("Bip01 R Hand"), Vector3(-0.07, -1.0, 0.2)]
+		aims[id.call("Bip01 R Hand")] = [id.call("Bip01 R Finger2"), Vector3(-0.03, -1.0, 0.12)]
 	var curls := {}
 	for f in [1, 2, 3, 4]:
 		for seg in ["", "1", "2"]:
-			curls[id.call("Bip01 R Finger%d%s" % [f, seg])] = [-1.0, [1.25, 1.35, 0.9][["", "1", "2"].find(seg)]]
+			curls[id.call("Bip01 R Finger%d%s" % [f, seg])] = [-1.0, ([0.25, 0.35, 0.25] if relaxed else [1.25, 1.35, 0.9])[["", "1", "2"].find(seg)]]
 			curls[id.call("Bip01 L Finger%d%s" % [f, seg])] = [1.0, [0.25, 0.35, 0.25][["", "1", "2"].find(seg)]]
 	curls[id.call("Bip01 R Finger01")] = [-1.0, 0.5]
 	curls[id.call("Bip01 R Finger02")] = [-1.0, 0.4]

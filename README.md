@@ -131,9 +131,9 @@ Mac 版用 Forward+ 算繪：即時全域光照（SDFGI）、體積霧、螢幕�
 - 高解析度材質和家具模型來自 Poly Haven，CC0（公共領域）。
 - 字型 `fonts/WeijianSans.ttf` 是文泉驛正黑的子集，GPLv2 加字型嵌入例外，見 `fonts/LICENSE.txt`。
 - 第一人稱的手是 WebXR Input Profiles 的手部模型（`assets/hands/`，Amazon，MIT 授權，見該資料夾的 LICENSE.md），在遊戲裡逐根手指擺出握姿。
-- 神明桌上的遺照是用同一套 MakeHuman 真人模型做出的老先生，在攝影棚光下算出來、再做成老照片並打上馬賽克（`tools/make_person.py`、`tools/portrait_render.gd`、`tools/make_portrait.py`），不是任何真實的人。
+- 神明桌上的遺照每一張都是不同的老先生（樓裡六座神明桌，六個人）：一位是 MakeHuman 真人模型做的，另外五位是 Microsoft Rocketbox 角色庫（MIT）的真人模型，在攝影棚光下拍、再做成泛黃的老照片，臉都打上馬賽克（`tools/portrait_render.gd`、`tools/portrait_render_rb.gd`、`tools/make_portrait.py`），不是任何真實的人。
 - 鏡子裡的主角：Microsoft Rocketbox 角色庫的 Business_Male_02（MIT，Microsoft），見 `assets/rocketbox/LICENSE-Rocketbox.md`。
-- 遺照人物：MakeHuman 的基礎人體、體型與臉型 targets、骨架、權重和眼球（CC0，Data Collection AB、Joel Palmius、Jonas Hauquier），見 `assets/person/LICENSE.md`。
+- 遺照人物：Rocketbox 的 Male_Adult_03、Male_Adult_05、Gardener_Male_01、Business_Male_07、Medical_Male_03（MIT，Microsoft，只放拍好的照片）；另一位用 MakeHuman 的基礎人體、體型與臉型 targets、骨架、權重和眼球（CC0，Data Collection AB、Joel Palmius、Jonas Hauquier），見 `assets/person/LICENSE.md`。
 - 華語語音模型 ZipVoice 由 k2-fsa 釋出，Apache-2.0 授權（sherpa-onnx 版 zipvoice-distill-int8-zh-en-emilia，聲碼器 Vocos）；挑選用的語音辨識 Paraformer（Apache-2.0）。
 - 角色聲線 Kokoro-82M v1.1-zh 由 hexgrad 釋出，Apache-2.0 授權（sherpa-onnx 轉檔版 kokoro-int8-multi-lang-v1_1）。
 - 結局的〈給愛麗絲〉是貝多芬的作品，已是公共領域。

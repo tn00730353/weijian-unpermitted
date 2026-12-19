@@ -2,14 +2,14 @@
 made into a black-and-white print from the 1970s: soft focus, film grain, yellowed, foxing, the
 white paper border. His face is mosaicked, the way the news hides the dead.
 
-    python3 tools/make_portrait.py raw.png textures/T_Portrait_D.jpg
+    python3 tools/make_portrait.py raw.png textures/T_Portrait_D.jpg [seed]
 """
 import sys
 import numpy as np
 from PIL import Image, ImageFilter, ImageOps
 
-rng = np.random.default_rng(1977)
 src, out = sys.argv[1], sys.argv[2]
+rng = np.random.default_rng(int(sys.argv[3]) if len(sys.argv) > 3 else 1977)   # each print ages its own way
 img = Image.open(src).convert("L")
 w, h = img.size
 img = ImageOps.autocontrast(img, cutoff=1)
@@ -19,7 +19,8 @@ a = np.asarray(img).astype(np.float32)
 # find the face: the skin-toned region in the original, above the jacket
 rgb = np.asarray(Image.open(src).convert("RGB")).astype(np.float32)
 skin = (rgb[..., 0] > rgb[..., 2] + 18) & (rgb[..., 0] > 90)
-ys, xs = np.nonzero(skin[: int(h * 0.62)])
+top = float(sys.argv[4]) if len(sys.argv) > 4 else 0.62   # where the clothes start (a light collar reads as skin)
+ys, xs = np.nonzero(skin[: int(h * top)])
 x0, x1 = np.percentile(xs, 2), np.percentile(xs, 98)
 y0, y1 = np.percentile(ys, 1), np.percentile(ys, 96)
 pad = 0.06 * (x1 - x0)

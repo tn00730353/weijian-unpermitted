@@ -1290,6 +1290,9 @@ func _anomaly(f: int, s: int, t: int, z0: float, zc: float) -> void:
 			build_shrine(idx, G(1760, UY(s, 375), z0), 180.0, true, 0.0)
 			qd("Newspaper", DEPTH - 12.6, UY(s, 346), z0 + 155, 68, 130, 180)
 
+const PORTRAITS := ["Portrait", "Portrait2", "Portrait3", "Portrait4", "Portrait5", "Portrait6"]
+var _shrines := 0                             # each altar has a different dead man on it
+
 ## 神明桌 with red lamps, a portrait, and sometimes a bed that was slept in.
 func build_shrine(idx: int, center: Vector3, facing: float, with_bed: bool, bed_out_cm: float, parent: Node3D = null) -> void:
 	var host: Node3D = parent if parent else self
@@ -1320,7 +1323,8 @@ func build_shrine(idx: int, center: Vector3, facing: float, with_bed: bool, bed_
 	local_prop(host, "TeaSet", P.call(18, 24, 90), fwd, Vector3(0.22, 0.12, 0.22))
 	# portrait with no name, couplets either side
 	b.quad("Black", P.call(-24.5, 0, 168), 0.42, 0.54, fwd)
-	b.quad("Portrait", P.call(-24, 0, 168), 0.36, 0.48, fwd)
+	b.quad(PORTRAITS[_shrines % PORTRAITS.size()], P.call(-24, 0, 168), 0.36, 0.48, fwd)
+	_shrines += 1
 	b.quad("Couplet", P.call(-24.5, -72, 160), 0.24, 0.96, fwd)
 	b.quad("Couplet", P.call(-24.5, 72, 160), 0.24, 0.96, fwd)
 	b.quad("Calendar", P.call(-24.5, 110, 150), 0.3, 0.43, fwd)   # stopped in 1977
