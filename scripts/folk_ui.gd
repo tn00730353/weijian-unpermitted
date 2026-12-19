@@ -89,55 +89,75 @@ static func talisman(pad: Vector4 = Vector4(28, 24, 28, 24), alpha: float = 1.0)
 static func lacquer(pad: Vector4 = Vector4(26, 12, 18, 12)) -> StyleBoxTexture:
 	return box(paper("lacquer", Color(0.08, 0.035, 0.03), Color(GOLD, 0.8), Color(0, 0, 0, 0), 0.82), 20, pad)
 
-## Every button looks like red paper with gold lettering; a chosen option turns to gold paper.
+## Buttons are plain and flat: dark glass with a thin light edge and light lettering, the way a
+## phone draws them; a chosen option is filled light with dark lettering. (The folk-paper look is
+## kept for signs and labels, not for things you press.)
+static func flat(bg: Color, edge: Color, pad: Vector4 = Vector4(20, 8, 20, 8)) -> StyleBoxFlat:
+	var f := StyleBoxFlat.new()
+	f.bg_color = bg
+	f.border_color = edge
+	f.set_border_width_all(2)
+	f.set_corner_radius_all(12)
+	f.content_margin_left = pad.x
+	f.content_margin_top = pad.y
+	f.content_margin_right = pad.z
+	f.content_margin_bottom = pad.w
+	f.anti_aliasing = true
+	return f
+
 static func theme(font_size: int = 22) -> Theme:
 	if _theme:
 		return _theme
 	var t := Theme.new()
-	var pad := Vector4(18, 6, 18, 6)
-	t.set_stylebox("normal", "Button", box(paper("red", RED, GOLD, GOLD), 20, pad))
-	t.set_stylebox("hover", "Button", box(paper("redhi", RED_HI, GOLD_INK, GOLD), 20, pad))
-	t.set_stylebox("pressed", "Button", box(paper("gold", Color(0.86, 0.66, 0.26), CINNABAR, Color(1, 0.92, 0.6)), 20, pad))
-	t.set_stylebox("hover_pressed", "Button", box(paper("gold", Color(0.86, 0.66, 0.26), CINNABAR, Color(1, 0.92, 0.6)), 20, pad))
-	t.set_stylebox("disabled", "Button", box(paper("redoff", Color(0.3, 0.12, 0.1), Color(0.5, 0.42, 0.3), Color(0, 0, 0, 0)), 20, pad))
+	var pad := Vector4(20, 8, 20, 8)
+	var ink := Color(0.93, 0.92, 0.89)
+	t.set_stylebox("normal", "Button", flat(Color(0.05, 0.05, 0.06, 0.72), Color(1, 1, 1, 0.38), pad))
+	t.set_stylebox("hover", "Button", flat(Color(0.16, 0.16, 0.17, 0.82), Color(1, 1, 1, 0.6), pad))
+	t.set_stylebox("pressed", "Button", flat(Color(0.92, 0.91, 0.87, 0.95), Color(1, 1, 1, 0.9), pad))
+	t.set_stylebox("hover_pressed", "Button", flat(Color(0.96, 0.95, 0.92, 0.97), Color(1, 1, 1, 0.95), pad))
+	t.set_stylebox("disabled", "Button", flat(Color(0.05, 0.05, 0.06, 0.4), Color(1, 1, 1, 0.15), pad))
 	var focus := StyleBoxFlat.new()
 	focus.draw_center = false
-	focus.border_color = GOLD_INK
-	focus.set_border_width_all(3)
-	focus.set_corner_radius_all(3)
-	focus.set_expand_margin_all(3)
+	focus.border_color = Color(1, 1, 1, 0.85)
+	focus.set_border_width_all(2)
+	focus.set_corner_radius_all(14)
+	focus.set_expand_margin_all(4)
 	t.set_stylebox("focus", "Button", focus)
-	t.set_color("font_color", "Button", GOLD_INK)
-	t.set_color("font_hover_color", "Button", Color(1, 0.94, 0.7))
-	t.set_color("font_focus_color", "Button", GOLD_INK)
-	t.set_color("font_pressed_color", "Button", RED_LO)
-	t.set_color("font_hover_pressed_color", "Button", RED_LO)
-	t.set_color("font_disabled_color", "Button", Color(0.6, 0.5, 0.4))
-	t.set_color("font_outline_color", "Button", Color(0.2, 0.02, 0.02))
-	t.set_constant("outline_size", "Button", 2)
+	t.set_color("font_color", "Button", ink)
+	t.set_color("font_hover_color", "Button", Color(1, 1, 1))
+	t.set_color("font_focus_color", "Button", ink)
+	t.set_color("font_pressed_color", "Button", Color(0.08, 0.08, 0.09))
+	t.set_color("font_hover_pressed_color", "Button", Color(0.08, 0.08, 0.09))
+	t.set_color("font_disabled_color", "Button", Color(0.55, 0.55, 0.55))
+	t.set_constant("outline_size", "Button", 0)
 	# switches and sliders in the settings
-	t.set_color("font_color", "CheckButton", Color(0.95, 0.88, 0.7))
-	t.set_color("font_pressed_color", "CheckButton", GOLD_INK)
-	t.set_color("font_hover_color", "CheckButton", Color(1, 0.94, 0.7))
-	t.set_color("font_hover_pressed_color", "CheckButton", GOLD_INK)
-	t.set_color("font_focus_color", "CheckButton", GOLD_INK)
+	t.set_color("font_color", "CheckButton", Color(0.75, 0.75, 0.73))
+	# a switch stays dark glass when on (its knob shows the state), so the 開 stays readable
+	for st in ["pressed", "hover_pressed"]:
+		t.set_stylebox(st, "CheckButton", flat(Color(0.12, 0.12, 0.13, 0.85), Color(1, 1, 1, 0.75), pad))
+	t.set_stylebox("normal", "CheckButton", flat(Color(0.05, 0.05, 0.06, 0.72), Color(1, 1, 1, 0.38), pad))
+	t.set_stylebox("hover", "CheckButton", flat(Color(0.16, 0.16, 0.17, 0.82), Color(1, 1, 1, 0.6), pad))
+	t.set_color("font_pressed_color", "CheckButton", Color(1, 1, 1))
+	t.set_color("font_hover_color", "CheckButton", Color(1, 1, 1))
+	t.set_color("font_hover_pressed_color", "CheckButton", Color(1, 1, 1))
+	t.set_color("font_focus_color", "CheckButton", Color(0.95, 0.94, 0.9))
 	var track := StyleBoxFlat.new()
-	track.bg_color = Color(0.35, 0.05, 0.04)
-	track.border_color = Color(GOLD, 0.6)
+	track.bg_color = Color(0.2, 0.2, 0.21)
+	track.border_color = Color(1, 1, 1, 0.3)
 	track.set_border_width_all(1)
 	track.set_corner_radius_all(3)
 	track.content_margin_top = 4
 	track.content_margin_bottom = 4
 	t.set_stylebox("slider", "HSlider", track)
 	var fill := StyleBoxFlat.new()
-	fill.bg_color = GOLD
+	fill.bg_color = Color(0.9, 0.89, 0.85)
 	fill.set_corner_radius_all(3)
 	fill.content_margin_top = 4
 	fill.content_margin_bottom = 4
 	t.set_stylebox("grabber_area", "HSlider", fill)
 	t.set_stylebox("grabber_area_highlight", "HSlider", fill)
 	var bar := StyleBoxFlat.new()
-	bar.bg_color = Color(GOLD, 0.45)
+	bar.bg_color = Color(1, 1, 1, 0.35)
 	bar.set_corner_radius_all(4)
 	t.set_stylebox("grabber", "VScrollBar", bar)
 	t.set_stylebox("grabber_highlight", "VScrollBar", bar)

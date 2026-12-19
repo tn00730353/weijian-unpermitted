@@ -10,6 +10,8 @@ var touch_ui := false
 var _list: VBoxContainer
 var _title: Label
 var _resume: Button
+var _home: Button
+var _home_armed_ms := -100000
 var _rows := {}          # key -> control, so presets can refresh the switches
 var _fs := 22
 var _opened_frame := -1
@@ -79,12 +81,17 @@ func _ready() -> void:
 	_title = Label.new()
 	_title.text = "設定"
 	_title.add_theme_font_size_override("font_size", _fs + 14)
-	_title.add_theme_color_override("font_color", FolkUI.GOLD_INK)
-	_title.add_theme_stylebox_override("normal", FolkUI.red_paper(Vector4(26, 2, 26, 8)))
+	_title.add_theme_color_override("font_color", Color(0.95, 0.94, 0.9))
 	head.add_child(_title)
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(gap)
+	_home = _button("回主畫面", _home_pressed)
+	_home.custom_minimum_size.x = 190 if touch_ui else 150
+	head.add_child(_home)
+	var gap2 := Control.new()
+	gap2.custom_minimum_size = Vector2(14, 0)
+	head.add_child(gap2)
 	_resume = _button("繼續", _close_pressed)
 	head.add_child(_resume)
 	var scroll := ScrollContainer.new()
@@ -110,12 +117,11 @@ func _section(t: String) -> void:
 	var l := Label.new()
 	l.text = t
 	l.add_theme_font_size_override("font_size", _fs + 2)
-	l.add_theme_color_override("font_color", FolkUI.RED_LO)
-	l.add_theme_stylebox_override("normal", FolkUI.gold_paper(Vector4(18, 2, 22, 6)))
+	l.add_theme_color_override("font_color", Color(0.75, 0.74, 0.7))
 	l.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_list.add_child(l)
 	var line := ColorRect.new()
-	line.color = Color(FolkUI.CINNABAR, 0.45)
+	line.color = Color(1, 1, 1, 0.18)
 	line.custom_minimum_size = Vector2(0, 2)
 	_list.add_child(line)
 
@@ -255,6 +261,9 @@ func open(game_running: bool) -> void:
 		_bg.material = _blur if game_running else null
 	_title.text = "暫停" if game_running else "設定"
 	_resume.text = "繼續" if game_running else "返回"
+	_home.visible = game_running
+	_home.text = "回主畫面"
+	_home_armed_ms = -100000
 	_refresh()
 	visible = true
 	_opened_frame = Engine.get_process_frames()
@@ -263,6 +272,22 @@ func open(game_running: bool) -> void:
 		get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_resume.grab_focus()
+
+## Back to the title screen. The night so far is written in the logbook first (the title's 繼續
+## picks it up again), and it takes a second press, so a stray tap does not end the game.
+func _home_pressed() -> void:
+	if Time.get_ticks_msec() - _opened_ms < 400:
+		return
+	if Time.get_ticks_msec() - _home_armed_ms > 3000:
+		_home_armed_ms = Time.get_ticks_msec()
+		_home.text = "再按一次確定"
+		return
+	if main and "saver" in main and main.saver:
+		main.saver.save()
+	visible = false
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_tree().change_scene_to_file("res://main.tscn")
 
 ## The finger that tapped 暫停 can land on 繼續 as the menu appears; ignore that tap.
 func _close_pressed() -> void:

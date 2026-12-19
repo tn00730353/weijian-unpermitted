@@ -47,6 +47,11 @@ func _initialize() -> void:
 	await process_frame
 	hud.open_pause()
 	check(paused and hud.menu.visible, "pause menu pauses the game")
+	check(hud.menu._home.visible, "the pause menu has 回主畫面")
+	await shot("pause")
+	hud.menu._opened_ms -= 1000
+	hud.menu._home_pressed()
+	check(hud.menu._home.text == "再按一次確定" and hud.menu.visible, "回主畫面 asks once more before leaving")
 	hud.menu._close()
 	check(not paused, "closing resumes")
 	var vr: Rect2 = root.get_visible_rect()

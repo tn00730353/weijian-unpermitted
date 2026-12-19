@@ -111,8 +111,8 @@ func _ready() -> void:
 	_offsets(crosshair, Vector2(-20, -24), Vector2(40, 40))
 
 	# the floor number sits on a scrap of red paper, like the numbers painted on stair landings
-	floor_label = _label("", 26, FolkUI.GOLD_INK)
-	floor_label.add_theme_stylebox_override("normal", FolkUI.red_paper(Vector4(22, 6, 22, 8)))
+	floor_label = _label("", 26, Color(0.95, 0.94, 0.9))
+	floor_label.add_theme_stylebox_override("normal", FolkUI.flat(Color(0.05, 0.05, 0.06, 0.6), Color(1, 1, 1, 0.3), Vector4(16, 4, 16, 6)))
 	floor_label.position = Vector2(22, 16)
 	objective = _label("", 19, Color(0.94, 0.92, 0.86, 0.92))
 	objective.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
@@ -1009,7 +1009,7 @@ class TouchPad extends Control:
 		for b in _buttons():
 			var down: bool = b.id in held.values() or _flash.get(b.id, 0.0) > 0.0
 			var on := _is_on(b.id)
-			var fill := Color(1, 1, 1, 0.34) if down else (Color(0.86, 0.2, 0.14, 0.42) if on else Color(0.04, 0.04, 0.05, 0.36))
+			var fill := Color(1, 1, 1, 0.34) if down else (Color(0.95, 0.9, 0.72, 0.4) if on else Color(0.04, 0.04, 0.05, 0.36))
 			draw_circle(b.c, b.r, fill)
 			draw_arc(b.c, b.r - 0.75, 0, TAU, 48, Color(1, 1, 1, 0.75 if on or down else 0.42), 1.5, true)
 			var text: String = b.label
