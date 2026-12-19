@@ -84,19 +84,17 @@ jobs:
           sed -i 's/^          //' ~/.config/godot/editor_settings-4.6.tres
           cat ~/.config/godot/editor_settings-4.6.tres
 
-      - name: Make the voices (Breeze2-VITS Taiwanese-accent Mandarin, MMS Min Nan for the 台語 lines)
+      - name: Make the voices (Kokoro v1.1-zh for Mandarin, MMS Min Nan for the 台語 lines)
         continue-on-error: true
         run: |
           set -e
-          python3 -m pip install --quiet sherpa-onnx==2.0.4 soundfile numpy librosa
-          mkdir -p "$RUNNER_TEMP/breeze2"
-          for f in breeze2-vits.onnx lexicon.txt tokens.txt; do
-            curl -sSfL --retry 3 -o "$RUNNER_TEMP/breeze2/$f" "https://huggingface.co/MediaTek-Research/Breeze2-VITS-onnx/resolve/main/$f"
-          done
+          python3 -m pip install --quiet sherpa-onnx==2.0.4 soundfile numpy librosa scipy
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/kokoro.tar.bz2" "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_1.tar.bz2"
+          tar xjf "$RUNNER_TEMP/kokoro.tar.bz2" -C "$RUNNER_TEMP"
           curl -sSfL --retry 3 -o "$RUNNER_TEMP/nan.tar.bz2" "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-mms-nan.tar.bz2" \
             && tar xjf "$RUNNER_TEMP/nan.tar.bz2" -C "$RUNNER_TEMP" || echo "::warning::no Taiwanese voice model, 台語 lines are spoken in Mandarin"
-          python3 tools/make_voices.py "$RUNNER_TEMP/breeze2" "$RUNNER_TEMP/vits-mms-nan"
-          rm -rf "$RUNNER_TEMP/breeze2" "$RUNNER_TEMP/vits-mms-nan" "$RUNNER_TEMP/nan.tar.bz2"
+          python3 tools/make_voices.py "$RUNNER_TEMP/kokoro-int8-multi-lang-v1_1" "$RUNNER_TEMP/vits-mms-nan"
+          rm -rf "$RUNNER_TEMP/kokoro-int8-multi-lang-v1_1" "$RUNNER_TEMP/kokoro.tar.bz2" "$RUNNER_TEMP/vits-mms-nan" "$RUNNER_TEMP/nan.tar.bz2"
           ls -la voice
 
       - name: Fetch the sharpest textures and models (Poly Haven, CC0), the same for the phone and the Mac
@@ -195,5 +193,5 @@ jobs:
           [ -f audio/real/credits.txt ] && cp audio/real/credits.txt build/sound-credits.txt && ASSETS="$ASSETS build/sound-credits.txt"
           gh release create "$TAG" $ASSETS \
             --title "違建 第 ${GITHUB_RUN_NUMBER} 版" \
-            --notes "自動打包：Android APK（arm64）和 Mac 版（Apple Silicon 與 Intel）。對話語音由聯發科創新基地 Breeze2-VITS 產生；場景材質與家具模型來自 Poly Haven（CC0）；真實錄音音效來自 Kenney（CC0）與維基共享資源，作者與授權見 sound-credits.txt。安裝方式見 README。" \
+            --notes "自動打包：Android APK（arm64）和 Mac 版（Apple Silicon 與 Intel）。華語對話語音由 Kokoro（Apache-2.0）產生、台語由 Meta MMS（CC BY-NC 4.0）產生；場景材質與家具模型來自 Poly Haven（CC0）；真實錄音音效來自 Kenney（CC0）與維基共享資源，作者與授權見 sound-credits.txt。安裝方式見 README。" \
             --latest

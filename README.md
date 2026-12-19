@@ -74,7 +74,7 @@
 
 按「開始」後先有一段開場劇情，可以點畫面翻頁或按「跳過」。進入遊戲後，主任會用對講機跟你講話，住戶也會開口。台詞在 `dialogue/lines.json`，有字幕。
 
-語音是打包時用聯發科創新基地（MediaTek Research）的台灣口音語音模型 Breeze2-VITS 產生的（`tools/make_voices.py`，透過 sherpa-onnx）。語音檔不放在 repo 裡，只在打包好的遊戲裡。每一句會用六種不同的語氣設定各錄一次，再用音高分析挑出聲調起伏最自然、沒有破音的那一版。不同角色的音高在產生語音時就調好，說話速度不變。產生失敗時遊戲照常打包，只是只有字幕。
+語音是打包時產生的（`tools/make_voices.py`，透過 sherpa-onnx）：華語用 Kokoro v1.1-zh，每個角色用不同的聲線（主任、旁白、無線電各一個男聲），不再用變調硬拉出角色；台語用 Meta 的 MMS 閩南語模型，一次念完整句，句子之間留換氣的停頓。語音檔不放在 repo 裡，只在打包好的遊戲裡。產生失敗時遊戲照常打包，只是只有字幕。
 
 住戶、歐巴桑和新娘講台語：字幕是台語漢字（下面附華語），語音用 k2-fsa/sherpa-onnx 發布的 MMS 閩南語模型（Meta MMS-TTS，CC BY-NC 4.0）照台詞的白話字（POJ）念出來。主任和公家機關的人講華語。
 
@@ -126,5 +126,5 @@ Mac 版用 Forward+ 算繪：即時全域光照（SDFGI）、體積霧、螢幕�
 - 真實錄音音效來自 Kenney（CC0）和維基共享資源，各檔案的作者與授權見 `sound-credits.txt`。
 - 高解析度材質和家具模型來自 Poly Haven，CC0（公共領域）。
 - 字型 `fonts/WeijianSans.ttf` 是文泉驛正黑的子集，GPLv2 加字型嵌入例外，見 `fonts/LICENSE.txt`。
-- 對話語音模型 Breeze2-VITS 由 MediaTek Research 釋出（Hugging Face：MediaTek-Research/Breeze2-VITS-onnx），模型頁面沒有寫授權條款。
+- 華語語音模型 Kokoro-82M v1.1-zh 由 hexgrad 釋出，Apache-2.0 授權（sherpa-onnx 轉檔版 kokoro-int8-multi-lang-v1_1）。
 - 結局的〈給愛麗絲〉是貝多芬的作品，已是公共領域。

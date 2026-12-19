@@ -1,42 +1,42 @@
 {
  "speakers": {
   "主任": {
-   "sid": 0,
    "speed": 0.95,
    "bus": "Radio",
-   "pitch": 1.0
+   "pitch": 1.0,
+   "kokoro": 63,
+   "kspeed": 1.0
   },
   "住戶": {
-   "sid": 1,
-   "speed": 0.82,
+   "speed": 0.9,
    "bus": "Ghost",
-   "pitch": 0.86
+   "pitch": 0.94
   },
   "旁白": {
-   "sid": 0,
    "speed": 0.88,
    "bus": "Voice",
-   "pitch": 1.0
+   "pitch": 1.0,
+   "kokoro": 90,
+   "kspeed": 0.92
   },
   "歐巴桑": {
-   "sid": 1,
    "speed": 1.0,
    "bus": "Radio",
-   "pitch": 1.06,
+   "pitch": 1.0,
    "label": "對講機"
   },
   "新娘": {
-   "sid": 1,
-   "speed": 0.8,
+   "speed": 0.88,
    "bus": "Ghost",
-   "pitch": 1.1
+   "pitch": 1.05
   },
   "無線電": {
-   "sid": 0,
    "speed": 1.05,
    "bus": "Radio",
    "pitch": 0.9,
-   "label": "無線電"
+   "label": "無線電",
+   "kokoro": 72,
+   "kspeed": 1.05
   }
  },
  "lines": [
