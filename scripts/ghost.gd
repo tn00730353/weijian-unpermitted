@@ -21,7 +21,7 @@ static func _mat(part: String) -> StandardMaterial3D:
 		m.normal_texture = n
 	m.roughness = 0.75 if part == "body" else 0.55
 	if part == "body":
-		m.albedo_color = Color(0.5, 0.42, 0.42)  # the dyed cloth reads pink under a torch otherwise
+		m.albedo_color = Color(0.62, 0.3, 0.3)   # deep red under a warm torch: not pink, not brown
 	if part == "head":
 		m.subsurf_scatter_enabled = true
 		m.subsurf_scatter_strength = 0.15

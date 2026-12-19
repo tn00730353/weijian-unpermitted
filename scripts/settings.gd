@@ -18,9 +18,9 @@ func _init(is_mobile: bool) -> void:
 				v[k] = cf.get_value("s", k)
 		if old_ver < 6 and int(v.fps) == 60:
 			v.fps = 0   # build 6: high refresh screens run at their full rate unless the player caps it
-		if old_ver < 7 and mobile:
-			set_preset(2)   # version 9: phones start on the highest quality too
-	v.ver = 7
+		if old_ver < 8 and mobile:
+			set_preset(2)   # version 25: the phone presets got lighter, so they are set again
+	v.ver = 8
 
 func defaults() -> Dictionary:
 	var d := {
@@ -34,7 +34,7 @@ func defaults() -> Dictionary:
 		"reflections": true,               # desktop only: SSR
 		"fps": 0,                          # 0 = as fast as the screen refreshes
 		"vsync": true,
-		"ver": 7,
+		"ver": 8,
 		"fov": 72.0,
 		"sens": 1.0,
 		"invert_y": false,
@@ -60,10 +60,10 @@ func set_preset(q: int) -> void:
 			v.scale = 0.6 if mobile else 0.75
 		1:
 			v.shadows = true; v.fog = true; v.gi = false; v.ssao = true; v.reflections = false
-			v.scale = 0.8 if mobile else 1.0
+			v.scale = 0.72 if mobile else 1.0
 		2:
 			v.shadows = true; v.fog = true; v.gi = true; v.ssao = true; v.reflections = true
-			v.scale = 1.0
+			v.scale = 0.85 if mobile else 1.0
 
 static func ensure_buses() -> void:
 	for pair in [["SFX", "Master"], ["Voice", "Master"], ["Radio", "Voice"], ["Ghost", "Voice"]]:
@@ -123,7 +123,7 @@ func apply(main: Node) -> void:
 			env.ssr_enabled = bool(v.reflections)
 			env.glow_enabled = int(v.quality) > 0
 	if mobile:
-		vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][int(v.quality)]
+		vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X][int(v.quality)]
 	else:
 		vp.use_taa = int(v.quality) > 0
 		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if int(v.quality) == 0 else Viewport.SCREEN_SPACE_AA_DISABLED

@@ -16,7 +16,7 @@
    "speed": 0.88,
    "bus": "Voice",
    "pitch": 1.0,
-   "kokoro": 90,
+   "kokoro": 22,
    "kspeed": 0.92
   },
   "歐巴桑": {
@@ -33,9 +33,9 @@
   "無線電": {
    "speed": 1.05,
    "bus": "Radio",
-   "pitch": 0.9,
+   "pitch": 1.0,
    "label": "無線電",
-   "kokoro": 72,
+   "kokoro": 57,
    "kspeed": 1.05
   }
  },

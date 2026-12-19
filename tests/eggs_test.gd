@@ -58,6 +58,18 @@ func wait_title(want: String, limit: float) -> void:
 		await secs(0.5)
 		t += 0.5
 	check(e._end_title.text == want and e._end_box.modulate.a > 0.95, "ending card reads %s (%s)" % [want, e._end_kind.text])
+	# a tap on the card goes back to the title, on a phone too
+	var t2 := 0.0
+	while t2 < 10.0 and not e._end_ready:
+		await secs(0.5)
+		t2 += 0.5
+	var d := InputEventScreenTouch.new()
+	d.index = 0
+	d.position = Vector2(600, 400)
+	d.pressed = true
+	Input.parse_input_event(d)
+	await frames(3)
+	check(e.leaving and e._end_hint.text.begins_with("回到標題"), "a tap on the card: back to the title (%s)" % e._end_hint.text.replace("\n", " "))
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -220,6 +232,8 @@ func _route_be1() -> void:
 	check(e.ending == "BE1", "the red envelope: 《入贅》")
 	await secs(3.0)
 	check(s.slippers and s.slippers.visible and s.slippers.global_position.distance_to(p.global_position) < 0.8, "red slippers at your feet")
+	await secs(5.5)
+	check(e.be1_bride != null and e.be1_bride.visible, "past the slippers: the bride in red, standing there")
 	await wait_title("《入贅》", 20.0)
 
 func _route_be2() -> void:

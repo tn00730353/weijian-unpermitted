@@ -1041,9 +1041,16 @@ func build_facade_and_arcade() -> void:
 	qd("Doorplate", -0.6, UY(1, 0), 190, 40, 20, 180)
 	qd("PosterLeak", -0.6, UY(-1, 0), 150, 40, 15, 180)
 	# electricity meters on the stairwell front wall
+	# two old kWh meters on a wooden board, a black conduit up from each into the ceiling
+	bx("Wood", 285, 288, -148, -70, 118, 200)
 	for k in 2:
-		bx("White", 280, 288, -140 + k * 36, -112 + k * 36, 140, 186)
-		bx("Glass", 279, 280, -136 + k * 36, -116 + k * 36, 160, 180, 0)
+		var y0 := -142.0 + k * 38.0
+		bx("Iron", 279, 285, y0, y0 + 28, 134, 180)
+		qd("Meter", 278.8, y0 + 14, 157, 26, 44, 180)
+		bx("Glass", 277.6, 278.2, y0 + 3, y0 + 25, 149, 174, 0)
+		cy("Black", 282, y0 + 14, 180, 282, y0 + 14, FH - 15, 1.3)
+		cy("Black", 282, y0 + 8, 134, 282, y0 + 8, 112, 0.6)
+		cy("Black", 282, y0 + 20, 134, 282, y0 + 20, 112, 0.6)
 	tube(150, 0, FH - 27, 0.2)
 	# scooters parked in the arcade
 	for sy in [UY(1, 110), UY(1, 190), UY(1, 270), UY(-1, 330)]:

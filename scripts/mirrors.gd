@@ -93,6 +93,10 @@ func add(mi: MeshInstance3D, c: Vector3, n: Vector3, w: float, h: float, fog: fl
 func live_one():
 	return _active
 
+## A mirror is showing the live reflection right now.
+func live() -> bool:
+	return _active != null
+
 func update(cam: Camera3D) -> void:
 	if cam == null:
 		return

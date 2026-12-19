@@ -47,6 +47,12 @@ var _spray_tex: Texture2D
 const Mirrors := preload("res://scripts/mirrors.gd")
 var _me: Node3D
 var _me_mark: MeshInstance3D
+var _me_torch: Node3D
+var _me_lens: StandardMaterial3D
+var _me_head: Node3D
+var _me_sk: Skeleton3D
+var _me_mats: Array = []      # [first-person material, the mirror copy's]
+var _me_items := {}           # first-person item -> its copy on L_ME, for the mirror
 var mirrors: Mirrors
 var _cull_done := false
 
@@ -135,6 +141,8 @@ var _end_title: Label
 var _end_line: Label
 var _end_hint: Label
 var _end_ready := false
+var be1_bride: Node3D = null   # 《入贅》: the bride standing past the slippers
+var leaving := false            # the player tapped the ending card: back to the title
 var _ne_flipped := false
 var _ne_t := 0.0
 var _shake := 0.0
@@ -510,21 +518,31 @@ func _build_me() -> void:
 	_me_mark.visible = false
 	var torch := CylinderMesh.new()
 	torch.top_radius = 0.022; torch.bottom_radius = 0.018; torch.height = 0.2
-	# the torch in your right hand, pointing ahead, its lens just past your fingers
+	# the torch in your hand, pointing ahead, its lens just past your fingers; it moves to the
+	# other hand while the right one holds the rangefinder or the can (_update_me_pose)
 	var grip: Vector3 = person.grip()
-	var tm := _mi(torch, _mat(Color(0.08, 0.08, 0.09), 0.35, 0.6), grip + Vector3(0, 0, -0.04), _me)
+	_me_torch = Node3D.new()
+	_me_torch.name = "Torch"
+	_me.add_child(_me_torch)
+	_me_torch.position = grip
+	var tm := _mi(torch, _mat(Color(0.08, 0.08, 0.09), 0.35, 0.6), Vector3(0, 0, -0.04), _me_torch)
 	tm.rotation.x = PI * 0.5
 	tm.layers = L_ME
+	tm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var lens := CylinderMesh.new()
 	lens.top_radius = 0.02; lens.bottom_radius = 0.02; lens.height = 0.004
-	var lm := StandardMaterial3D.new()
-	lm.albedo_color = Color(1.0, 0.95, 0.85)
-	lm.emission_enabled = true
-	lm.emission = Color(1.0, 0.93, 0.8)
-	lm.emission_energy_multiplier = 6.0
-	var ln := _mi(lens, lm, grip + Vector3(0, 0, -0.142), _me)
+	_me_lens = StandardMaterial3D.new()
+	_me_lens.albedo_color = Color(1.0, 0.95, 0.85)
+	_me_lens.emission_enabled = true
+	_me_lens.emission = Color(1.0, 0.93, 0.8)
+	_me_lens.emission_energy_multiplier = 6.0
+	var ln := _mi(lens, _me_lens, Vector3(0, 0, -0.142), _me_torch)
 	ln.rotation.x = PI * 0.5
 	ln.layers = L_ME
+	ln.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_me_head = head
+	var sks := _me.find_children("*", "Skeleton3D", true, false)
+	_me_sk = sks[0] if sks.size() > 0 else null
 	# the torch beam coming back off the wall in front of you lights your own face and chest
 	var bounce := OmniLight3D.new()
 	bounce.light_cull_mask = L_ME
@@ -552,6 +570,80 @@ func _build_me() -> void:
 	_sub_light.omni_range = 2.2
 	_sub_light.light_color = Color(1.0, 0.85, 0.7)
 	add_child(_sub_light)
+
+## In a live mirror you see yourself as you are: the head where you look, the rangefinder,
+## the can or the drawing in your hands where they are on screen, the torch in the free hand
+## (lit only while it is on).
+func _update_me_pose(p: Node3D) -> void:
+	if _me_sk == null or not mirrors.live() or not ("hands" in p) or p.hands == null:
+		return
+	var h = p.hands
+	if _me_items.is_empty():
+		for it in [h.rangefinder, h.can, h.sheet]:
+			var c: Node3D = it.duplicate()
+			add_child(c)
+			c.top_level = true
+			for g in [c] + c.find_children("*", "", true, false):
+				if g is GeometryInstance3D:
+					var gi := g as GeometryInstance3D
+					gi.layers = L_ME
+					gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					# the hands are drawn squeezed toward the eye so they never sink into a wall;
+					# in the mirror they are where they are
+					var bm := gi.material_override as BaseMaterial3D
+					if bm and bm.use_z_clip_scale:
+						var m2 := bm.duplicate() as BaseMaterial3D
+						m2.use_z_clip_scale = false
+						gi.material_override = m2
+						_me_mats.append([bm, m2])
+			_me_items[it] = c
+	for pair in _me_mats:
+		(pair[1] as BaseMaterial3D).albedo_texture = (pair[0] as BaseMaterial3D).albedo_texture
+		(pair[1] as BaseMaterial3D).albedo_color = (pair[0] as BaseMaterial3D).albedo_color
+	for it in _me_items:
+		var c: Node3D = _me_items[it]
+		c.visible = (it as Node3D).is_visible_in_tree()
+		if c.visible:
+			c.global_transform = (it as Node3D).global_transform
+	var scr: Label3D = h._screen
+	var scr2: Array = (_me_items[h.rangefinder] as Node).find_children("*", "Label3D", true, false)
+	if scr2.size() > 0:
+		(scr2[0] as Label3D).text = scr.text
+	var mist: Array = (_me_items[h.can] as Node).find_children("*", "CPUParticles3D", true, false)
+	if mist.size() > 0:
+		(mist[0] as CPUParticles3D).emitting = h._mist.emitting
+	var item: String = h._item
+	var plan: bool = h._plan_w > 0.3
+	var inv: Transform3D = _me_sk.global_transform.affine_inverse()
+	var live := {"pitch": clampf(p.pitch, -0.9, 0.9) * 0.75}
+	var person: GDScript = load("res://scripts/person.gd")
+	if item != "" or plan:
+		live["r_wrist"] = inv * (h.right.global_transform * Vector3(0.005, 0.0096, 0.05))
+		live["r_dir"] = (inv.basis * (h.right.global_basis * Vector3(0, 0, -1))).normalized()
+		live["r_curl"] = 0.8
+	if plan:
+		live["l_wrist"] = inv * (h.left.global_transform * Vector3(-0.005, 0.0096, 0.05))
+		live["l_dir"] = (inv.basis * (h.left.global_basis * Vector3(0, 0, -1))).normalized()
+		live["l_curl"] = 0.4
+	elif item != "":
+		# the right hand is busy: the torch goes to the left, ahead of the chest
+		live["l_wrist"] = Vector3(0.17, 1.075, 0.3) * (person.RB_HEIGHT / person.HEIGHT)
+		live["l_dir"] = Vector3(-0.04, -0.06, 1.0)
+		live["l_curl"] = 1.0
+	var g: Array = person.pose_live(_me_sk, live)
+	var pre := "Bip01 L " if (item != "" and not plan) else "Bip01 R "
+	var hb: Transform3D = g[_me_sk.find_bone(pre + "Hand")]
+	var mid: Vector3 = g[_me_sk.find_bone(pre + "Finger2")].origin
+	var off := Vector3(0.015, -0.01, 0.0) if pre == "Bip01 R " else Vector3(-0.015, -0.01, 0.0)
+	_me_torch.global_position = _me_sk.global_transform * (hb.origin.lerp(mid, 0.75) + off)
+	_me_torch.global_basis = _me.global_basis
+	_me_torch.visible = not (plan and item != "")
+	_me_lens.emission_energy_multiplier = 6.0 if p.flash.visible else 0.0
+	# the 拆 on your forehead goes with the head
+	var hd: int = _me_sk.find_bone("Bip01 Head")
+	var piv: Vector3 = _me_sk.global_transform * _me_sk.get_bone_global_pose(hd).origin
+	var ax: Vector3 = (_me_sk.global_basis * Vector3.RIGHT).normalized()
+	_me_head.global_transform = Transform3D(Basis(ax, -float(live["pitch"])), piv) * Transform3D(Basis(), -piv) * _me.global_transform
 
 # ---------------- 2F: the rusty mailbox ----------------
 
@@ -1707,6 +1799,7 @@ func _process(dt: float) -> void:
 	_t += dt
 	_me.global_position = p.global_position
 	_me.rotation.y = p.yaw
+	_update_me_pose(p)
 	_update_reflection()
 	_update_peephole(p, dt)
 	_update_endings(p, dt)
@@ -1949,11 +2042,13 @@ func _card(kind: String, title: String, line: String, fade: float = 1.2) -> void
 	tw.tween_property(_end_layer, "color:a", 1.0, fade)
 	tw.tween_interval(0.8)
 	tw.tween_property(_end_card, "modulate:a", 1.0, 1.0)
+	_end_hint.modulate.a = 0.0
 	tw.tween_property(_end_box, "modulate:a", 1.0, 1.6)
-	tw.tween_interval(2.0)
+	tw.tween_interval(1.2)
 	tw.tween_callback(func():
 		_end_ready = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE)
+	tw.tween_property(_end_hint, "modulate:a", 1.0, 0.5)
 
 func _input(e: InputEvent) -> void:
 	if not _end_ready:
@@ -1961,8 +2056,16 @@ func _input(e: InputEvent) -> void:
 	var go: bool = (e is InputEventKey and e.pressed and not e.echo) or (e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed) or (e is InputEventJoypadButton and e.pressed)
 	if go:
 		_end_ready = false
+		leaving = true
+		get_viewport().set_input_as_handled()
+		# loading the building again takes a while on a phone: say so at once, then go
+		_end_hint.modulate.a = 1.0
+		_end_hint.text = "回到標題中……"
 		get_tree().paused = false
-		get_tree().reload_current_scene()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if get_tree().current_scene:
+			get_tree().reload_current_scene()
 
 ## BE-1 《入贅》: you picked up the red envelope.
 func bad_envelope() -> void:
@@ -1983,13 +2086,60 @@ func bad_envelope() -> void:
 	sl.global_position = at
 	sl.look_at(Vector3(p.global_position.x, at.y, p.global_position.z), Vector3.UP)
 	sl.visible = true
+	# you look down at the red slippers; a red hem is standing just past them. Look up: the bride.
+	var sc = building.scares
+	var Ghost: GDScript = load("res://scripts/ghost.gd")
+	var her: Node3D = null
+	if Ghost.available():
+		her = Ghost.build(sc, 1)
+		her.visible = false
+		Ghost.bow(her, true)
+		Ghost.light_face(her, 0.0)
+		var hat: Vector3 = p.global_position + fwd.normalized() * 0.78
+		hat.y = building.scares._ground(hat)
+		her.global_position = hat
+		sc._face_to(her, p)
+		be1_bride = her
 	var tw := create_tween()
 	tw.tween_interval(1.2)
 	tw.tween_method(func(v: float):
 		p.pitch = v
 		p._apply_look(), p.pitch, -1.05, 2.2).set_trans(Tween.TRANS_SINE)
-	tw.tween_interval(3.0)
-	tw.tween_callback(func(): _card("壞結局", "《入贅》", "你答應了。\n從今晚起，你是這棟樓的新住戶。", 2.5))
+	if her == null:
+		tw.tween_interval(3.0)
+		tw.tween_callback(func(): _card("壞結局", "《入贅》", "你答應了。\n從今晚起，你是這棟樓的新住戶。", 2.5))
+		return
+	tw.tween_interval(1.4)
+	tw.tween_callback(func():
+		her.visible = true
+		Ghost.light_face(her, 0.35)
+		building.play_2d("Whisper" if building.sounds.has("Whisper") else "Stinger", -4.0, 0.9))
+	tw.tween_interval(2.2)
+	# up the red dress, slowly, to where her face should be
+	var face_pitch := atan2(Ghost.face(her).y - p.cam.global_position.y, 0.78)
+	tw.tween_method(func(v: float):
+		p.pitch = v
+		p._apply_look(), -1.05, face_pitch - 0.08, 3.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_interval(0.6)
+	tw.tween_callback(func():
+		Ghost.bow(her, false)
+		Ghost.light_face(her, 1.6)
+		building.play_2d("Scream", 6.0, 0.92)
+		building.play_2d("Stinger", 4.0)
+		# and she is right there: her face a hand's breadth from yours
+		var cam: Camera3D = p.cam
+		var fw := -cam.global_transform.basis.z
+		fw.y = 0.0
+		fw = fw.normalized()
+		var face_off: Vector3 = Ghost.face(her) - her.global_position
+		var want: Vector3 = cam.global_position + fw * 0.42
+		her.global_position = Vector3(want.x, want.y - face_off.y + 0.02, want.z)
+		sc._face_to(her, p)
+		p.flash_out(0.12)
+		p.pitch = 0.0
+		p._apply_look())
+	tw.tween_interval(1.1)
+	tw.tween_callback(func(): _card("壞結局", "《入贅》", "你答應了。\n從今晚起，你是這棟樓的新住戶。", 0.1))
 
 ## BE-3 《大凶》: the third 陰筊 in a row.
 func bad_blocks(at: Vector3) -> void:

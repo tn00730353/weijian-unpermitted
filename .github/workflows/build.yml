@@ -106,10 +106,11 @@ jobs:
           rm -rf "$RUNNER_TEMP"/kokoro* "$RUNNER_TEMP"/vits-mms-nan "$RUNNER_TEMP"/nan.tar.bz2 "$RUNNER_TEMP/$Z" "$RUNNER_TEMP"/zv.tar.bz2 "$RUNNER_TEMP/$A" "$RUNNER_TEMP"/asr.tar.bz2
           ls -la voice
 
-      - name: Fetch the sharpest textures and models (Poly Haven, CC0), the same for the phone and the Mac
+      - name: Fetch the textures and models (Poly Haven, CC0), the same for the phone and the Mac
         continue-on-error: true
         run: |
-          python3 tools/fetch_assets.py --tex 4k --model 2k
+          # 2K: 4K made the phone build 1.3 GB, a minute to start and too big for a phone's memory
+          python3 tools/fetch_assets.py --tex 2k --model 1k
           du -sh hd || true
 
       - name: Fetch real recorded sounds (Kenney CC0 and Wikimedia Commons)

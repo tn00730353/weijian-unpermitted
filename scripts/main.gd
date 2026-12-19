@@ -218,7 +218,8 @@ func _setup_environment() -> void:
 	moon.light_energy = 0.32
 	moon.shadow_enabled = true
 	moon.directional_shadow_max_distance = 60.0 if not mobile else 40.0
-	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	# indoors the moon only matters through the windows: two splits are plenty on a phone
+	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if not mobile else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	moon.light_volumetric_fog_energy = 0.6
 	moon.shadow_blur = 1.5
 	add_child(moon)
@@ -228,8 +229,8 @@ func _setup_environment() -> void:
 		get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 	else:
-		get_viewport().msaa_3d = Viewport.MSAA_4X
-		get_viewport().scaling_3d_scale = 1.0
+		get_viewport().msaa_3d = Viewport.MSAA_2X
+		get_viewport().scaling_3d_scale = 0.85
 
 func _process(dt: float) -> void:
 	if building == null:

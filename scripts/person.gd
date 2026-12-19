@@ -186,7 +186,7 @@ static func _build_rocketbox(parent: Node3D, layer: int) -> Node3D:
 ## Poses the Rocketbox skeleton (it comes in a T-pose): the left arm hangs, the right holds the
 ## torch ahead at the chest, its fingers round the grip. Returns each bone's posed transform in
 ## the skeleton's space.
-static func _rb_pose(sk: Skeleton3D, relaxed: bool = false) -> Array:
+static func _rb_pose(sk: Skeleton3D, relaxed: bool = false, live: Dictionary = {}) -> Array:
 	var n := sk.get_bone_count()
 	var rest_g: Array = []
 	for b in n:
@@ -215,6 +215,28 @@ static func _rb_pose(sk: Skeleton3D, relaxed: bool = false) -> Array:
 	aims[id.call("Bip01 R UpperArm")] = [id.call("Bip01 R Forearm"), elbow - sh]
 	aims[id.call("Bip01 R Forearm")] = [id.call("Bip01 R Hand"), wrist - elbow]
 	aims[id.call("Bip01 R Hand")] = [id.call("Bip01 R Finger2"), Vector3(0.04, -0.06, 1.0)]
+	# the reflection in a live mirror: each wrist where the player's own hand is right now
+	# (skeleton space), the fingers along dir; a hand without a target keeps the pose above
+	for sd in ["r", "l"]:
+		if not live.has(sd + "_wrist"):
+			continue
+		var pre := "Bip01 R " if sd == "r" else "Bip01 L "
+		var a0: Vector3 = rest_g[id.call(pre + "UpperArm")].origin
+		var a1: Vector3 = rest_g[id.call(pre + "Forearm")].origin
+		var a2: Vector3 = rest_g[id.call(pre + "Hand")].origin
+		var la := a0.distance_to(a1)
+		var lb := a1.distance_to(a2)
+		var tt: Vector3 = (live[sd + "_wrist"] as Vector3) - a0
+		var dd := clampf(tt.length(), absf(la - lb) + 0.01, (la + lb) * 0.995)
+		var dn := tt.normalized()
+		var cc := clampf((la * la + dd * dd - lb * lb) / (2.0 * la * dd), -1.0, 1.0)
+		var pl := Vector3(-0.35 if sd == "r" else 0.35, -0.6, -0.25)
+		pl = (pl - dn * pl.dot(dn)).normalized()
+		var elb := a0 + la * (cc * dn + sqrt(1.0 - cc * cc) * pl)
+		var wri := a0 + dn * dd
+		aims[id.call(pre + "UpperArm")] = [id.call(pre + "Forearm"), elb - a0]
+		aims[id.call(pre + "Forearm")] = [id.call(pre + "Hand"), wri - elb]
+		aims[id.call(pre + "Hand")] = [id.call(pre + "Finger2"), live.get(sd + "_dir", wri - elb)]
 	if relaxed:                                 # both arms at the sides (the altar portraits)
 		aims[id.call("Bip01 R UpperArm")] = [id.call("Bip01 R Forearm"), Vector3(-0.16, -1.0, 0.04)]
 		aims[id.call("Bip01 R Forearm")] = [id.call("Bip01 R Hand"), Vector3(-0.07, -1.0, 0.2)]
@@ -224,6 +246,10 @@ static func _rb_pose(sk: Skeleton3D, relaxed: bool = false) -> Array:
 		for seg in ["", "1", "2"]:
 			curls[id.call("Bip01 R Finger%d%s" % [f, seg])] = [-1.0, ([0.25, 0.35, 0.25] if relaxed else [1.25, 1.35, 0.9])[["", "1", "2"].find(seg)]]
 			curls[id.call("Bip01 L Finger%d%s" % [f, seg])] = [1.0, [0.25, 0.35, 0.25][["", "1", "2"].find(seg)]]
+			if live.has("r_curl"):
+				curls[id.call("Bip01 R Finger%d%s" % [f, seg])][1] *= float(live["r_curl"])
+			if live.has("l_curl"):
+				curls[id.call("Bip01 L Finger%d%s" % [f, seg])][1] = [1.25, 1.35, 0.9][["", "1", "2"].find(seg)] * float(live["l_curl"])
 	curls[id.call("Bip01 R Finger01")] = [-1.0, 0.5]
 	curls[id.call("Bip01 R Finger02")] = [-1.0, 0.4]
 	var g: Array = []
@@ -237,9 +263,9 @@ static func _rb_pose(sk: Skeleton3D, relaxed: bool = false) -> Array:
 			var want: Vector3 = (aims[b][1] as Vector3).normalized()
 			var q := Quaternion(now.normalized(), want)
 			cur.basis = Basis(q) * cur.basis
-			if b == id.call("Bip01 R Hand"):
+			if b == id.call("Bip01 R Hand") or (b == id.call("Bip01 L Hand") and live.has("l_wrist")):
 				# turn the hand about its length so the thumb is on top, the palm toward the body
-				var thumb: Vector3 = cur.basis * sk.get_bone_rest(id.call("Bip01 R Finger0")).origin
+				var thumb: Vector3 = cur.basis * sk.get_bone_rest(sk.find_bone(sk.get_bone_name(b).replace("Hand", "Finger0"))).origin
 				var along := want
 				var tp := (thumb - along * thumb.dot(along)).normalized()
 				var up := (Vector3.UP - along * Vector3.UP.dot(along)).normalized()
@@ -260,11 +286,19 @@ static func _rb_pose(sk: Skeleton3D, relaxed: bool = false) -> Array:
 			if (R * child_dir - child_dir).dot(palm_dir) < 0.0:
 				R = Basis(side, -a)
 			cur.basis = R * cur.basis
+		if live.has("pitch") and sk.get_bone_name(b) == "Bip01 Head":
+			# the head follows where the player looks (the model faces +z: up is a turn about -x)
+			cur.basis = Basis(Vector3.RIGHT, -float(live["pitch"])) * cur.basis
 		g.append(cur)
 		var local: Transform3D = gp.affine_inverse() * cur
 		sk.set_bone_pose_rotation(b, local.basis.get_rotation_quaternion())
 	sk.force_update_all_bone_transforms()
 	return g
+
+## The reflection's pose for this frame (see _rb_pose): live holds r_wrist / l_wrist (skeleton
+## space), r_dir / l_dir, r_curl / l_curl. Returns the posed bone transforms.
+static func pose_live(sk: Skeleton3D, live: Dictionary) -> Array:
+	return _rb_pose(sk, false, live)
 
 ## Where the 拆 goes on the forehead (in the person's own space), and which way it faces.
 static func forehead() -> Array:

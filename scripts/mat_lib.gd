@@ -101,6 +101,7 @@ const PICTURES := {
 	"NoticeWater": ["T_Notice_Water_D.jpg", 0.0],
 	"NoticeSurvey": ["T_Notice_Survey_D.jpg", 0.0],
 	"Flyers": ["T_Flyers_D.png", 0.0],
+	"Meter": ["T_Meter_D.jpg", 0.0],
 }
 
 const HD_INDEX := "res://hd/index.json"
