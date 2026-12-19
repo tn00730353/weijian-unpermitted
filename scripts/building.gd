@@ -1567,7 +1567,7 @@ func build_furniture(f: int, s: int, t: int) -> void:
 			_bunk(s, xe - 200, xe - 12, UW - 100, UW - 12, z0)
 		HH_STUDENTS:
 			_floor_mattress(s, xe - 200, xe - 14, UW - 100, UW - 16, z0)
-			_school_desk(s, xe - 330, xe - 250, UW - 62, UW - 14, z0, 0, -1)
+			_school_desk(s, xe - 330, xe - 250, UW - 62, UW - 14, z0, 0, 1)
 		_:
 			_bed(s, xe - 205, xe - 12, UW - 105, UW - 12, z0, "Quilt" if s > 0 else "Fabric")
 	# (the room door swings over x 642..722, o 126..206: nothing goes there)
@@ -1599,7 +1599,7 @@ func build_furniture(f: int, s: int, t: int) -> void:
 	_kitchen(s, z0, hh, hr)
 	cy("PlasticBlue" if t == 0 else "Steel", 1400, UY(s, 160), z0, 1400, UY(s, 160), z0 + 70, 16, L_WORLD)
 	ubx("Mosaic", s, 1263, 1499, UW - 13, UW - 12, z0 + 86, z0 + 150, 0)
-	uprop("Jug", s, 1446, 1470, 160, 184, z0 + 165, 0, 1, 26, false, 1.0)
+	uprop("Jug", s, 1440, 1464, 228, 252, z0, 0, 1, 26, false, 1.0)   # the water jug on the floor by the fridge
 	uprop("Cleaner", s, 1370, 1396, UW - 56, UW - 26, z0 + 86, 0, -1, 30, false, 1.0)
 	if (f + s) % 2 == 0:
 		uprop("MetalStool", s, 1330, 1370, 230, 270, z0, 0, 1, 50)

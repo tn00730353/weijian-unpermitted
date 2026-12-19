@@ -490,37 +490,8 @@ func _build_me() -> void:
 	_me = Node3D.new()
 	_me.name = "MyBack"
 	add_child(_me)
-	var hair := _mat(Color(0.03, 0.025, 0.02), 0.6)
-	var skin := _mat(Color(0.62, 0.45, 0.36), 0.7)
-	var shirt := _mat(Color(0.18, 0.2, 0.28), 0.9)
-	var pants := _mat(Color(0.1, 0.1, 0.12), 0.85)
-	var shoe := _mat(Color(0.03, 0.025, 0.02), 0.4)
-	var dark := _mat(Color(0.02, 0.015, 0.012), 0.3)
-	# head: an egg, not a ball; brow, nose, ears, the eye sockets in shadow
-	var hm := SphereMesh.new()
-	hm.radius = 0.088; hm.height = 0.235; hm.radial_segments = 24; hm.rings = 14
-	var head := _mi(hm, skin, Vector3(0, 1.6, 0), _me)
-	head.scale = Vector3(1.0, 1.0, 1.08)
-	head.layers = L_ME
-	var hh := SphereMesh.new()
-	hh.radius = 0.094; hh.height = 0.16; hh.radial_segments = 24; hh.rings = 10
-	_mi(hh, hair, Vector3(0, 1.665, 0.012), _me).layers = L_ME
-	var nose := BoxMesh.new()
-	nose.size = Vector3(0.022, 0.045, 0.03)
-	_mi(nose, skin, Vector3(0, 1.585, -0.093), _me).layers = L_ME
-	var brow := BoxMesh.new()
-	brow.size = Vector3(0.13, 0.018, 0.03)
-	_mi(brow, skin, Vector3(0, 1.625, -0.085), _me).layers = L_ME
-	for sx in [-1.0, 1.0]:
-		var e := SphereMesh.new()
-		e.radius = 0.02; e.height = 0.05
-		_mi(e, skin, Vector3(sx * 0.09, 1.59, 0.0), _me).layers = L_ME
-		var eye := SphereMesh.new()
-		eye.radius = 0.014; eye.height = 0.016
-		_mi(eye, dark, Vector3(sx * 0.033, 1.607, -0.086), _me).layers = L_ME
-	var mouth := BoxMesh.new()
-	mouth.size = Vector3(0.045, 0.006, 0.01)
-	_mi(mouth, _mat(Color(0.3, 0.14, 0.12), 0.6), Vector3(0, 1.535, -0.088), _me).layers = L_ME
+	# a real person, not primitives: sculpted head, uniform shirt, the vest, trousers, shoes
+	var head: Node3D = load("res://scripts/person.gd").build(_me, L_ME)
 	# the 拆 you painted on yourself (only after the altar)
 	var mq := QuadMesh.new()
 	mq.size = Vector2(0.075, 0.06)
@@ -528,37 +499,11 @@ func _build_me() -> void:
 	mm.albedo_texture = _spray_tex
 	mm.albedo_color = Color(0.85, 0.05, 0.03)
 	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_me_mark = _mi(mq, mm, Vector3(0, 1.655, -0.098), _me)
+	var fore: Vector3 = load("res://scripts/person.gd").head_point(Vector3(0, 0.55, -0.83).normalized())
+	_me_mark = _mi(mq, mm, fore + Vector3(0, 0, -0.004), head)
 	_me_mark.rotation.y = PI
 	_me_mark.layers = L_ME
 	_me_mark.visible = false
-	var nk := CylinderMesh.new()
-	nk.top_radius = 0.045; nk.bottom_radius = 0.055; nk.height = 0.14
-	_mi(nk, skin, Vector3(0, 1.45, 0.01), _me).layers = L_ME
-	var tb := CapsuleMesh.new()
-	tb.radius = 0.19; tb.height = 0.66
-	var torso := _mi(tb, shirt, Vector3(0, 1.12, 0), _me)
-	torso.scale = Vector3(1.0, 1.0, 0.6)
-	torso.layers = L_ME
-	_vest(_me, Vector3(0, 1.15, 0), 0.44, 0.5, 0.24, L_ME)
-	# arms: the left hangs, the right holds the torch out in front
-	var arm := CapsuleMesh.new()
-	arm.radius = 0.045; arm.height = 0.34
-	var la := _mi(arm, shirt, Vector3(-0.24, 1.2, 0.0), _me)
-	la.rotation = Vector3(0.0, 0.0, -0.08)
-	la.layers = L_ME
-	var lfa := _mi(arm, shirt, Vector3(-0.255, 0.92, -0.02), _me)
-	lfa.layers = L_ME
-	var ua := _mi(arm, shirt, Vector3(0.24, 1.22, -0.07), _me)
-	ua.rotation = Vector3(0.45, 0.0, 0.06)
-	ua.layers = L_ME
-	var fa := _mi(arm, shirt, Vector3(0.22, 1.12, -0.25), _me)
-	fa.rotation = Vector3(PI * 0.5 - 0.15, 0.0, 0.0)
-	fa.layers = L_ME
-	for hx in [-0.255, 0.22]:
-		var hand := SphereMesh.new()
-		hand.radius = 0.04; hand.height = 0.09
-		_mi(hand, skin, Vector3(hx, 0.76 if hx < 0.0 else 1.1, -0.02 if hx < 0.0 else -0.4), _me).layers = L_ME
 	var torch := CylinderMesh.new()
 	torch.top_radius = 0.022; torch.bottom_radius = 0.018; torch.height = 0.2
 	var tm := _mi(torch, _mat(Color(0.08, 0.08, 0.09), 0.35, 0.6), Vector3(0.22, 1.11, -0.47), _me)
@@ -584,14 +529,6 @@ func _build_me() -> void:
 	bounce.shadow_enabled = false
 	bounce.position = Vector3(0.05, 1.35, -0.75)
 	_me.add_child(bounce)
-	# legs and shoes
-	for lx in [-0.1, 0.1]:
-		var leg := CapsuleMesh.new()
-		leg.radius = 0.075; leg.height = 0.86
-		_mi(leg, pants, Vector3(lx, 0.47, 0.0), _me).layers = L_ME
-		var sh := BoxMesh.new()
-		sh.size = Vector3(0.1, 0.08, 0.27)
-		_mi(sh, shoe, Vector3(lx, 0.04, -0.04), _me).layers = L_ME
 	for c in _me.get_children():
 		if c is GeometryInstance3D:
 			(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

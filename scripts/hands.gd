@@ -82,15 +82,22 @@ func _hand(side: float) -> Node3D:
 	wr.rotation.x = PI * 0.5
 	wr.scale = Vector3(0.75, 1.0, 1.0)
 	var arm := CylinderMesh.new()
-	arm.top_radius = 0.034; arm.bottom_radius = 0.044; arm.height = 0.34; arm.radial_segments = 14
+	arm.top_radius = 0.027; arm.bottom_radius = 0.036; arm.height = 0.34; arm.radial_segments = 14
 	# from the wrist back and steeply down, so it leaves through the bottom edge of the screen
 	var fwd := Vector3(side * 0.25, -0.75, 0.6).normalized()
 	var am := _mi(arm, _sleeve, Vector3(side * 0.004, -0.006, 0.07) + fwd * 0.17, h)
 	am.basis = Basis(Quaternion(Vector3.UP, fwd))
+	# no cuff (short sleeves): a wristwatch on the left wrist instead
 	var cuff := CylinderMesh.new()
-	cuff.top_radius = 0.034; cuff.bottom_radius = 0.035; cuff.height = 0.03; cuff.radial_segments = 14
-	var cm := _mi(cuff, _mat(Color(0.2, 0.22, 0.3), 0.9), Vector3(side * 0.006, -0.012, 0.085), h)
+	cuff.top_radius = 0.0285; cuff.bottom_radius = 0.0285; cuff.height = 0.016; cuff.radial_segments = 16
+	var cm := _mi(cuff, _mat(Color(0.12, 0.07, 0.04), 0.6), Vector3(side * 0.006, -0.008, 0.09), h)
 	cm.rotation.x = PI * 0.5 - 0.2
+	cm.scale = Vector3(0.82, 1.0, 1.0)
+	cm.visible = side < 0.0
+	var face := CylinderMesh.new()
+	face.top_radius = 0.014; face.bottom_radius = 0.014; face.height = 0.006; face.radial_segments = 16
+	var fm := _mi(face, _mat(Color(0.75, 0.74, 0.7), 0.2, 0.8), Vector3(side * 0.006, 0.016, 0.09), h)
+	fm.visible = side < 0.0
 	# four fingers stacked top to bottom, three joints each
 	var fs: Array = []
 	var lens := [[0.042, 0.026, 0.02], [0.046, 0.029, 0.021], [0.043, 0.027, 0.02], [0.034, 0.021, 0.018]]
@@ -146,9 +153,9 @@ func _curl(h: Node3D, grip: float, thumb: float) -> void:
 	c2.rotation = Vector3(0, side * thumb * 0.6, 0)
 
 func _ready() -> void:
-	_skin = _mat(Color(0.62, 0.45, 0.36), 0.62)
+	_skin = _mat(Color(0.66, 0.49, 0.39), 0.62)   # the same skin as the body in the mirror
 	_skin.subsurf_scatter_enabled = false
-	_sleeve = _mat(Color(0.075, 0.085, 0.12), 0.96)
+	_sleeve = _skin   # short-sleeved uniform shirt: the forearm is bare
 	right = _hand(1.0)
 	left = _hand(-1.0)
 	_curl(right, 0.2, 0.2)
