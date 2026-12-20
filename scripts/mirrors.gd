@@ -68,6 +68,11 @@ func _ready() -> void:
 	_sub.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_sub.msaa_3d = Viewport.MSAA_2X
 	_sub.positional_shadow_atlas_size = 2048
+	if OS.has_feature("web"):
+		# a browser: half the reflection's pixels, no extra smoothing, a small shadow map
+		res = 360
+		_sub.msaa_3d = Viewport.MSAA_DISABLED
+		_sub.positional_shadow_atlas_size = 512
 	add_child(_sub)
 	_cam = Camera3D.new()
 	_cam.cull_mask = 0xFFFFF & ~L_MIRROR & ~(1 << 17)   # nor the first-person hands (hands.gd)

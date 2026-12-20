@@ -5,6 +5,7 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 
 var mobile := false
+var web := OS.has_feature("web")   # in a browser: start light, everything still adjustable
 var v := {}
 
 func _init(is_mobile: bool) -> void:
@@ -18,11 +19,26 @@ func _init(is_mobile: bool) -> void:
 				v[k] = cf.get_value("s", k)
 		if old_ver < 6 and int(v.fps) == 60:
 			v.fps = 0   # build 6: high refresh screens run at their full rate unless the player caps it
-		if old_ver < 9 and mobile:
+		if old_ver < 9 and mobile and not web:
 			set_preset(2)   # build 28: the phone's 高 is full quality again
-	v.ver = 9
+		if old_ver < 10 and web:
+			# build 37: a browser that saved 高 before could not run it; start it light again
+			var w := defaults()
+			for k in ["quality", "shadows", "fog", "gi", "ssao", "reflections", "scale", "fps"]:
+				v[k] = w[k]
+	v.ver = 10
 
 func defaults() -> Dictionary:
+	if web:
+		# a browser (above all a phone's) shares the device with everything else open: low, a
+		# smaller picture and 30 frames a second, so it runs everywhere; 設定 can raise them
+		var w := _base()
+		w.quality = 0; w.shadows = false; w.fog = true; w.gi = false; w.ssao = false; w.reflections = false
+		w.scale = 0.6; w.fps = 30
+		return w
+	return _base()
+
+func _base() -> Dictionary:
 	var d := {
 		"quality": 2,                      # 0 low, 1 medium, 2 high: phones start on high as well
 		"scale": 1.0,                      # 3D render scale
@@ -34,7 +50,7 @@ func defaults() -> Dictionary:
 		"reflections": true,               # desktop only: SSR
 		"fps": 0,                          # 0 = as fast as the screen refreshes
 		"vsync": true,
-		"ver": 9,
+		"ver": 10,
 		"fov": 72.0,
 		"sens": 1.0,
 		"invert_y": false,
@@ -44,6 +60,7 @@ func defaults() -> Dictionary:
 		"subtitles": true,
 		"show_fps": false,                 # a frame-rate counter in the corner
 		"crashes": 0,                      # times in a row the game did not close normally (main.gd)
+		"fullscreen": false,               # browser and computer: the game fills the whole screen
 	}
 	return d
 
@@ -107,6 +124,12 @@ func apply(main: Node) -> void:
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("SFX"), _db(v.vol_sfx))
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Voice"), _db(v.vol_voice))
 	Engine.max_fps = int(v.fps)
+	if (web or not mobile) and DisplayServer.get_name() != "headless":
+		var want := DisplayServer.WINDOW_MODE_FULLSCREEN if bool(v.get("fullscreen", false)) else DisplayServer.WINDOW_MODE_WINDOWED
+		var now := DisplayServer.window_get_mode()
+		var full := now == DisplayServer.WINDOW_MODE_FULLSCREEN or now == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
+		if full != (want == DisplayServer.WINDOW_MODE_FULLSCREEN):
+			DisplayServer.window_set_mode(want)
 	if not mobile and DisplayServer.get_name() != "headless":
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if bool(v.get("vsync", true)) else DisplayServer.VSYNC_DISABLED)
 	if main == null or not main.is_inside_tree():

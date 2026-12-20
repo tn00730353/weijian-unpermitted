@@ -222,6 +222,9 @@ func _build_rows() -> void:
 		_toggle("vsync", "垂直同步")
 	_slider("fov", "視野", 55.0, 100.0, 1.0, func(x: float) -> String: return "%d°" % roundi(x))
 	_toggle("show_fps", "幀數（FPS）")
+	if settings.web or not m:
+		# in a browser: the page goes full screen (the browser asks to confirm; Esc leaves it)
+		_toggle("fullscreen", "瀏覽器全螢幕" if settings.web else "全螢幕")
 	_section("操作")
 	_slider("sens", "視角靈敏度", 0.3, 2.5, 0.05, func(x: float) -> String: return "%.2f" % x)
 	_toggle("invert_y", "上下反轉")
