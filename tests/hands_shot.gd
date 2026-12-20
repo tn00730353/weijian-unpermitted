@@ -60,6 +60,9 @@ func _initialize() -> void:
 	main.hud.touch_range = true
 	await secs(0.9)
 	await shot("hands_plan_range")
+	if OS.get_environment("HANDS_QUICK") != "":
+		quit()
+		return
 	main.hud.touch_range = false
 	main.hud.toggle_plan()
 	await secs(0.8)

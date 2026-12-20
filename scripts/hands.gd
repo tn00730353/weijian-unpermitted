@@ -82,23 +82,25 @@ func _hand(side: float) -> Node3D:
 	add_child(h)
 	# the forearm: carries straight on out of the wrist, then away under the bottom of the screen
 	var fwd := Vector3(side * 0.14, -0.2, 0.97).normalized()
-	# the model's wrist section (measured from its vertices): centre, 3.6 cm thick, 5.2 cm wide
-	var w0 := Vector3(side * 0.005, 0.0096, 0.05)
-	var w1 := w0 + Vector3(0, 0.002, 0.034)
-	var limb: Mesh = load("res://scripts/person.gd")._limb([[w0 - Vector3(0, 0, 0.03), 0.022], [w0, 0.026], [w1, 0.0292], [w1 + fwd * 0.12, 0.031], [w1 + fwd * 0.5, 0.038]], 20)
+	# the model's wrist section (measured from its vertices, z 0.05-0.07): centred at x = side*0.0087,
+	# y = 0.012, 3.75 cm thick (x) and 5.25 cm wide (y). The arm is a round limb squashed to 0.7 in x
+	# about the hand's origin, so its centre is set at x / 0.7 and it is made a millimetre fuller
+	# than the wrist all round: the wrist bone used to poke out of its side as a dark ridge.
+	var w0 := Vector3(side * 0.0087 / 0.7, 0.012, 0.05)
+	var w1 := w0 + Vector3(0, 0.001, 0.034)
+	var limb: Mesh = load("res://scripts/person.gd")._limb([[w0 - Vector3(0, 0, 0.03), 0.0235], [w0, 0.0278], [w1, 0.0296], [w1 + fwd * 0.12, 0.031], [w1 + fwd * 0.5, 0.038]], 24)
 	var am := _mi(limb, _sleeve, Vector3.ZERO, h)
 	am.scale = Vector3(0.7, 1.0, 1.0)
 	# no cuff (short sleeves): a wristwatch on the left wrist instead
 	var cuff := CylinderMesh.new()
-	cuff.top_radius = 0.0285; cuff.bottom_radius = 0.0285; cuff.height = 0.016; cuff.radial_segments = 16
-	var cm := _mi(cuff, _mat(Color(0.12, 0.07, 0.04), 0.6), Vector3(side * 0.0035, 0.0096, 0.075), h)
-	cm.position.x = side * 0.0035
+	cuff.top_radius = 0.033; cuff.bottom_radius = 0.033; cuff.height = 0.016; cuff.radial_segments = 16
+	var cm := _mi(cuff, _mat(Color(0.12, 0.07, 0.04), 0.6), Vector3(side * 0.0087, 0.012, 0.075), h)
 	cm.basis = Basis(Quaternion(Vector3.UP, Vector3.BACK))
-	cm.scale = Vector3(0.72, 1.0, 1.0)
+	cm.scale = Vector3(0.76, 1.0, 1.0)   # a strap 3-4 mm proud of the arm: closer, the two flicker through each other
 	cm.visible = side < 0.0
 	var face := CylinderMesh.new()
 	face.top_radius = 0.014; face.bottom_radius = 0.014; face.height = 0.006; face.radial_segments = 16
-	var fm := _mi(face, _mat(Color(0.75, 0.74, 0.7), 0.2, 0.8), Vector3(side * 0.024, 0.0096, 0.075), h)
+	var fm := _mi(face, _mat(Color(0.75, 0.74, 0.7), 0.2, 0.8), Vector3(side * 0.0087 + side * 0.0268, 0.012, 0.075), h)
 	fm.rotation.z = PI * 0.5   # on the back of the wrist
 	fm.visible = side < 0.0
 	# the hand itself: a modelled, skinned human hand (WebXR hand model, MIT) posed bone by bone
