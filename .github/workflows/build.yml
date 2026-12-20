@@ -84,7 +84,7 @@ jobs:
           sed -i 's/^          //' ~/.config/godot/editor_settings-4.6.tres
           cat ~/.config/godot/editor_settings-4.6.tres
 
-      - name: Make the voices (ZipVoice in each character's Kokoro voice for Mandarin, MMS Min Nan for the 台語 lines)
+      - name: Make the voices (ZipVoice in Taiwan Mandarin voices and readings, MMS Min Nan for the 台語 lines)
         continue-on-error: true
         run: |
           set -e
@@ -97,7 +97,8 @@ jobs:
           Z=sherpa-onnx-zipvoice-distill-int8-zh-en-emilia
           { curl -sSfL --retry 3 -o "$RUNNER_TEMP/zv.tar.bz2" "$R/tts-models/$Z.tar.bz2" \
             && tar xjf "$RUNNER_TEMP/zv.tar.bz2" -C "$RUNNER_TEMP" \
-            && curl -sSfL --retry 3 -o "$RUNNER_TEMP/$Z/vocos_24khz.onnx" "$R/vocoder-models/vocos_24khz.onnx"; } \
+            && curl -sSfL --retry 3 -o "$RUNNER_TEMP/$Z/vocos_24khz.onnx" "$R/vocoder-models/vocos_24khz.onnx" \
+            && python3 tools/tw_lexicon.py "$RUNNER_TEMP/$Z/lexicon.txt"; } \
             || echo "::warning::no ZipVoice, Mandarin lines are spoken by Kokoro"
           A=sherpa-onnx-paraformer-zh-small-2024-03-09
           { curl -sSfL --retry 3 -o "$RUNNER_TEMP/asr.tar.bz2" "$R/asr-models/$A.tar.bz2" \

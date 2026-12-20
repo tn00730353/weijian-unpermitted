@@ -434,37 +434,56 @@ func _standing_fan(s: int, x: float, o: float, z0: float, seed_: int) -> void:
 	world.cyl("PaintRed", at.call(8.0, 0.0, 0.0), at.call(8.6, 0.0, 0.0), 0.022, 10, 0)   # the maker's badge
 	world.col_box(L_WORLD, G(x - 18, UY(s, o - 18), z0).min(G(x + 18, UY(s, o + 18), z0 + 140)), G(x - 18, UY(s, o - 18), z0).max(G(x + 18, UY(s, o + 18), z0 + 140)))
 
-## A hanging piece of cloth: the quad top-a, top-b, bottom-b, bottom-a (plan x, height above z0 in cm)
-## in the vertical plane at plan y = y, rippled in soft folds that deepen toward the hem, both sides drawn.
-## With side set, the cloth hangs across the room instead: its plane is plan x = y, and the
-## Vector2s are (o, height) on that side of the building.
-func _cloth(key: String, ta: Vector2, tb: Vector2, ba: Vector2, bb: Vector2, y: float, z0: float, folds: int, side: int = 0) -> void:
-	var nx := maxi(folds * 2, 2)
-	var nz := 6
-	var grid: Array = []
-	for j in nz + 1:
-		var v := float(j) / nz
-		var row: Array = []
-		for i in nx + 1:
-			var u := float(i) / nx
-			var top := ta.lerp(tb, u)
-			var bot := ba.lerp(bb, u)
-			var q := top.lerp(bot, v)
-			var dep := sin(u * PI * folds) * (0.6 + 1.6 * v) + sin(u * PI) * 0.8 * v
-			row.append(G(q.x, y + dep, z0 + q.y) if side == 0 else G(y + dep, UY(side, q.x), z0 + q.y))
-		grid.append(row)
-	for j in nz:
-		for i in nx:
-			var a: Vector3 = grid[j][i]; var b: Vector3 = grid[j][i + 1]
-			var c: Vector3 = grid[j + 1][i + 1]; var d: Vector3 = grid[j + 1][i]
-			var n := (b - a).cross(d - a).normalized()
-			var t := (b - a).normalized()
-			var u0 := float(i) / nx; var u1 := float(i + 1) / nx
-			var v0 := float(j) / nz; var v1 := float(j + 1) / nz
-			world.tri(key, a, b, c, n, t, Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1))
-			world.tri(key, a, c, d, n, t, Vector2(u0, v0), Vector2(u1, v1), Vector2(u0, v1))
-			world.tri(key, a, c, b, -n, t, Vector2(u0, v0), Vector2(u1, v1), Vector2(u1, v0))
-			world.tri(key, a, d, c, -n, t, Vector2(u0, v0), Vector2(u0, v1), Vector2(u1, v1))
+## Real laundry: garments cut from pattern pieces and hung with Blender's cloth simulation
+## (tools/make_clothes.py), each in its own fabric (Poly Haven, CC0). at is the support point in
+## world space (a hanger's apex, the middle of its bar, the line), along the direction of the bar
+## or line.
+const FABRICS := {
+	"jersey": ["cotton_jersey", 0.264],
+	"denim": ["denim_fabric_03", 0.271],
+	"slacks": ["poly_wool_herringbone", 0.27],
+	"terry": ["terry_cloth", 0.367],
+}
+var _fabric_mats := {}
+
+func garment(file: String, at: Vector3, along: Vector3, fabric: String, tint: Color) -> Node3D:
+	var path := "res://assets/clothes/%s.glb" % file
+	if not ResourceLoader.exists(path):
+		return null
+	var ps := load(path) as PackedScene
+	if ps == null:
+		return null
+	var inst := ps.instantiate() as Node3D
+	var x := along.normalized()
+	inst.transform = Transform3D(Basis(x, Vector3.UP, x.cross(Vector3.UP)), at)
+	var key := "%s %s" % [fabric, tint.to_html()]
+	if not _fabric_mats.has(key):
+		var f: Array = FABRICS[fabric]
+		var m := StandardMaterial3D.new()
+		var base := "res://assets/clothes/tex/%s_" % f[0]
+		m.albedo_texture = load(base + "diff.jpg")
+		m.albedo_color = tint
+		m.normal_enabled = true
+		m.normal_texture = load(base + "nor.jpg")
+		m.roughness_texture = load(base + "rough.jpg")
+		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+		m.uv1_scale = Vector3.ONE / float(f[1])
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED   # the inside of a sleeve or a towel's back
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		_fabric_mats[key] = m
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var g := mi as MeshInstance3D
+		g.material_override = _fabric_mats[key]
+		g.visibility_range_end = 18.0 if mobile else 40.0
+	add_child(inst)
+	return inst
+
+## Colours that were on Kaohsiung washing lines: white vests, faded blues, a pink, an olive.
+func _cloth_tint(r: RandomNumberGenerator, trousers: bool) -> Color:
+	if trousers:
+		return [Color(1, 1, 1), Color(0.78, 0.8, 0.85), Color(0.55, 0.55, 0.6), Color(0.9, 0.86, 0.78)][r.randi() % 4]
+	return [Color(1, 1, 1), Color(0.6, 0.75, 1.0), Color(1.0, 0.7, 0.75), Color(0.72, 0.8, 0.55),
+			Color(0.95, 0.9, 0.7), Color(0.45, 0.5, 0.7)][r.randi() % 6]
 
 func add_plan(f: int, ax: float, ay: float, bxx: float, byy: float) -> void:
 	if f < 0:
@@ -2076,29 +2095,21 @@ func _clothes_rack(s: int, x0: float, x1: float, o: float, z0: float, r: RandomN
 		cy("Chrome", x, UY(s, o), z0, x, UY(s, o), z0 + 150, 1.2, 0, null, 8)
 		cy("Chrome", x, UY(s, o - 22), z0 + 1, x, UY(s, o + 22), z0 + 1, 1.2, 0, null, 8)
 	cy("Chrome", x0, UY(s, o), z0 + 150, x1, UY(s, o), z0 + 150, 1.0, 0, null, 8)
-	var cols := ["PaintWhite", "CurtainBlue", "Fabric", "PlasticPink", "CurtainGreen", "Black"]
 	var n := 5 + r.randi() % 3
 	for k in n:
 		var x := x0 + 12 + (x1 - x0 - 24) * k / float(n - 1)
-		var c: String = cols[r.randi() % cols.size()]
 		# a wire hanger: hook over the rail, two shoulders, the bottom bar
 		var zh := z0 + 140.0
 		cy("Steel", x, UY(s, o), z0 + 150, x, UY(s, o), zh + 6, 0.35, 0, null, 4)
 		cy("Steel", x, UY(s, o), zh + 6, x, UY(s, o - 20), zh, 0.35, 0, null, 4)
 		cy("Steel", x, UY(s, o), zh + 6, x, UY(s, o + 20), zh, 0.35, 0, null, 4)
 		cy("Steel", x, UY(s, o - 20), zh, x, UY(s, o + 20), zh, 0.35, 0, null, 4)
-		var lean := r.randf_range(-1.5, 1.5)
+		var along := G(0, s, 0).normalized()   # the hanger spans across the rail
 		if k % 3 == 2:
-			# trousers folded over the bar: both legs hang from it, a little apart
-			for sgn in [-1.0, 1.0]:
-				_cloth(c, Vector2(o + sgn * 1.0, zh + 1 - z0), Vector2(o + sgn * 16.0, zh + 1 - z0), Vector2(o + sgn * 2.0 + lean, 72), Vector2(o + sgn * 15.0 + lean, 74), x + sgn * 1.2, z0, 3, s)
+			# trousers folded over the hanger's bottom bar, both halves hanging
+			garment("trousers_bar_%d" % (k % 2), G(x, UY(s, o), zh), along, ["denim", "slacks"][r.randi() % 2], _cloth_tint(r, true))
 		else:
-			# a shirt on the hanger: shoulders following the wire, body falling straight, short sleeves
-			_cloth(c, Vector2(o - 19, zh - 1 - z0), Vector2(o + 19, zh - 1 - z0), Vector2(o - 17 + lean, 82), Vector2(o + 17 + lean, 82), x, z0, 5, s)
-			_cloth(c, Vector2(o - 5, zh + 4 - z0), Vector2(o + 5, zh + 4 - z0), Vector2(o - 19, zh - 1 - z0), Vector2(o + 19, zh - 1 - z0), x + 0.3, z0, 2, s)
-			for sgn in [-1.0, 1.0]:
-				_cloth(c, Vector2(o + sgn * 18, zh - 2 - z0), Vector2(o + sgn * 19, zh - 16 - z0), Vector2(o + sgn * 25, zh - 8 - z0), Vector2(o + sgn * 27, zh - 20 - z0), x + 0.5, z0, 1, s)
-			ubx("Black" if c != "Black" else "PaintWhite", s, x - 1.2, x + 1.2, o - 4, o + 4, zh + 2, zh + 4.5, 0)   # collar tag
+			garment("shirt_hanger_%d" % (r.randi() % 2), G(x, UY(s, o), zh + 6), along, "jersey", _cloth_tint(r, false))
 	world.col_box(L_WORLD, G(x0, UY(s, o - 25), z0).min(G(x1, UY(s, o + 25), z0 + 150)), G(x0, UY(s, o - 25), z0).max(G(x1, UY(s, o + 25), z0 + 150)))
 
 ## A tower of see-through plastic drawers.
@@ -2524,26 +2535,25 @@ func build_roof() -> void:
 	cy("Iron", 120, UY(ys, 120), rz, 120, UY(ys, 120), rz + 180, 2.5)
 	cy("Iron", 520, UY(ys, 120), rz, 520, UY(ys, 120), rz + 180, 2.5)
 	cy("Rubber", 120, UY(ys, 120), rz + 178, 520, UY(ys, 120), rz + 178, 0.6)
-	# laundry pegged on the line: soft cloth with folds, hanging a little crooked from two pegs
-	var lc := ["PaintWhite", "CurtainBlue", "Fabric", "PlasticPink", "CurtainGreen", "White"]
+	# laundry on the line: cloth-simulated towels, shirts pegged by the hem, trousers by the waist
 	var yl := UY(ys, 120)
+	var lr := RandomNumberGenerator.new()
+	lr.seed = 7177
 	for k in 6:
 		var cx := 160.0 + k * 60.0
-		var c: String = lc[k]
-		var tilt := (k % 2) * 2.0 - 1.0
-		if k % 3 == 1:   # a towel folded over the line: both halves hang
-			_cloth(c, Vector2(cx - 22, 177.5), Vector2(cx + 22, 177.5), Vector2(cx - 22, 112 + tilt * 3), Vector2(cx + 22, 112 - tilt * 3), yl - 0.8, rz, 7)
-			_cloth(c, Vector2(cx - 22, 177.5), Vector2(cx + 22, 177.5), Vector2(cx - 21, 128), Vector2(cx + 21, 129), yl + 0.8, rz, 7)
-		elif k % 3 == 2:   # trousers by the waistband, legs apart
-			_cloth(c, Vector2(cx - 17, 177), Vector2(cx - 1, 177), Vector2(cx - 18, 94 + tilt * 2), Vector2(cx - 4, 96), yl, rz, 4)
-			_cloth(c, Vector2(cx + 1, 177), Vector2(cx + 17, 177), Vector2(cx + 4, 96), Vector2(cx + 18, 94 - tilt * 2), yl, rz, 4)
-			_cloth(c, Vector2(cx - 17, 177.5), Vector2(cx + 17, 177.5), Vector2(cx - 17, 168), Vector2(cx + 17, 168), yl - 0.6, rz, 6)
-		else:   # a shirt by its hem, upside down the way it is pegged, sleeves hanging
-			_cloth(c, Vector2(cx - 19, 177), Vector2(cx + 19, 177), Vector2(cx - 17, 120 + tilt * 2), Vector2(cx + 17, 120 - tilt * 2), yl, rz, 8)
-			for sgn in [-1.0, 1.0]:
-				_cloth(c, Vector2(cx + sgn * 17, 128), Vector2(cx + sgn * 17, 142), Vector2(cx + sgn * 25, 122), Vector2(cx + sgn * 26, 136), yl + 0.4, rz, 2)
-		for sgn in [-1.0, 1.0]:
-			bx("PlasticRed" if k % 2 == 0 else "PlasticBlue", cx + sgn * 14 - 1, cx + sgn * 14 + 1, UY(ys, 118.6), UY(ys, 121.4), rz + 172, rz + 182, 0)   # clothes pegs
+		var at := G(cx, yl, rz + 178)
+		var peg_x: Array = [-14.0, 14.0]
+		if k % 3 == 1:   # a towel folded over the line
+			garment("towel_line_%d" % (k % 2), at, G(1, 0, 0).normalized(), "terry", _cloth_tint(lr, false))
+			peg_x = [0.0]
+		elif k % 3 == 2:
+			garment("trousers_peg_%d" % (k % 2), at, G(1, 0, 0).normalized(), ["denim", "slacks"][k % 2], _cloth_tint(lr, true))
+			peg_x = [-17.0, 17.0]
+		else:
+			garment("shirt_peg_%d" % (k % 2), at, G(1, 0, 0).normalized(), "jersey", _cloth_tint(lr, false))
+			peg_x = [-15.0, 15.0]
+		for px: float in peg_x:
+			bx("PlasticRed" if k % 2 == 0 else "PlasticBlue", cx + px - 1, cx + px + 1, UY(ys, 118.6), UY(ys, 121.4), rz + 172, rz + 182, 0)   # clothes pegs
 	for k in 5:
 		pot_plant(60.0 + k * 55.0, UY(ys, UW - 45), rz)
 	cy("Steel", 470, UY(ys, 340), rz, 470, UY(ys, 340), rz + 70, 24)   # 金爐 burn can

@@ -400,9 +400,24 @@ def main():
             if px.ndim > 1:
                 px = px.mean(axis=1)
             own[k] = (trim(px, pr, 0.05), pr, zv_text(zh_text(txt)))
+    # Taiwan Mandarin: a speaker with "prompt" takes its voice (and with it the Taiwanese way of
+    # saying things: no 兒化, flat ㄓㄔㄕ, the neutral tones a Taiwanese speaker uses) from a clip in
+    # voice_prompts/ instead of a Kokoro voice, which speaks the mainland standard
+    if zv:
+        for k, sp in speakers.items():
+            pp = sp.get("prompt")
+            if k in own or not pp:
+                continue
+            wav = os.path.join(ROOT, pp[0])
+            if os.path.exists(wav):
+                px, pr = sf.read(wav, dtype="float32")
+                if px.ndim > 1:
+                    px = px.mean(axis=1)
+                own[k] = (trim(px, pr, 0.05), pr, zv_text(zh_text(pp[1])))
+                print("%s: voice from %s" % (k, pp[0]))
     speakers_only = set(os.environ.get("VOICE_SPEAKERS", "").split(",")) - {""}
     global OUT
-    if own:
+    if os.environ.get("VOICE_PROMPTS"):
         OUT = REC
         os.makedirs(OUT, exist_ok=True)
     os.makedirs(OUT, exist_ok=True)
@@ -424,7 +439,7 @@ def main():
             global PROMPT
             px, pr, PROMPT = own[line["speaker"]]
             x, err = render_zip(zv, asr, (px, pr), zh_text(line["text"]), float(sp.get("kspeed", 1.0)))
-            info = "zh, ZipVoice from a recording, %d misheard" % err
+            info = "zh, ZipVoice in the voice of %s, %d misheard" % (speakers[line["speaker"]].get("prompt", ["a recording"])[0], err)
             text = line["text"]
         elif line.get("lang") == "nan" and line.get("poj") and nan:
             x, spread = render_taigi(nan, line["poj"], float(sp.get("speed", 1.0)))
