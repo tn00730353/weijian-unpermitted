@@ -40,6 +40,7 @@ var player: Node3D = null
 var sounds := {}
 var scares: Node = null
 var saver: Node = null             # the 稽查日誌 save points (save_game.gd)
+var things: Node = null            # every other thing in the flats answers 互動 (things.gd)
 var eggs: Node = null              # easter eggs, memory fragments and the five endings (eggs.gd)
 var shrines: Array = []            # {host, burner, right, fwd, idx}: burner in host space
 var growth_rects: Array = []       # [x0, x1, o0, o1, side] per rooftop module
@@ -176,6 +177,8 @@ func prop(name: String, x0: float, x1: float, y0: float, y1: float, z0: float, f
 		world.col_box(L_WORLD, bb.position + Vector3(0.02, 0.0, 0.02), bb.end - Vector3(0.02, 0.0, 0.02))
 	inst.set_meta("top", bb.end.y * 100.0)
 	placed_props.append({"name": name, "bb": bb, "node": inst})
+	if things:
+		things.add(name, bb, inst)
 	var small := bb.size.length() < 0.8
 	for mi in inst.find_children("*", "GeometryInstance3D", true, false):
 		var g := mi as GeometryInstance3D
@@ -206,6 +209,11 @@ func _solid(inst: Node3D) -> void:
 			var bb: AABB = e.bb
 			world.col_box(L_WORLD, bb.position + Vector3(0.02, 0.0, 0.02), bb.end - Vector3(0.02, 0.0, 0.02))
 			return
+
+## Something built here in code (not a model) that 互動 still answers: two plan-space corners.
+func _thing(kind: String, a: Vector3, b: Vector3) -> void:
+	if things:
+		things.add(kind, AABB(a.min(b), (a - b).abs()))
 
 ## Where to set something down on a placed prop: its top, or fallback when it wasn't placed.
 func top_of(inst: Node3D, fallback: float) -> float:
@@ -260,6 +268,7 @@ func decal(tex_name: String, x: float, y: float, z: float, out: Vector3, w: floa
 ## a sole and a footbed layer, a strap arched over the instep. Its own RNG, so the level's
 ## layout draws stay the same.
 func slippers(x: float, y: float, z: float, yaw: float) -> void:
+	_thing("slippers", G(x - 20, y - 20, z), G(x + 20, y + 20, z + 8))
 	var r := RandomNumberGenerator.new()
 	r.seed = hash(Vector3(x, y, z))
 	if r.randf() < 0.18 and prop("Boots", x - 16, x + 16, y - 16, y + 16, z, Vector2(cos(yaw), sin(yaw)), 34, false, 1.0):
@@ -342,6 +351,7 @@ func _extrude(key: String, ring: Array, c: Vector2, z0: float, z1: float) -> voi
 
 ## Potted plant in a cut-down plastic bucket, the stairwell kind.
 func pot_plant(x: float, y: float, z: float) -> void:
+	_thing("plant", G(x - 18, y - 18, z), G(x + 18, y + 18, z + 80))
 	# a tapered plastic pot with a rim, soil, and a 虎尾蘭 (snake plant): stiff flat blades,
 	# the plant every stairwell in Taiwan has
 	var pk: String = ["PlasticRed", "PlasticBlue", "White"][rng.randi() % 3]
@@ -382,6 +392,7 @@ func _blade(base: Vector3, up: Vector3, side: Vector3, length: float, width: flo
 
 ## 電風扇: a round base, a pole, the motor, three blades in a wire cage, turned a little toward the room.
 func _standing_fan(s: int, x: float, o: float, z0: float, seed_: int) -> void:
+	_thing("fan", G(x - 22, UY(s, o - 22), z0), G(x + 22, UY(s, o + 22), z0 + 135))
 	var body := "PlasticBlue" if seed_ % 2 == 0 else "PaintWhite"
 	cy("White", x, UY(s, o), z0, x, UY(s, o), z0 + 3, 17, L_WORLD, null, 16)
 	cy(body, x, UY(s, o), z0 + 3, x, UY(s, o), z0 + 7, 10, 0, null, 14)
@@ -476,6 +487,10 @@ func garment(file: String, at: Vector3, along: Vector3, fabric: String, tint: Co
 		g.material_override = _fabric_mats[key]
 		g.visibility_range_end = 18.0 if mobile else 40.0
 	add_child(inst)
+	if things:
+		var gb := _scene_aabb(inst, inst.transform)
+		if gb.size != Vector3.ZERO:
+			things.add("garment", gb, inst)
 	return inst
 
 ## Colours that were on Kaohsiung washing lines: white vests, faded blues, a pink, an olive.
@@ -858,6 +873,9 @@ func add_door(key: String, hx: float, hy: float, hz: float, closed_yaw: float, w
 # ------------------------------------------------------------------------------------------
 
 func build(is_mobile: bool) -> void:
+	things = preload("res://scripts/things.gd").new()
+	things.building = self
+	add_child(things)
 	mobile = is_mobile
 	# Doors and lights animate every frame; only the debris (rigid bodies) is interpolated.
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -1178,17 +1196,21 @@ func build_facade_and_arcade() -> void:
 	# door plate and a 抓漏 sticker on the entrance columns
 	qd("Doorplate", -0.6, UY(1, 0), 190, 40, 20, 180)
 	qd("PosterLeak", -0.6, UY(-1, 0), 150, 40, 15, 180)
-	# electricity meters on the stairwell front wall
-	# two old kWh meters on a wooden board, a black conduit up from each into the ceiling
-	bx("Wood", 285, 288, -148, -70, 118, 200)
+	# electricity meters on the stairwell front wall: two old kWh meters one above the other on a
+	# wooden board fixed to the solid pier beside the stair door (the door is y -110..110), a black
+	# conduit from each up the wall into the arcade ceiling
+	bx("Wood", 285, 288, -147, -113, 112, 238)
 	for k in 2:
-		var y0 := -142.0 + k * 38.0
-		bx("Iron", 279, 285, y0, y0 + 28, 134, 180)
-		qd("Meter", 278.8, y0 + 14, 157, 26, 44, 180)
-		bx("Glass", 277.6, 278.2, y0 + 3, y0 + 25, 149, 174, 0)
-		cy("Black", 282, y0 + 14, 180, 282, y0 + 14, FH - 15, 1.3)
-		cy("Black", 282, y0 + 8, 134, 282, y0 + 8, 112, 0.6)
-		cy("Black", 282, y0 + 20, 134, 282, y0 + 20, 112, 0.6)
+		var zb := 120.0 + k * 58.0
+		var yc := -130.0
+		bx("Iron", 279, 285, yc - 14, yc + 14, zb, zb + 46)
+		qd("Meter", 278.8, yc, zb + 23, 26, 44, 180)
+		bx("Glass", 277.6, 278.2, yc - 11, yc + 11, zb + 15, zb + 40, 0)
+		# the lower meter's conduit runs up beside the upper one
+		var yk := yc + (11.0 if k == 0 else -6.0)
+		cy("Black", 282 if k == 1 else 286.5, yk, zb + 46, 282 if k == 1 else 286.5, yk, FH - 15, 1.3)
+		cy("Black", 282, yc - 6, zb, 282, yc - 6, zb - 8, 0.6)
+		cy("Black", 282, yc + 6, zb, 282, yc + 6, zb - 8, 0.6)
 	tube(150, 0, FH - 27, 0.2)
 	# scooters parked in the arcade
 	for sy in [UY(1, 110), UY(1, 190), UY(1, 270), UY(-1, 330)]:
@@ -1642,6 +1664,7 @@ func build_furniture(f: int, s: int, t: int) -> void:
 	# crooked on 2F), and the screen is a real surface the TV eggs can switch on
 	var tv_z := z0 + 66.0
 	ubx("RedWood", s, 120, 260, 16, 58, z0 + 10, z0 + 66)
+	_thing("Console", G(118, UY(s, 14), z0), G(262, UY(s, 60), z0 + 66))
 	ubx("RedWood", s, 118, 262, 14, 60, z0 + 63, z0 + 66)
 	for lx in [124.0, 252.0]:
 		for lo in [19.0, 51.0]:
@@ -1664,7 +1687,8 @@ func build_furniture(f: int, s: int, t: int) -> void:
 	if t != 1:
 		uprop("Vase", s, 392, 410, UW - 36, UW - 16, z0 + 132, -1, 0, 30, false)
 	if (f + s) % 2 == 1:
-		uprop("Cassette", s, 230, 258, 18, 50, z0 + 0.5, 0, 1, 18, false, 1.0)
+		# on the cabinet top beside the set (not on the floor under it: the cabinet is solid there)
+		uprop("Cassette", s, 226, 256, 20, 50, tv_z, 0, 1, 18, false, 1.0)
 	_standing_fan(s, 80, 40, z0, f + s)
 	# the table in the middle of the room: what it is says who lived here
 	# (with the type-1 partition, that corner is the sealed room: nothing of theirs goes in it)
@@ -1798,6 +1822,7 @@ func build_furniture(f: int, s: int, t: int) -> void:
 ## on the counter. Its own RNG, so the level's other draws are unchanged.
 ## A row of upright books between two ends, square to the wall, with a brick of a dictionary lying flat.
 func _book_row(s: int, x0: float, x1: float, o0: float, o1: float, z: float, seed_: int) -> void:
+	_thing("books", G(x0, UY(s, o0), z), G(x1, UY(s, o1), z + 26))
 	var r := RandomNumberGenerator.new()
 	r.seed = seed_ * 31 + 5
 	var keys := ["RedWood", "PlasticBlue", "PaintRed", "CurtainGreen", "Paper", "WoodDark", "Linen", "PlasticYellow"]
@@ -1824,7 +1849,7 @@ func _floor_items(f: int, s: int, t: int, z0: float, hh: int = -1) -> void:
 		["Bucket", 1272.0, 1306.0, 142.0, 176.0, 0.0, 30.0, 0.35],
 		["Tins", 1452.0, 1486.0, UW - 62.0, UW - 22.0, 86.0, 14.0, 0.6],
 		["Kettle", 1274.0, 1298.0, UW - 60.0, UW - 26.0, 86.0, 26.0, 0.5],
-		["SprayCans", 40.0, 70.0, 20.0, 46.0, 0.0, 22.0, 0.15],
+		["SprayCans", 22.0, 48.0, 18.0, 44.0, 0.0, 22.0, 0.15],
 	]
 	for q in spots:
 		if r.randf() > float(q[7]):

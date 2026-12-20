@@ -122,9 +122,16 @@ func _hand(side: float) -> Node3D:
 	return h
 
 ## grip 0 = open flat hand, 1 = a fist round something thick.
-func _curl(h: Node3D, grip: float, thumb: float) -> void:
+func _curl(h: Node3D, grip: float, thumb: float, instant: bool = false) -> void:
 	var d: Dictionary = _fingers[h]
 	var sk: Skeleton3D = d.sk
+	# fingers close round a grip and open again over a fifth of a second, not in one frame
+	if not instant and d.has("g"):
+		var k_s := 1.0 - exp(-11.0 * get_process_delta_time())
+		grip = lerpf(float(d.g), grip, k_s)
+		thumb = lerpf(float(d.t), thumb, k_s)
+	d["g"] = grip
+	d["t"] = thumb
 	var spread := [0.0, 0.0, 0.05, 0.12]
 	var k := 0
 	for f in ["index-finger", "middle-finger", "ring-finger", "pinky-finger"]:
@@ -158,8 +165,8 @@ func _ready() -> void:
 	_sleeve = _skin   # short-sleeved uniform shirt: the forearm is bare
 	right = _hand(1.0)
 	left = _hand(-1.0)
-	_curl(right, 0.2, 0.2)
-	_curl(left, 0.2, 0.2)
+	_curl(right, 0.2, 0.2, true)
+	_curl(left, 0.2, 0.2, true)
 	_build_rangefinder()
 	_build_can()
 	_build_sheet()
@@ -357,7 +364,7 @@ func _update_handoff(dt: float, sway: Vector3) -> bool:
 	else:
 		var hn: Node3D = right if pocket_hand == "R" else left
 		_approach(hn, _vest.position + Vector3(0.0, 0.06, -0.03), Vector3(0.6, 0.0, 0.0), dt, 16.0)
-	if _ho_t >= 0.24 and torch_hand != _ho_to:
+	if _ho_t >= 0.32 and torch_hand != _ho_to:
 		_place_torch(_ho_to)
 	# the torch settles into its new grip
 	var want_local := Vector3.ZERO
@@ -367,7 +374,7 @@ func _update_handoff(dt: float, sway: Vector3) -> bool:
 		"L": want_local = Vector3(-TORCH_R.x, TORCH_R.y, TORCH_R.z)
 		_: want_rot = Vector3(-1.2, 0.0, 0.0)
 	_approach(torch, want_local, want_rot, dt, 18.0)
-	if _ho_t >= 0.5:
+	if _ho_t >= 0.62:
 		_ho_t = -1.0
 		torch.position = want_local
 		torch.rotation = want_rot
@@ -414,12 +421,35 @@ func throw_blocks(blocks: Array, finals: Array, at: Vector3, done: Callable) -> 
 func throwing() -> bool:
 	return _jiao_t >= 0.0
 
+## Move a hand (or what it holds) toward a pose like an arm does: a critically damped spring, so
+## it sets off gently, travels, and slows into place without a jolt at the start or an overshoot
+## at the end (the old exponential chase jumped to full speed on the first frame). rate keeps its
+## old meaning: higher is quicker.
+var _spring := {}   # node -> [linear velocity, angular velocity]
+
 func _approach(n: Node3D, pos: Vector3, rot: Vector3, dt: float, rate: float) -> void:
-	var k := 1.0 - exp(-rate * dt)
-	n.position = n.position.lerp(pos, k)
-	var q0 := n.quaternion
+	var w := rate * 0.75
+	var st: Array = _spring.get(n, [Vector3.ZERO, Vector3.ZERO])
+	var v: Vector3 = st[0]
+	var av: Vector3 = st[1]
 	var q1 := Quaternion.from_euler(rot)
-	n.quaternion = q0.slerp(q1, k)
+	# small steps, so a long frame (a hitch while loading) cannot make the spring overshoot
+	var left_t := minf(dt, 0.1)
+	while left_t > 0.0:
+		var h := minf(left_t, 1.0 / 120.0)
+		left_t -= h
+		v += ((pos - n.position) * w * w - v * 2.0 * w) * h
+		n.position += v * h
+		var dq := (q1 * n.quaternion.inverse()).normalized()
+		if dq.w < 0.0:
+			dq = -dq
+		var ang := dq.get_angle()
+		var err := dq.get_axis() * ang if ang > 1e-5 else Vector3.ZERO
+		av += (err * w * w - av * 2.0 * w) * h
+		var a_len := av.length() * h
+		if a_len > 1e-7:
+			n.quaternion = (Quaternion(av.normalized(), a_len) * n.quaternion).normalized()
+	_spring[n] = [v, av]
 
 func _process(dt: float) -> void:
 	if player == null:
@@ -484,7 +514,7 @@ func _process(dt: float) -> void:
 				rr = Vector3(0.08, 0.05, 0.0)
 			elif plan:
 				# the other edge of the drawing
-				rp = sheet.transform * Vector3(0.165, -0.08, 0.03)
+				rp = sheet.transform * Vector3(0.165, -0.16, 0.03)   # the lower corner, clear of the drawing
 				rr = Vector3(0.55, 0.3, -0.25)
 	if want == _item and not busy_r:
 		_approach(right, rp + sway, rr, dt, 12.0)
@@ -513,7 +543,7 @@ func _process(dt: float) -> void:
 		lp = Vector3(-0.13, -0.17, -0.33)
 		lr = Vector3(0.08, -0.05, 0.0)
 	if _plan_w > 0.01:
-		var edge: Vector3 = sheet.transform * Vector3(-0.155, -0.06, 0.025)
+		var edge: Vector3 = sheet.transform * Vector3(-0.16, -0.16, 0.025)   # the lower corner, clear of the drawing
 		lp = REST_L.lerp(edge + Vector3(-0.01, 0, 0.02), e)
 		lr = Vector3(0.55, -0.3, 0.25) * e
 	if not busy_l:

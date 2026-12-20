@@ -606,6 +606,7 @@ func set_fear(f: float) -> void:
 	vig_mat.set_shader_parameter("fear", f)
 
 var _safe_poll := 0.0
+var _sub_top := false
 
 func _process(dt: float) -> void:
 	if fps_label:
@@ -643,7 +644,24 @@ func _process(dt: float) -> void:
 		plan_view.queue_redraw()
 	_update_range()
 	_update_tutorial(dt)
-	crosshair.visible = started and not _ending
+	crosshair.visible = started and not _ending and not plan_view.visible
+	# with the drawing held up, the words move off it: subtitles go to the top of the screen and
+	# the 互動 hint waits until the drawing is lowered
+	var plan_up := plan_view.visible
+	if plan_up != _sub_top:
+		_sub_top = plan_up
+		if plan_up:
+			sub_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+			_offsets(sub_label, Vector2(-560, 60), Vector2(1120, 90))
+			# the range reading too: it sat across the bottom of the drawing
+			range_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+			_offsets(range_label, Vector2(-450, 150), Vector2(900, 40))
+		else:
+			range_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+			_offsets(range_label, Vector2(-450, -150), Vector2(900, 40))
+			sub_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+			_offsets(sub_label, Vector2(-560, -250 if touch_ui else -210), Vector2(1120, 90))
+	use_hint.visible = not plan_up
 	_hint_t -= dt
 	if _hint_t <= 0.0:
 		_hint_t = 0.1
@@ -842,18 +860,22 @@ class PlanView extends Control:
 			draw_rect(r.grow(14), Color(0.78, 0.8, 0.74, 0.94))
 			draw_rect(r.grow(14), Color(0.15, 0.2, 0.35, 0.9), false, 2.0)
 		# plan coordinates: Godot x in [-6, 6], z in [-18, 0]. The drawing turns with you, the way
-		# you'd hold a map: where you face is up, and you are near the middle of the sheet.
-		var sx := r.size.x / 13.0
-		var sz := r.size.y / 19.0
-		var s := minf(sx, sz) * 1.15
+		# you'd hold a map (where you face is up), and the whole floor always fits on the sheet:
+		# the scale is worked out from the turned outline, so nothing is ever cut off.
 		var pp: Vector3 = p.global_position
 		var fwd: Vector3 = -p.global_transform.basis.z
 		var dir := Vector2(fwd.x, fwd.z).normalized()
 		var th := -PI * 0.5 - atan2(-dir.y, dir.x)
-		var centre := r.position + Vector2(r.size.x * 0.5, r.size.y * 0.58)
+		var lo := Vector2(INF, INF)
+		var hi := Vector2(-INF, -INF)
+		for corner: Vector2 in [Vector2(-6.4, 0.6), Vector2(6.4, 0.6), Vector2(6.4, -18.4), Vector2(-6.4, -18.4)]:
+			var q := Vector2(corner.x - 0.0, -(corner.y + 9.0)).rotated(th)
+			lo = lo.min(q)
+			hi = hi.max(q)
+		var s := minf(r.size.x / (hi.x - lo.x), r.size.y / (hi.y - lo.y))
+		var centre := r.get_center() - (lo + hi) * 0.5 * s
 		var to_screen := func(v: Vector2) -> Vector2:
-			var m := Vector2(v.x - pp.x, -(v.y - pp.z)) * s
-			return centre + m.rotated(th)
+			return centre + (Vector2(v.x, -(v.y + 9.0)) * s).rotated(th)
 		var ink := Color(0.1, 0.16, 0.42, 0.95)
 		for seg in b.plan_for(f):
 			var c2: Array = _clip(to_screen.call(seg[1]), to_screen.call(seg[2]), r)
@@ -880,13 +902,14 @@ class PlanView extends Control:
 			var mk: Dictionary = b.eggs.plan_mark_for(f)
 			if not mk.is_empty() and r.has_point(to_screen.call(mk.pos)):
 				_red_figure(to_screen.call(mk.pos), s)
-		# you: a red arrow, always pointing up the sheet
-		var me: Vector2 = centre
+		# you: a red arrow where you stand, always pointing up the sheet
+		var me: Vector2 = to_screen.call(Vector2(pp.x, pp.z))
 		var red := Color(0.85, 0.1, 0.05)
 		draw_colored_polygon(PackedVector2Array([me + Vector2(0, -16), me + Vector2(10, 10), me + Vector2(0, 4), me + Vector2(-10, 10)]), red)
 		# which way the street is, in the corner
-		var st_pt: Vector2 = to_screen.call(Vector2(pp.x, pp.z + 10.0))
-		var st_dir := (st_pt - centre).normalized()
+		var st_a: Vector2 = to_screen.call(Vector2(0.0, 10.0))
+		var st_b: Vector2 = to_screen.call(Vector2(0.0, 0.0))
+		var st_dir := (st_a - st_b).normalized()
 		var cc := r.position + Vector2(r.size.x - 34, 34)
 		draw_arc(cc, 24, 0, TAU, 28, Color(ink, 0.6), 2.0)
 		draw_line(cc, cc + st_dir * 20.0, ink, 3.0)

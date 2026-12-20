@@ -45,6 +45,8 @@ func _initialize() -> void:
 	views["roof_b"] = [b.G(200, b.UY(1, 250), rz0 + 170), b.G(600, b.UY(1, 330), rz0 + 40)]
 	views["roof_shack"] = [b.G(420, b.UY(1, 200), rz0 + 160), b.G(600, b.UY(1, 190), rz0 + 100)]
 	views["roof_growth"] = [b.G(700, b.UY(-1, 430), rz0 + 170), b.G(950, b.UY(-1, 290), rz0 + 100)]
+	views["meter"] = [b.G(170, -60, 165), b.G(285, -110, 155)]
+	views["meter_far"] = [b.G(60, 60, 170), b.G(290, -110, 140)]
 	views["roof_line"] = [b.G(330, b.UY(1, 300), rz0 + 150), b.G(330, b.UY(1, 120), rz0 + 140)]
 	for f in [1, 2, 3]:
 		for sd in [-1, 1]:

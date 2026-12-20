@@ -228,11 +228,27 @@ func open() -> void:
 	if frozen or building == null:
 		return
 	var h := _ray(2.2, 1 | 2)
-	if h.is_empty():
-		return
-	var r = building.interact(h.collider)
-	if r is String and r != "":
-		_say(r, 2.5)
+	if not h.is_empty():
+		var r = building.interact(h.collider)
+		if r is String and r != "":
+			_say(r, 2.5)
+			return
+		if r != null:
+			return
+	# no door or story thing: the furniture and everything else in the flats
+	var it := _thing(h)
+	if not it.is_empty():
+		var line: String = building.things.use(it)
+		if line != "":
+			_say(line, 3.2)
+
+## The ordinary thing (things.gd) in the line of sight, not behind whatever the ray hit.
+func _thing(h: Dictionary) -> Dictionary:
+	if building == null or building.things == null:
+		return {}
+	var from := cam.global_position
+	var wall_d: float = from.distance_to(h.position) if not h.is_empty() else INF
+	return building.things.pick(from, -cam.global_transform.basis.z, 2.2, wall_d)
 
 const USE_NAMES := {"mailbox": "信箱", "intercom": "對講機", "meter": "水表", "peephole": "門上的貓眼",
 	"newspaper": "舊報紙", "photo": "全家福", "tablet": "神主牌", "roofmirror": "鏡子",
@@ -244,7 +260,8 @@ func use_hint() -> String:
 		return ""
 	var h := _ray(2.2, 1 | 2)
 	if h.is_empty() or h.collider == null:
-		return ""
+		var t0 := _thing(h)
+		return building.things.hint(t0) if not t0.is_empty() else ""
 	var c: Object = h.collider
 	for k in ["egg", "scare"]:
 		if c.has_meta(k):
@@ -254,7 +271,8 @@ func use_hint() -> String:
 	if c.has_meta("door"):
 		var d: Dictionary = building.doors[c.get_meta("door")]
 		return ("關上" if d.open else "打開") + ("鐵門" if d.gate else "門")
-	return ""
+	var t := _thing(h)
+	return building.things.hint(t) if not t.is_empty() else ""
 
 ## 蹲 on phones: one tap down, one tap up.
 func toggle_crouch() -> void:
