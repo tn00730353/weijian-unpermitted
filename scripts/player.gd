@@ -83,10 +83,13 @@ func _ready() -> void:
 	flash = SpotLight3D.new()
 	flash.position = Vector3(0.18, -0.16, -0.05)
 	flash.light_color = Color(1.0, 0.93, 0.8)
-	flash.light_energy = 5.5
+	flash.light_energy = FLASH_E
 	flash.spot_range = 20.0
-	flash.spot_angle = 24.0
-	flash.spot_angle_attenuation = 0.7
+	# a real torch: a hot middle, the reflector's brighter ring round it and a soft dim spill out
+	# to the edge (not one flat disc with a hard rim), from a picture of the beam (_beam_tex)
+	flash.spot_angle = 36.0
+	flash.spot_angle_attenuation = 1.0
+	flash.light_projector = _beam_tex()
 	flash.spot_attenuation = 1.2
 	flash.shadow_enabled = true
 	flash.shadow_bias = 0.04
@@ -393,13 +396,32 @@ func _step_up(before: Vector3, want: Vector3) -> void:
 func current_floor() -> int:
 	return _last_floor
 
+const FLASH_E := 6.5
+
+## The torch's beam as the projector picture: brightness across the cone, 0 at the middle and 1 at
+## the rim of spot_angle. A bright middle to about a third, a faint bright ring where the reflector focuses,
+## then the spill falling off smoothly to nothing, a touch warmer as it fades.
+static func _beam_tex() -> ImageTexture:
+	var n := 128
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var r := Vector2(x + 0.5 - n * 0.5, y + 0.5 - n * 0.5).length() / (n * 0.5)
+			var hot := 1.0 - smoothstep(0.34, 0.6, r) * 0.65
+			var ring := exp(-pow((r - 0.5) / 0.06, 2.0)) * 0.1
+			var spill := 1.0 - smoothstep(0.55, 1.0, r)
+			var v := clampf(minf(hot, 1.0) * spill + ring, 0.0, 1.0)
+			var warm := smoothstep(0.3, 0.9, r)
+			img.set_pixel(x, y, Color(v, v * (1.0 - 0.06 * warm), v * (1.0 - 0.16 * warm)))
+	return ImageTexture.create_from_image(img)
+
 # ------------------------------------------------------------------------------------------
 # flashlight + rangefinder
 # ------------------------------------------------------------------------------------------
 
 func _update_tools(dt: float) -> void:
 	# flashlight: brown-outs when the resident is close
-	var e := 5.5 if flashlight_on else 0.0
+	var e := FLASH_E if flashlight_on else 0.0
 	if flashlight_on and fear > 0.35:
 		_flash_flicker -= dt
 		if _flash_flicker <= 0.0:

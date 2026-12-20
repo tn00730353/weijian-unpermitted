@@ -48,6 +48,12 @@ var dawn_hold := false
 var dawn_rate := 1.0 / 14.0
 var debris: Array = []
 var _shadow_budget := 18
+## On phones the room lights near you get their shadows as you walk (the few nearest), so a lamp
+## lights its own room and not the one through the wall, at the cost of a handful of shadow maps.
+const NEAR_SHADOWS := 3
+const L_PROP := 1 << 16   # placed models on phones: the torch and lamps shadow them, the moon does not
+var _near_shadow: Array = []
+var _near_t := 0.0
 var _spray_tex: Texture2D = null
 var mahjong_at := Vector3.INF     # where the tiles are heard (3F); the dialogue fires once when you get close
 var _mahjong_said := false
@@ -604,6 +610,8 @@ func omni(pos: Vector3, color: Color, energy: float, rng_m: float, shadows: bool
 		l.omni_range = rng_m * 0.8
 		l.omni_attenuation = 1.8
 	l.set_meta("shadow_wanted", shadows)
+	if shadows and mobile:
+		_near_shadow.append(l)
 	l.light_volumetric_fog_energy = 1.5
 	(parent if parent else self).add_child(l)
 	if chaos > 0.0 or glow_mat:
@@ -786,7 +794,9 @@ func local_prop(parent: Node3D, name: String, pos: Vector3, fwd: Vector3, size_m
 	for mi in inst.find_children("*", "GeometryInstance3D", true, false):
 		var g := mi as GeometryInstance3D
 		g.visibility_range_end = 14.0 if mobile else 40.0
-		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if mobile else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if mobile:
+			g.layers = L_PROP
 	props_placed += 1
 	return inst
 
@@ -3049,9 +3059,34 @@ func _process(dt: float) -> void:
 		l.light_energy = fl.base * k
 		if fl.glow:
 			fl.glow.emission_energy_multiplier = fl.glow_base * k
+	if mobile and player != null and not _near_shadow.is_empty():
+		_near_t -= dt
+		if _near_t <= 0.0:
+			_near_t = 0.3
+			_update_near_shadows(player.global_position)
 	if finished and dawn < 1.0 and not dawn_hold:
 		dawn = minf(1.0, dawn + dt * dawn_rate)
 	_ambient_events(dt)
+
+func _update_near_shadows(at: Vector3) -> void:
+	var near: Array = []
+	for l: OmniLight3D in _near_shadow:
+		if not is_instance_valid(l) or not l.is_visible_in_tree():
+			continue
+		var d := l.global_position.distance_to(at)
+		# another floor counts as far: the slab is between
+		d += absf(l.global_position.y - at.y - 1.2) * 2.0
+		if d < l.omni_range + 4.0:
+			near.append([d, l])
+	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var on := {}
+	for i in mini(NEAR_SHADOWS, near.size()):
+		on[near[i][1]] = true
+	for l: OmniLight3D in _near_shadow:
+		if is_instance_valid(l):
+			var want: bool = on.has(l)
+			if l.shadow_enabled != want:
+				l.shadow_enabled = want
 
 ## Now and then: a scooter down 永泰街, a dog streets away, a knock from inside the wall.
 func _ambient_events(dt: float) -> void:

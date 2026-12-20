@@ -182,6 +182,9 @@ func _setup_input(touch_ui: bool) -> void:
 		jm.axis_value = pair[2]
 		InputMap.action_add_event(pair[0], jm)
 
+func _amb() -> float:
+	return 0.4 if mobile else 0.55
+
 func _setup_environment() -> void:
 	env = Environment.new()
 	var sh := Shader.new()
@@ -195,7 +198,9 @@ func _setup_environment() -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_sky_contribution = 1.0
-	env.ambient_light_energy = 0.55
+	# the phone renderer has no GI or ambient occlusion to darken the rooms away from the windows,
+	# so less of the night sky reaches into them: otherwise every far wall is evenly grey-lit
+	env.ambient_light_energy = _amb()
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 0.9
@@ -233,8 +238,9 @@ func _setup_environment() -> void:
 		env.volumetric_fog_sky_affect = 0.25
 	else:
 		env.fog_enabled = true
-		env.fog_light_color = Color(0.07, 0.06, 0.06)
-		env.fog_density = 0.025
+		# a cool, near-black haze: the old brown one laid a muddy veil over every dark corner
+		env.fog_light_color = Color(0.02, 0.02, 0.024)
+		env.fog_density = 0.02
 		env.fog_sky_affect = 0.3
 		env.ssao_enabled = false
 	var we := WorldEnvironment.new()
@@ -251,6 +257,8 @@ func _setup_environment() -> void:
 	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if not mobile else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	moon.light_volumetric_fog_energy = 0.6
 	moon.shadow_blur = 1.5
+	if mobile:
+		moon.shadow_caster_mask = 0xFFFFFFFF & ~(1 << 16)   # not the placed models (building.L_PROP)
 	add_child(moon)
 
 	if not mobile:
@@ -270,7 +278,7 @@ func _process(dt: float) -> void:
 		moon.light_energy = lerpf(0.32, 1.6, d)
 		moon.light_color = Color(0.62, 0.72, 1.0).lerp(Color(1.0, 0.78, 0.6), d)
 		moon.rotation_degrees.x = lerpf(-38.0, -14.0, d)
-		env.ambient_light_energy = lerpf(0.55, 1.4, d)
+		env.ambient_light_energy = lerpf(_amb(), 1.4, d)
 		if not mobile:
 			env.volumetric_fog_density = lerpf(0.022, 0.012, d)
 			env.volumetric_fog_albedo = Color(0.75, 0.72, 0.68).lerp(Color(1.0, 0.85, 0.75), d)
