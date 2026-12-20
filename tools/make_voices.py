@@ -48,6 +48,9 @@ OUT = os.path.join(ROOT, "voice")
 # To make them: VOICE_PROMPTS=prompts.json VOICE_SPEAKERS=主任,旁白 python3 tools/make_voices.py ...
 # where prompts.json is {"主任": ["boss.wav", "what the clip says"], ...}; they are written to voice_rec/.
 REC = os.path.join(ROOT, "voice_rec")
+# Lines spoken by Fish Audio voices (tools/fish_voices.py, run where there is a key) are kept in
+# voice_fish/ and copied as they are
+FISH = os.path.join(ROOT, "voice_fish")
 RATE = 24000
 
 
@@ -427,6 +430,13 @@ def main():
             continue
         sp = speakers.get(line["speaker"], {})
         if speakers_only and line["speaker"] not in speakers_only:
+            continue
+        fish = os.path.join(FISH, line["id"] + ".wav")
+        if not os.environ.get("VOICE_PROMPTS") and os.path.exists(fish):
+            x, _ = sf.read(fish, dtype="float32")
+            write(line["id"], x)
+            made += 1
+            print("  %s  %.1fs  Fish Audio voice (voice_fish/)" % (line["id"], x.size / RATE))
             continue
         rec = os.path.join(REC, line["id"] + ".wav")
         if not own and sp.get("recorded") and os.path.exists(rec):

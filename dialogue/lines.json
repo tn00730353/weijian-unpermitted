@@ -9,7 +9,11 @@
    "prompt": [
     "voice_prompts/boss_tw.wav",
     "在密碼學中，加密是將明文資訊改變為難以讀取的密文內容。"
-   ]
+   ],
+   "fish": {
+    "ref": "56b50b77d4f24299b5472fce122e314d",
+    "name": "2025.6.17-9-中年男-台湾腔 (fish.audio public library)"
+   }
   },
   "住戶": {
    "speed": 0.9,
@@ -25,7 +29,11 @@
    "prompt": [
     "voice_prompts/narrator_tw.wav",
     "在密碼學中，加密是將明文資訊改變為難以讀取的密文內容。"
-   ]
+   ],
+   "fish": {
+    "ref": "f133a3f5cd284b7bb4792c1a5627a2cc",
+    "name": "台灣女2 (fish.audio public library)"
+   }
   },
   "歐巴桑": {
    "speed": 1.0,
@@ -48,7 +56,11 @@
    "prompt": [
     "voice_prompts/radio_tw.wav",
     "在密碼學中，加密是將明文資訊改變為難以讀取的密文內容。"
-   ]
+   ],
+   "fish": {
+    "ref": "aa809e09d89845b6af65b2f3c87c87df",
+    "name": "艾利亞斯 (fish.audio public library)"
+   }
   }
  },
  "lines": [
