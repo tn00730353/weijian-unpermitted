@@ -92,12 +92,7 @@ func _ready() -> void:
 	if not mobile:
 		flash.light_projector = _beam_tex()
 	else:
-		# phones draw the beam without the projector picture (one less texture atlas in the light
-		# pass): the cone's own falloff makes the soft middle-bright beam instead (Godot: brightness
-		# = 1 - rim^a, so a < 1 is bright in the middle and fades well before the edge)
-		flash.spot_angle = 34.0
-		flash.spot_angle_attenuation = 0.5
-		_flash_e = FLASH_E * 1.15
+		set_beam(false)
 	flash.spot_attenuation = 1.2
 	flash.shadow_enabled = true
 	flash.shadow_bias = 0.04
@@ -406,6 +401,22 @@ func current_floor() -> int:
 
 const FLASH_E := 6.5
 var _flash_e := FLASH_E
+
+## The torch beam drawn from the projector picture (computers, and 極致 on a phone), or, without
+## it, from the cone's own falloff (Godot: brightness = 1 - rim^a, so a < 1 is bright in the
+## middle and fades well before the edge): one less texture atlas in a phone's light pass.
+func set_beam(projector: bool) -> void:
+	if projector:
+		if flash.light_projector == null:
+			flash.light_projector = _beam_tex()
+		flash.spot_angle = 36.0
+		flash.spot_angle_attenuation = 1.0
+		_flash_e = FLASH_E
+	else:
+		flash.light_projector = null
+		flash.spot_angle = 34.0
+		flash.spot_angle_attenuation = 0.5
+		_flash_e = FLASH_E * 1.15
 
 ## The torch's beam as the projector picture: brightness across the cone, 0 at the middle and 1 at
 ## the rim of spot_angle. A bright middle to about a third, a faint bright ring where the reflector focuses,

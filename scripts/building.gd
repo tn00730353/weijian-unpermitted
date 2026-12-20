@@ -51,8 +51,9 @@ var _shadow_budget := 18
 ## On phones the room lights near you get their shadows as you walk (the two nearest), so a lamp
 ## lights its own room and not the one through the wall. Settings can switch it off (safe mode
 ## after a crash, or shadows off), and it changes a light's shadow only when the pick really moves.
-const NEAR_SHADOWS := 2
+var near_shadows := 2          # 極致 on a phone: 3
 var near_shadows_on := true
+var _ultra := false
 var _near_shadow: Array = []
 var _near_t := 0.0
 var _spray_tex: Texture2D = null
@@ -3069,6 +3070,22 @@ func _process(dt: float) -> void:
 		dawn = minf(1.0, dawn + dt * dawn_rate)
 	_ambient_events(dt)
 
+## 極致 (the phone's top quality, a choice in 設定): the placed models cast shadows too and one more
+## lamp near you gets its shadow. Heavier on the GPU, so it is not the default on a phone.
+func set_ultra(on: bool) -> void:
+	near_shadows = 3 if on else 2
+	if on == _ultra or not mobile:
+		_ultra = on
+		return
+	_ultra = on
+	for e in placed_props:
+		var n = e.node
+		if n == null or not is_instance_valid(n):
+			continue
+		for g in (n as Node).find_children("*", "GeometryInstance3D", true, false):
+			(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_near_t = 0.0
+
 func _update_near_shadows(at: Vector3) -> void:
 	var near: Array = []
 	if near_shadows_on:
@@ -3085,7 +3102,7 @@ func _update_near_shadows(at: Vector3) -> void:
 				near.append([d, l])
 		near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	var on := {}
-	for i in mini(NEAR_SHADOWS, near.size()):
+	for i in mini(near_shadows, near.size()):
 		on[near[i][1]] = true
 	for l: OmniLight3D in _near_shadow:
 		if is_instance_valid(l):

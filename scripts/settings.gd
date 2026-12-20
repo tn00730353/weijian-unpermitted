@@ -63,7 +63,9 @@ func set_preset(q: int) -> void:
 		1:
 			v.shadows = true; v.fog = true; v.gi = false; v.ssao = true; v.reflections = false
 			v.scale = 0.72 if mobile else 1.0
-		2:
+		2, 3:
+			# 3 is 極致 on a phone (models' shadows, one more lamp shadow, the torch's beam picture);
+			# on a computer 高 already has all of it
 			v.shadows = true; v.fog = true; v.gi = true; v.ssao = true; v.reflections = true
 			v.scale = 1.0
 
@@ -125,7 +127,7 @@ func apply(main: Node) -> void:
 			env.ssr_enabled = bool(v.reflections)
 			env.glow_enabled = int(v.quality) > 0
 	if mobile:
-		vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][int(v.quality)]
+		vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_4X][int(v.quality)]
 	else:
 		vp.use_taa = int(v.quality) > 0
 		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if int(v.quality) == 0 else Viewport.SCREEN_SPACE_AA_DISABLED
@@ -141,13 +143,18 @@ func apply(main: Node) -> void:
 		if not l.has_meta("built_shadow"):
 			l.set_meta("built_shadow", l.shadow_enabled)
 		var want: bool = l.get_meta("built_shadow")
-		if l == main.player.flash and mobile and int(v.quality) == 2:
+		if l == main.player.flash and mobile and int(v.quality) >= 2:
 			want = true
 		l.shadow_enabled = want and bool(v.shadows)
 	# after a crash on a phone the heaviest things go first: the moving lamp shadows, then 4x MSAA
 	var crashed := int(v.get("crashes", 0))
 	if main.building:
 		main.building.near_shadows_on = bool(v.shadows) and int(v.quality) >= 1 and not (mobile and crashed >= 1)
+	var ultra := mobile and int(v.quality) == 3 and bool(v.shadows)
+	if main.building:
+		main.building.set_ultra(ultra)
+	if mobile and main.player and main.player.flash:
+		main.player.set_beam(ultra)
 	if mobile and crashed >= 2:
 		vp.msaa_3d = Viewport.MSAA_2X if int(v.quality) > 0 else Viewport.MSAA_DISABLED
 	if main.player:

@@ -363,6 +363,11 @@ func _build_title() -> void:
 		row.add_child(b)
 	var go := _label("點「開始」，或點畫面任何地方" if touch_ui else "點滑鼠或按空白鍵開始", 20, Color(1, 1, 1), box)
 	go.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# who made it, at the foot of the title, inside the safe area
+	var by := _label("遊戲製作　Dylan Liao", 18, Color(0.78, 0.74, 0.66), title_layer)
+	by.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	by.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_offsets(by, Vector2(-300, -64), Vector2(600, 30))
 	var tw := create_tween().set_loops()
 	tw.tween_property(go, "modulate:a", 0.25, 0.9)
 	tw.tween_property(go, "modulate:a", 1.0, 0.9)

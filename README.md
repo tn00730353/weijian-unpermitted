@@ -125,6 +125,10 @@ Mac 版用 Forward+ 算繪：即時全域光照（SDFGI）、體積霧、螢幕�
 - `tests/screens_test.gd`：4:3、16:9、20:9、21:9 加假瀏海，檢查文字和按鈕都在安全範圍內。
 - `tests/shots.gd`：拍幾張關卡畫面，打包時附在 Release 的 `shots.zip`。
 
+## 製作
+
+遊戲製作：Dylan Liao
+
 ## 授權
 
 - 程式、自製貼圖和合成音效都是這個專案自己做的。

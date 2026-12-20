@@ -194,6 +194,8 @@ const RUN_FLAG := "user://running.flag"
 func _crash_check() -> void:
 	if FileAccess.file_exists(RUN_FLAG):
 		settings.v.crashes = mini(int(settings.v.get("crashes", 0)) + 1, 3)
+		if mobile and int(settings.v.quality) == 3:
+			settings.set_preset(2)   # 極致 was too much for this phone: back to 高
 		print("違建: the last run did not close normally (%d in a row)" % settings.v.crashes)
 	settings.save()
 	_set_running(true)

@@ -2075,7 +2075,7 @@ func _card(kind: String, title: String, line: String, fade: float = 1.2) -> void
 	_end_title.text = title
 	_end_line.text = line
 	var touch: bool = building.player and building.player.hud and building.player.hud.touch_ui
-	_end_hint.text = "已達成結局 %d／5\n\n%s" % [got, "點一下畫面回到標題" if touch else "按任意鍵回到標題"]
+	_end_hint.text = "已達成結局 %d／5\n\n遊戲製作　Dylan Liao\n\n%s" % [got, "點一下畫面回到標題" if touch else "按任意鍵回到標題"]
 	if _end_seal:
 		_end_seal.queue_free()
 	_end_seal = FolkUI.Seal.new(title.replace("《", "").replace("》", "").left(4), 84, 0.1)

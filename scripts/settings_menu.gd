@@ -204,7 +204,11 @@ func _pct(x: float) -> String:
 func _build_rows() -> void:
 	var m := settings.mobile
 	_section("畫面")
-	_choice("quality", "畫質", ["低", "中", "高"], [0, 1, 2], _on_preset)
+	if m:
+		# 極致: the furniture casts shadows and the torch has its full beam; heavier on the phone
+		_choice("quality", "畫質", ["低", "中", "高", "極致"], [0, 1, 2, 3], _on_preset)
+	else:
+		_choice("quality", "畫質", ["低", "中", "高"], [0, 1, 2], _on_preset)
 	_slider("scale", "解析度", 0.5, 1.0, 0.05, _pct)
 	_slider("brightness", "亮度", -1.0, 1.0, 0.05, func(x: float) -> String: return "%+d" % roundi(x * 10.0))
 	_toggle("shadows", "陰影")
