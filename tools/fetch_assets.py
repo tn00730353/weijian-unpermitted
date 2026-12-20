@@ -28,7 +28,7 @@ HD = os.path.join(ROOT, "hd")
 IMPORT_PARAMS = """[params]
 
 compress/mode=2
-compress/high_quality=false
+compress/high_quality={hq}
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
@@ -98,10 +98,20 @@ def save(path, data):
         f.write(data)
 
 
-def write_import(path, normal):
+def write_import(path, normal, hq=False):
     with open(path + ".import", "w") as f:
         f.write('[remap]\n\nimporter="texture"\ntype="CompressedTexture2D"\n\n')
-        f.write(IMPORT_PARAMS.format(nm=1 if normal else 0))
+        f.write(IMPORT_PARAMS.format(nm=1 if normal else 0, hq="true" if hq else "false"))
+
+
+def model_imports(folder):
+    """The models' own textures: GPU-compressed at high quality (ASTC 4x4 on phones, BPTC on
+    computers) with mipmaps. Left to the defaults they were imported lossless and uncompressed,
+    about 2.8 GB of video memory for the furniture alone, more than a phone can spare."""
+    for dirpath, _dirs, files in os.walk(folder):
+        for fn in files:
+            if fn.lower().endswith((".jpg", ".jpeg", ".png")):
+                write_import(os.path.join(dirpath, fn), "_nor" in fn.lower(), hq=True)
 
 
 def fetch_texture(base, slot, res):
@@ -167,6 +177,7 @@ def fetch_model(name, slot, res):
             shutil.rmtree(folder, ignore_errors=True)
             continue
         save(os.path.join(folder, name + ".gltf"), main)
+        model_imports(folder)
         print("  + %s <- %s (%s)" % (name, asset_id, res))
         return {"id": asset_id, "file": "res://hd/models/%s/%s.gltf" % (name, name)}
     print("  x %s: nothing found" % name)
@@ -174,6 +185,9 @@ def fetch_model(name, slot, res):
 
 
 def main():
+    if "--imports-only" in sys.argv:
+        model_imports(os.path.join(HD, "models"))
+        return
     ap = argparse.ArgumentParser()
     ap.add_argument("--tex", default="2k")
     ap.add_argument("--model", default="1k")

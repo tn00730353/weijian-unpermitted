@@ -43,6 +43,7 @@ func defaults() -> Dictionary:
 		"vol_voice": 1.0,
 		"subtitles": true,
 		"show_fps": false,                 # a frame-rate counter in the corner
+		"crashes": 0,                      # times in a row the game did not close normally (main.gd)
 	}
 	return d
 
@@ -143,6 +144,12 @@ func apply(main: Node) -> void:
 		if l == main.player.flash and mobile and int(v.quality) == 2:
 			want = true
 		l.shadow_enabled = want and bool(v.shadows)
+	# after a crash on a phone the heaviest things go first: the moving lamp shadows, then 4x MSAA
+	var crashed := int(v.get("crashes", 0))
+	if main.building:
+		main.building.near_shadows_on = bool(v.shadows) and int(v.quality) >= 1 and not (mobile and crashed >= 1)
+	if mobile and crashed >= 2:
+		vp.msaa_3d = Viewport.MSAA_2X if int(v.quality) > 0 else Viewport.MSAA_DISABLED
 	if main.player:
 		main.player.cam.fov = float(v.fov)
 		main.player.sens_mult = float(v.sens)

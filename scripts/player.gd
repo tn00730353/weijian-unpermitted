@@ -83,13 +83,21 @@ func _ready() -> void:
 	flash = SpotLight3D.new()
 	flash.position = Vector3(0.18, -0.16, -0.05)
 	flash.light_color = Color(1.0, 0.93, 0.8)
-	flash.light_energy = FLASH_E
+	flash.light_energy = _flash_e
 	flash.spot_range = 20.0
 	# a real torch: a hot middle, the reflector's brighter ring round it and a soft dim spill out
 	# to the edge (not one flat disc with a hard rim), from a picture of the beam (_beam_tex)
 	flash.spot_angle = 36.0
 	flash.spot_angle_attenuation = 1.0
-	flash.light_projector = _beam_tex()
+	if not mobile:
+		flash.light_projector = _beam_tex()
+	else:
+		# phones draw the beam without the projector picture (one less texture atlas in the light
+		# pass): the cone's own falloff makes the soft middle-bright beam instead (Godot: brightness
+		# = 1 - rim^a, so a < 1 is bright in the middle and fades well before the edge)
+		flash.spot_angle = 34.0
+		flash.spot_angle_attenuation = 0.5
+		_flash_e = FLASH_E * 1.15
 	flash.spot_attenuation = 1.2
 	flash.shadow_enabled = true
 	flash.shadow_bias = 0.04
@@ -397,6 +405,7 @@ func current_floor() -> int:
 	return _last_floor
 
 const FLASH_E := 6.5
+var _flash_e := FLASH_E
 
 ## The torch's beam as the projector picture: brightness across the cone, 0 at the middle and 1 at
 ## the rim of spot_angle. A bright middle to about a third, a faint bright ring where the reflector focuses,
@@ -421,7 +430,7 @@ static func _beam_tex() -> ImageTexture:
 
 func _update_tools(dt: float) -> void:
 	# flashlight: brown-outs when the resident is close
-	var e := FLASH_E if flashlight_on else 0.0
+	var e := _flash_e if flashlight_on else 0.0
 	if flashlight_on and fear > 0.35:
 		_flash_flicker -= dt
 		if _flash_flicker <= 0.0:

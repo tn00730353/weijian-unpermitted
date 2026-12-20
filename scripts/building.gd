@@ -48,10 +48,11 @@ var dawn_hold := false
 var dawn_rate := 1.0 / 14.0
 var debris: Array = []
 var _shadow_budget := 18
-## On phones the room lights near you get their shadows as you walk (the few nearest), so a lamp
-## lights its own room and not the one through the wall, at the cost of a handful of shadow maps.
-const NEAR_SHADOWS := 3
-const L_PROP := 1 << 16   # placed models on phones: the torch and lamps shadow them, the moon does not
+## On phones the room lights near you get their shadows as you walk (the two nearest), so a lamp
+## lights its own room and not the one through the wall. Settings can switch it off (safe mode
+## after a crash, or shadows off), and it changes a light's shadow only when the pick really moves.
+const NEAR_SHADOWS := 2
+var near_shadows_on := true
 var _near_shadow: Array = []
 var _near_t := 0.0
 var _spray_tex: Texture2D = null
@@ -794,9 +795,9 @@ func local_prop(parent: Node3D, name: String, pos: Vector3, fwd: Vector3, size_m
 	for mi in inst.find_children("*", "GeometryInstance3D", true, false):
 		var g := mi as GeometryInstance3D
 		g.visibility_range_end = 14.0 if mobile else 40.0
-		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		if mobile:
-			g.layers = L_PROP
+		# phones: the models cast no shadows (the shadow passes of hundreds of detailed models were
+		# too much for a phone's GPU); the room itself still does
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if mobile else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	props_placed += 1
 	return inst
 
@@ -3062,7 +3063,7 @@ func _process(dt: float) -> void:
 	if mobile and player != null and not _near_shadow.is_empty():
 		_near_t -= dt
 		if _near_t <= 0.0:
-			_near_t = 0.3
+			_near_t = 0.5
 			_update_near_shadows(player.global_position)
 	if finished and dawn < 1.0 and not dawn_hold:
 		dawn = minf(1.0, dawn + dt * dawn_rate)
@@ -3070,15 +3071,19 @@ func _process(dt: float) -> void:
 
 func _update_near_shadows(at: Vector3) -> void:
 	var near: Array = []
-	for l: OmniLight3D in _near_shadow:
-		if not is_instance_valid(l) or not l.is_visible_in_tree():
-			continue
-		var d := l.global_position.distance_to(at)
-		# another floor counts as far: the slab is between
-		d += absf(l.global_position.y - at.y - 1.2) * 2.0
-		if d < l.omni_range + 4.0:
-			near.append([d, l])
-	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	if near_shadows_on:
+		for l: OmniLight3D in _near_shadow:
+			if not is_instance_valid(l) or not l.is_visible_in_tree():
+				continue
+			var d := l.global_position.distance_to(at)
+			# another floor counts as far: the slab is between
+			d += absf(l.global_position.y - at.y - 1.2) * 2.0
+			# a light that already has its shadow keeps it unless another is clearly nearer
+			if l.shadow_enabled:
+				d -= 1.0
+			if d < l.omni_range + 4.0:
+				near.append([d, l])
+		near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	var on := {}
 	for i in mini(NEAR_SHADOWS, near.size()):
 		on[near[i][1]] = true

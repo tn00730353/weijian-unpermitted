@@ -57,6 +57,7 @@ func _ready() -> void:
 	_setup_input(touch_ui)
 	GameSettings.ensure_buses()
 	settings = GameSettings.new(mobile)
+	_crash_check()
 	_setup_environment()
 
 	building = BuildingScript.new()
@@ -185,6 +186,37 @@ func _setup_input(touch_ui: bool) -> void:
 func _amb() -> float:
 	return 0.4 if mobile else 0.55
 
+## A flag file is there while the game runs and goes when it closes or goes to the background.
+## Found at start, the last run ended in a crash: count it, so settings can drop the heaviest
+## effects on a phone (settings.gd). A run that closes normally clears the count.
+const RUN_FLAG := "user://running.flag"
+
+func _crash_check() -> void:
+	if FileAccess.file_exists(RUN_FLAG):
+		settings.v.crashes = mini(int(settings.v.get("crashes", 0)) + 1, 3)
+		print("違建: the last run did not close normally (%d in a row)" % settings.v.crashes)
+	settings.save()
+	_set_running(true)
+
+func _set_running(on: bool) -> void:
+	if on:
+		var f := FileAccess.open(RUN_FLAG, FileAccess.WRITE)
+		if f:
+			f.store_string("1")
+	elif FileAccess.file_exists(RUN_FLAG):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(RUN_FLAG))
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_PREDELETE:
+			_set_running(false)
+			# a normal close after a good stretch of play: the crashes were something else
+			if settings and int(settings.v.get("crashes", 0)) > 0 and Time.get_ticks_msec() > 10 * 60 * 1000:
+				settings.v.crashes = 0
+				settings.save()
+		NOTIFICATION_APPLICATION_RESUMED:
+			_set_running(true)
+
 func _setup_environment() -> void:
 	env = Environment.new()
 	var sh := Shader.new()
@@ -257,8 +289,6 @@ func _setup_environment() -> void:
 	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if not mobile else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	moon.light_volumetric_fog_energy = 0.6
 	moon.shadow_blur = 1.5
-	if mobile:
-		moon.shadow_caster_mask = 0xFFFFFFFF & ~(1 << 16)   # not the placed models (building.L_PROP)
 	add_child(moon)
 
 	if not mobile:

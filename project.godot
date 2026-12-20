@@ -17,6 +17,12 @@ boot_splash/bg_color=Color(0, 0, 0, 1)
 boot_splash/show_image=true
 boot_splash/image="res://splash.png"
 
+[audio]
+
+; the web build mixes in the engine like the APK does: the browser's sample playback (the web
+; default) played none of the sounds made at run time, the voice buses or the 3D sounds
+general/default_playback_type.web=0
+
 [display]
 
 window/size/viewport_width=1600
