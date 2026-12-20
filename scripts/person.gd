@@ -237,14 +237,14 @@ static func _rb_pose(sk: Skeleton3D, relaxed: bool = false, live: Dictionary = {
 		aims[id.call(pre + "UpperArm")] = [id.call(pre + "Forearm"), elb - a0]
 		aims[id.call(pre + "Forearm")] = [id.call(pre + "Hand"), wri - elb]
 		aims[id.call(pre + "Hand")] = [id.call(pre + "Finger2"), live.get(sd + "_dir", wri - elb)]
-	if relaxed:                                 # both arms at the sides (the altar portraits)
+	if relaxed or live.has("r_down"):           # both arms at the sides (the altar portraits)
 		aims[id.call("Bip01 R UpperArm")] = [id.call("Bip01 R Forearm"), Vector3(-0.16, -1.0, 0.04)]
 		aims[id.call("Bip01 R Forearm")] = [id.call("Bip01 R Hand"), Vector3(-0.07, -1.0, 0.2)]
 		aims[id.call("Bip01 R Hand")] = [id.call("Bip01 R Finger2"), Vector3(-0.03, -1.0, 0.12)]
 	var curls := {}
 	for f in [1, 2, 3, 4]:
 		for seg in ["", "1", "2"]:
-			curls[id.call("Bip01 R Finger%d%s" % [f, seg])] = [-1.0, ([0.25, 0.35, 0.25] if relaxed else [1.25, 1.35, 0.9])[["", "1", "2"].find(seg)]]
+			curls[id.call("Bip01 R Finger%d%s" % [f, seg])] = [-1.0, ([0.25, 0.35, 0.25] if (relaxed or live.has("r_down")) else [1.25, 1.35, 0.9])[["", "1", "2"].find(seg)]]
 			curls[id.call("Bip01 L Finger%d%s" % [f, seg])] = [1.0, [0.25, 0.35, 0.25][["", "1", "2"].find(seg)]]
 			if live.has("r_curl"):
 				curls[id.call("Bip01 R Finger%d%s" % [f, seg])][1] *= float(live["r_curl"])

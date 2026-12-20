@@ -49,6 +49,7 @@ var _me: Node3D
 var _me_mark: MeshInstance3D
 var _me_torch: Node3D
 var _me_lens: StandardMaterial3D
+var _me_bounce: OmniLight3D
 var _me_head: Node3D
 var _me_sk: Skeleton3D
 var _me_mats: Array = []      # [first-person material, the mirror copy's]
@@ -569,6 +570,7 @@ func _build_me() -> void:
 	bounce.shadow_enabled = false
 	bounce.position = Vector3(0.05, 1.35, -0.75)
 	_me.add_child(bounce)
+	_me_bounce = bounce
 	for c in _me.get_children():
 		if c is GeometryInstance3D:
 			(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -634,15 +636,20 @@ func _update_me_pose(p: Node3D) -> void:
 	var live := {"pitch": clampf(p.pitch, -0.9, 0.9) * 0.75}
 	var person: GDScript = load("res://scripts/person.gd")
 	var th: String = h.torch_hand
-	if item != "" or plan or th == "R" or h._ho_t >= 0.0:
+	var ph: String = h.plan_hand
+	if item != "" or (plan and ph == "R") or th == "R" or h._ho_t >= 0.0:
 		live["r_wrist"] = inv * (h.right.global_transform * Vector3(0.005, 0.0096, 0.05))
 		live["r_dir"] = (inv.basis * (h.right.global_basis * Vector3(0, 0, -1))).normalized()
-		live["r_curl"] = 0.8
-	if plan or th == "L" or h._ho_t >= 0.0:
+		live["r_curl"] = 0.8 if (item != "" or th == "R") else 0.4
+	if (plan and ph == "L") or th == "L" or h._ho_t >= 0.0:
 		# the torch (or the drawing) in the left hand: it follows the first-person hand
 		live["l_wrist"] = inv * (h.left.global_transform * Vector3(-0.005, 0.0096, 0.05))
 		live["l_dir"] = (inv.basis * (h.left.global_basis * Vector3(0, 0, -1))).normalized()
 		live["l_curl"] = 1.0 if th == "L" else 0.4
+	if not live.has("r_wrist"):
+		live["r_down"] = true   # nothing in the right hand: it hangs at your side, not held up empty
+	# the torch's light on your own face only while it is on
+	_me_bounce.visible = p.flash != null and p.flash.visible
 	var _g: Array = person.pose_live(_me_sk, live)
 	# the torch itself is the first-person one, copied onto the mirror layer with the other items
 	_me_torch.visible = false

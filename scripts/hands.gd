@@ -30,7 +30,8 @@ var _paper_mat: StandardMaterial3D
 var _item := ""             # what the right hand holds now: "", "range", "spray"
 var torch: Node3D           # the flashlight, always in some hand (or clipped to the shirt)
 var torch_lens: MeshInstance3D
-var torch_hand := "L"       # "L", "R", or "vest" when both hands are full
+var torch_hand := "R"       # "R", "L", or "vest" (switched off, or both hands full)
+var plan_hand := "R"        # which hand holds the drawing while it is up
 var _vest: Node3D
 var _ho_t := -1.0           # a hand-off of the torch in progress
 var _ho_from := ""
@@ -91,18 +92,7 @@ func _hand(side: float) -> Node3D:
 	var limb: Mesh = load("res://scripts/person.gd")._limb([[w0 - Vector3(0, 0, 0.03), 0.0235], [w0, 0.0278], [w1, 0.0296], [w1 + fwd * 0.12, 0.031], [w1 + fwd * 0.5, 0.038]], 24)
 	var am := _mi(limb, _sleeve, Vector3.ZERO, h)
 	am.scale = Vector3(0.7, 1.0, 1.0)
-	# no cuff (short sleeves): a wristwatch on the left wrist instead
-	var cuff := CylinderMesh.new()
-	cuff.top_radius = 0.033; cuff.bottom_radius = 0.033; cuff.height = 0.016; cuff.radial_segments = 16
-	var cm := _mi(cuff, _mat(Color(0.12, 0.07, 0.04), 0.6), Vector3(side * 0.0087, 0.012, 0.075), h)
-	cm.basis = Basis(Quaternion(Vector3.UP, Vector3.BACK))
-	cm.scale = Vector3(0.76, 1.0, 1.0)   # a strap 3-4 mm proud of the arm: closer, the two flicker through each other
-	cm.visible = side < 0.0
-	var face := CylinderMesh.new()
-	face.top_radius = 0.014; face.bottom_radius = 0.014; face.height = 0.006; face.radial_segments = 16
-	var fm := _mi(face, _mat(Color(0.75, 0.74, 0.7), 0.2, 0.8), Vector3(side * 0.0087 + side * 0.0268, 0.012, 0.075), h)
-	fm.rotation.z = PI * 0.5   # on the back of the wrist
-	fm.visible = side < 0.0
+	# short sleeves and a bare wrist: the old wristwatch strap stood off the arm as a black band
 	# the hand itself: a modelled, skinned human hand (WebXR hand model, MIT) posed bone by bone
 	var model: Node3D = load("res://assets/hands/%s.glb" % ("right" if side > 0.0 else "left")).instantiate()
 	h.add_child(model)
@@ -327,20 +317,25 @@ func _build_torch() -> void:
 	_mi(sw, _mat(Color(0.6, 0.05, 0.03), 0.5), Vector3(0, 0.014, 0.0), torch)
 	for g in torch.find_children("*", "GeometryInstance3D", true, false):
 		(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	left.add_child(torch)
-	torch.position = Vector3(-TORCH_R.x, TORCH_R.y, TORCH_R.z)
+	right.add_child(torch)
+	torch.position = TORCH_R
 	_vest = Node3D.new()
 	add_child(_vest)
 	_vest.position = Vector3(0.09, -0.52, -0.12)
 
-## Where the torch should be: the left hand, unless the drawing is in it; then the right hand if
-## that is free; with both hands full it is clipped to the shirt pocket and lights from the chest.
-func _torch_want(plan: bool, want: String) -> String:
-	if not plan:
+## Right-handed: one thing in hand is always in the right hand. The torch, alone, is in the right;
+## take out something else (the rangefinder, the can, the drawing) and the torch goes over to the
+## left so the right takes the new thing. With the torch and two other things the torch is clipped
+## to the shirt pocket and lights from the chest; switched off, it is put away there.
+## tool: the right hand has (or is getting) the rangefinder or the can.
+func _torch_want(plan: bool, tool: bool) -> String:
+	if not player.flashlight_on:
+		return "vest"
+	if tool and plan:
+		return "vest"
+	if tool or plan:
 		return "L"
-	if want == "" and _item == "":
-		return "R"
-	return "vest"
+	return "R"
 
 func _torch_parent(h: String) -> Node3D:
 	return left if h == "L" else (right if h == "R" else _vest)
@@ -352,22 +347,31 @@ func _place_torch(h: String) -> void:
 	torch.global_transform = gt
 	torch_hand = h
 
-## Hands busy passing the torch: they meet in front of the chest (or one drops to the pocket),
-## the torch changes hands halfway, and both go on to where they were heading.
-func _update_handoff(dt: float, sway: Vector3) -> bool:
+## Hands busy passing the torch: they meet in front of the chest (or one goes to the pocket),
+## the torch changes hands halfway, and each hand is let go as soon as it has done its part, so
+## the right can already be bringing up the rangefinder while the left settles the torch.
+## Returns [right busy, left busy].
+const HO_SWAP := 0.24
+const HO_END := 0.46
+func _update_handoff(dt: float, sway: Vector3) -> Array:
 	if _ho_t < 0.0:
-		return false
+		return [false, false]
 	_ho_t += dt
 	var meet := _ho_from != "vest" and _ho_to != "vest"
-	var pocket_hand := _ho_to if _ho_from == "vest" else _ho_from
-	if meet:
-		_approach(right, Vector3(0.035, -0.2, -0.3) + sway * 0.4, Vector3(0.3, 0.2, 0.0), dt, 16.0)
-		_approach(left, Vector3(-0.035, -0.2, -0.3) + sway * 0.4, Vector3(0.3, -0.2, 0.0), dt, 16.0)
-	else:
-		var hn: Node3D = right if pocket_hand == "R" else left
-		_approach(hn, _vest.position + Vector3(0.0, 0.06, -0.03), Vector3(0.6, 0.0, 0.0), dt, 16.0)
-	if _ho_t >= 0.32 and torch_hand != _ho_to:
+	if _ho_t >= HO_SWAP and torch_hand != _ho_to:
 		_place_torch(_ho_to)
+	# a hand is busy while it still has the torch, or is the one taking it
+	var busy_r := torch_hand == "R" or _ho_to == "R"
+	var busy_l := torch_hand == "L" or _ho_to == "L"
+	if meet:
+		if busy_r:
+			_approach(right, Vector3(0.035, -0.2, -0.3) + sway * 0.4, Vector3(0.3, 0.2, 0.0), dt, 18.0)
+		if busy_l:
+			_approach(left, Vector3(-0.035, -0.2, -0.3) + sway * 0.4, Vector3(0.3, -0.2, 0.0), dt, 18.0)
+	elif _ho_t < HO_SWAP:
+		var pocket_hand := _ho_to if _ho_from == "vest" else _ho_from
+		var hn: Node3D = right if pocket_hand == "R" else left
+		_approach(hn, _vest.position + Vector3(0.0, 0.06, -0.03), Vector3(0.6, 0.0, 0.0), dt, 18.0)
 	# the torch settles into its new grip
 	var want_local := Vector3.ZERO
 	var want_rot := Vector3.ZERO
@@ -376,11 +380,15 @@ func _update_handoff(dt: float, sway: Vector3) -> bool:
 		"L": want_local = Vector3(-TORCH_R.x, TORCH_R.y, TORCH_R.z)
 		_: want_rot = Vector3(-1.2, 0.0, 0.0)
 	_approach(torch, want_local, want_rot, dt, 18.0)
-	if _ho_t >= 0.62:
+	# to or from the pocket: once the torch has changed places the hand goes on its way with it
+	if not meet and _ho_t >= HO_SWAP:
+		busy_r = false
+		busy_l = false
+	if _ho_t >= HO_END:
 		_ho_t = -1.0
 		torch.position = want_local
 		torch.rotation = want_rot
-	return true
+	return [busy_r, busy_l]
 
 ## The torch in hand, raised in front: where the flashlight beam comes from.
 func torch_tip() -> Vector3:
@@ -389,6 +397,10 @@ func torch_tip() -> Vector3:
 func set_plan_texture(t: Texture2D) -> void:
 	_paper_mat.albedo_texture = t
 	_paper_mat.albedo_color = Color(1, 1, 1)
+
+## How far the drawing is up, eased (0 down, 1 held up in front).
+func _plan_e() -> float:
+	return _plan_w * _plan_w * (3.0 - 2.0 * _plan_w)
 
 func plan_up() -> bool:
 	return hud != null and hud.plan_view != null and hud.plan_view.visible
@@ -473,16 +485,17 @@ func _process(dt: float) -> void:
 	elif player.ranging:
 		want = "range"
 	var plan := plan_up()
-	var tw := _torch_want(plan, want)
+	# the torch goes back to the right hand only once the right has put its tool away
+	var tool := want != "" or _item != ""
+	plan_hand = "L" if tool else "R"
+	var tw := _torch_want(plan, tool)
 	if tw != torch_hand and _ho_t < 0.0:
 		_ho_t = 0.0
 		_ho_from = torch_hand
 		_ho_to = tw
-	var busy_r := false
-	var busy_l := false
-	if _update_handoff(dt, sway):
-		busy_r = _ho_from == "R" or _ho_to == "R" or (_ho_from != "vest" and _ho_to != "vest")
-		busy_l = _ho_from == "L" or _ho_to == "L" or (_ho_from != "vest" and _ho_to != "vest")
+	var busy: Array = _update_handoff(dt, sway)
+	var busy_r: bool = busy[0]
+	var busy_l: bool = busy[1]
 	if busy_r:
 		pass
 	elif want != _item:
@@ -511,18 +524,20 @@ func _process(dt: float) -> void:
 				_spray_t = -1.0
 			_mist.emitting = _spray_t >= 0.32 and _spray_t < 0.9
 		"":
-			if torch_hand == "R":
-				rp = Vector3(0.13, -0.16, -0.34)
+			if _plan_w > 0.01 and plan_hand == "R" and torch_hand != "R":
+				# the drawing by its lower right corner, clear of what is drawn
+				rp = REST_R.lerp(sheet.transform * Vector3(0.165, -0.16, 0.03), _plan_e())
+				rr = Vector3(0.55, 0.3, -0.25) * _plan_e()
+			elif torch_hand == "R":
+				# the torch held low on the right, pointing where you look
+				rp = Vector3(0.13, -0.17, -0.33)
 				rr = Vector3(0.08, 0.05, 0.0)
-			elif plan:
-				# the other edge of the drawing
-				rp = sheet.transform * Vector3(0.165, -0.16, 0.03)   # the lower corner, clear of the drawing
-				rr = Vector3(0.55, 0.3, -0.25)
 	if want == _item and not busy_r:
 		_approach(right, rp + sway, rr, dt, 12.0)
 	rangefinder.visible = _item == "range"
 	can.visible = _item == "spray"
-	_curl(right, 0.95 if (_item != "" or torch_hand == "R") else (0.45 if plan else 0.2), 0.8 if (_item != "" or torch_hand == "R") else 0.3)
+	var r_grip := _item != "" or torch_hand == "R"
+	_curl(right, 0.95 if r_grip else (0.45 if plan else 0.2), 0.8 if r_grip else (0.6 if plan else 0.3))
 	if _item == "range" and player.range_info.get("ok", false):
 		_screen.text = "%.2f" % float(player.range_info.get("measured", 0.0))
 	elif _item == "range":
@@ -540,23 +555,27 @@ func _process(dt: float) -> void:
 	sheet.rotation = Vector3(lerpf(-1.2, -0.18, e), lerpf(0.0, 0.04, e), 0.015)
 	var lp := REST_L
 	var lr := Vector3.ZERO
-	if torch_hand == "L" and _plan_w <= 0.01:
+	if torch_hand == "L":
 		# the torch held low on the left, pointing where you look
 		lp = Vector3(-0.13, -0.17, -0.33)
 		lr = Vector3(0.08, -0.05, 0.0)
-	if _plan_w > 0.01:
+	elif _plan_w > 0.01 and plan_hand == "L":
 		var edge: Vector3 = sheet.transform * Vector3(-0.16, -0.16, 0.025)   # the lower corner, clear of the drawing
 		lp = REST_L.lerp(edge + Vector3(-0.01, 0, 0.02), e)
 		lr = Vector3(0.55, -0.3, 0.25) * e
 	if not busy_l:
 		_approach(left, lp + sway * 0.8, lr, dt, 14.0)
-	_curl(left, 0.95 if torch_hand == "L" else (0.5 if plan else 0.2), 0.8 if torch_hand == "L" else (0.6 if plan else 0.2))
+	var l_plan := plan and plan_hand == "L"
+	_curl(left, 0.95 if torch_hand == "L" else (0.5 if l_plan else 0.2), 0.8 if torch_hand == "L" else (0.6 if l_plan else 0.2))
 	# the beam comes from the torch, wherever it is now
 	if player.flash:
 		var cam2: Node3D = get_parent()
 		var tip: Vector3 = cam2.to_local(torch_tip())
 		player.flash.position = player.flash.position.lerp(tip, 1.0 - exp(-20.0 * dt))
-		(torch_lens.material_override as StandardMaterial3D).emission_energy_multiplier = 3.0 if player.flash.visible else 0.0
+		var lm := torch_lens.material_override as StandardMaterial3D
+		lm.emission_energy_multiplier = 3.0 if player.flash.visible else 0.0
+		# off, the glass is just glass over a dark reflector (the mirror's copy shares this material)
+		lm.albedo_color = Color(1.0, 0.95, 0.8) if player.flash.visible else Color(0.16, 0.16, 0.15)
 
 func _update_jiao(dt: float, sway: Vector3) -> void:
 	_jiao_t += dt
