@@ -106,7 +106,7 @@ func _initialize() -> void:
 						if p.seated or p.global_position.distance_to(foot) > 0.05 or absf(p.head.position.y - p.EYE) > 0.05:
 							sit_fails.append("%s: did not stand up again (%s)" % [it.name, p.global_position])
 						sits += 1
-					elif act == "lift" and n0 != null and bb.size.length() < 0.75:
+					elif act == "lift" and n0 != null and th.can_hold(it):
 						# 拿起…來看 brings it up into the right hand, in front of the eyes, then back
 						await frames(55)
 						var near: float = p.cam.global_position.distance_to(n0.global_transform * (t0.affine_inverse() * c))

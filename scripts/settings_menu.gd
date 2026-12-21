@@ -217,7 +217,12 @@ func _build_rows() -> void:
 		_toggle("gi", "全域光照")
 		_toggle("ssao", "環境光遮蔽")
 		_toggle("reflections", "地面反光")
-	_choice("fps", "幀率上限", ["30", "60", "90", "120", "144", "跟螢幕"], [30, 60, 90, 120, 144, 0])
+	# 跟螢幕: as fast as the screen refreshes (60, 90, 120, 144 Hz...); 無上限: no cap and no
+	# vertical sync, as many frames as the device can draw. A browser always paces to the screen.
+	if settings.web:
+		_choice("fps", "幀率上限", ["30", "60", "90", "120", "144", "跟螢幕"], [30, 60, 90, 120, 144, 0])
+	else:
+		_choice("fps", "幀率上限", ["30", "60", "90", "120", "144", "跟螢幕", "無上限"], [30, 60, 90, 120, 144, 0, -1])
 	if not m:
 		_toggle("vsync", "垂直同步")
 	_slider("fov", "視野", 55.0, 100.0, 1.0, func(x: float) -> String: return "%d°" % roundi(x))

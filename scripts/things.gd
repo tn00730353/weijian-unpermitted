@@ -103,14 +103,11 @@ var items: Array = []    # {name, kind, bb: AABB (world), node: Node3D or null, 
 var _fans := {}          # node -> spinning
 var _busy := {}          # node -> true while it is animating
 ## Something picked up to look at: {node, t, from (Transform3D, world), c (its middle, in its own
-## space), d (how far in front of the eyes), spin}. One at a time.
+## space), foot (the middle of its bottom), d (how far in front of the eyes), phase}. One at a time.
 var _held := {}
 ## Things with a handle are held by it, in a fist, not set on the palm: a bail or top handle hangs
 ## the thing under the hand (top), a jug's handle is gripped upright with the jug beside it (side).
 const GRIPS := {"Kettle": "top", "Bucket": "top", "Jerrycan": "top", "Gallon": "top", "WateringCan": "top", "Jug": "side"}
-const HELD_UP := 0.55       # it comes up into the hand...
-const HELD_LOOK := 2.6      # ...is turned over in front of you until then...
-const HELD_END := 3.15      # ...and is put back where it was
 
 ## Call what was placed as node by another name (the same model, something else in it).
 func relabel(node: Node3D, name: String) -> void:
@@ -206,7 +203,7 @@ func use(it: Dictionary) -> String:
 				_rattle(n, 0.006)
 		"lift":
 			if n:
-				if (it.bb as AABB).size.length() < 0.75 and _held.is_empty() and _cam() != null:
+				if can_hold(it) and _held.is_empty() and _cam() != null:
 					_pick_up(n, it.bb, str(it.name))
 				else:
 					_lift(n)     # too big to bring up to your face: lifted where it stands
@@ -305,13 +302,19 @@ func _open_doors(n: Node3D, open: bool) -> void:
 		return
 	_busy[n] = true
 	_doors_open[n] = open
+	var inside := n.find_child("Clothes", true, false) as Node3D
+	if inside and open:
+		inside.visible = true
 	var tw := create_tween().set_parallel(true)
 	var l := n.find_child("DoorL", true, false) as Node3D
 	var r := n.find_child("DoorR", true, false) as Node3D
 	var a := deg_to_rad(95.0) if open else 0.0
 	tw.tween_property(l, "rotation:y", -a, 0.7 if open else 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tw.tween_property(r, "rotation:y", a * 0.93, 0.8 if open else 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	tw.chain().tween_callback(func() -> void: _busy.erase(n))
+	tw.chain().tween_callback(func() -> void:
+		if inside and not open:
+			inside.visible = false
+		_busy.erase(n))
 
 func _rattle(n: Node3D, amp: float) -> void:
 	if _busy.get(n, false):
@@ -329,6 +332,17 @@ func _cam() -> Camera3D:
 	var p = building.player if building and "player" in building else null
 	return p.cam if p and "cam" in p else null
 
+## Small enough for one hand: it fits on the palm (or hangs from the fist by its handle). A wide
+## thing, a set of several, or a tall vase is not lifted into the air: you tip it where it stands.
+func can_hold(it: Dictionary) -> bool:
+	var bb: AABB = it.bb
+	if bb.size.length() >= 0.75:
+		return false
+	if GRIPS.has(str(it.name)):
+		return true
+	var sz := bb.size - Vector3(0.04, 0.04, 0.04)     # the box was grown 2 cm each side
+	return maxf(sz.x, sz.z) <= 0.22 and sz.y <= 0.28
+
 ## Picked up and brought to the eyes: it comes up into the right hand, is turned over slowly in
 ## front of you (wherever you look, it stays in the hand), then goes back where it was.
 func _pick_up(n: Node3D, bb: AABB, name: String = "") -> void:
@@ -340,6 +354,10 @@ func _pick_up(n: Node3D, bb: AABB, name: String = "") -> void:
 	_held = {"node": n, "t": 0.0, "from": t0, "c": t0.affine_inverse() * bb.get_center(),
 		"d": clampf(0.3 + bb.size.length() * 0.45, 0.32, 0.6), "h": bb.size.y,
 		"yaw": _cam().global_rotation.y, "grip": str(GRIPS.get(name, "palm"))}
+	# the middle of its bottom, in its own space: what rests on the palm
+	var lb0 := _local_aabb(n)
+	_held["foot"] = Vector3(lb0.get_center().x, lb0.position.y, lb0.get_center().z)
+	_held["phase"] = "wait"
 	if _held.grip != "palm":
 		# where the handle is, in the thing's own space: the top middle, or the middle of the -x end
 		var lb := _local_aabb(n)
@@ -396,11 +414,9 @@ func _squeeze(n: Node3D, on: bool) -> void:
 			mi.remove_meta("held_mats")
 
 ## Where the thing is held this frame, in the camera's space (for the hand, hands.gd): its middle.
+## Asked for from the moment it is picked up, so the hand comes up first; let go as it is put down.
 func held_point() -> Variant:
-	if _held.is_empty():
-		return null
-	var t: float = _held.t
-	if t < 0.25 or t > HELD_END - 0.1:
+	if _held.is_empty() or str(_held.get("phase", "wait")) == "down":
 		return null
 	return Vector3(0.05, -0.13, -float(_held.d))
 
@@ -412,6 +428,9 @@ func _hands() -> Node:
 ## this close to you, and without it the thing is a black shape.
 var _held_light: OmniLight3D
 
+## How long it is looked at in the hand before it goes back.
+const HELD_FOR := 2.1
+
 func _update_held(dt: float) -> void:
 	var n = _held.node
 	if not is_instance_valid(n):
@@ -421,34 +440,51 @@ func _update_held(dt: float) -> void:
 	var t: float = _held.t
 	var cam := _cam()
 	var t0: Transform3D = _held.from
-	if cam == null or t >= HELD_END:
-		n.global_transform = t0
-		_squeeze(n, false)
-		_busy.erase(n)
-		_held = {}
-		if _held_light:
-			_held_light.visible = false
-		return
-	# how far it is from where it lay to the hand: up 0.25-HELD_UP, back down after HELD_LOOK
-	var k := 0.0
-	if t > 0.25:
-		k = clampf((t - 0.25) / (HELD_UP - 0.25), 0.0, 1.0)
-	if t > HELD_LOOK:
-		k = 1.0 - clampf((t - HELD_LOOK) / (HELD_END - HELD_LOOK), 0.0, 1.0)
-	var e := k * k * (3.0 - 2.0 * k)
-	# turned over in the hand: a slow turn about the up line, then tipped toward you to see under it
-	var look := clampf((t - HELD_UP) / (HELD_LOOK - HELD_UP), 0.0, 1.0)
-	var spin := Basis(Vector3.UP, sin(look * PI) * 1.4) * Basis(Vector3.RIGHT, sin(look * TAU) * 0.35)
-	# the side you were looking at stays toward you as you turn with it, then it is turned over
-	var cb := Basis(Vector3.UP, cam.global_rotation.y)
-	var turn := Basis(Vector3.UP, cam.global_rotation.y - float(_held.yaw))
-	var basis: Basis = (cb * spin * cb.inverse()) * turn * t0.basis
-	# on the palm when the hand is there (hands.gd), else just in front of the eyes
-	var at: Vector3 = cam.global_transform * Vector3(0.05, -0.13, -float(_held.d))
 	var hs := _hands()
+	var in_hand: bool = hs != null and hs._item == "thing"
+	# it stays where it lies until the hand is there to take it, comes into the hand quickly, is
+	# held still while you look at it, then goes back down with the hand: it never floats alone
+	var phase: String = _held.get("phase", "wait")
+	var k := 0.0
+	match phase:
+		"wait":
+			if in_hand or t > 1.2 or hs == null:
+				_held.phase = "rise"
+				_held.p = 0.0
+		"rise":
+			_held.p = minf(1.0, float(_held.p) + dt / 0.26)
+			k = _held.p
+			if _held.p >= 1.0:
+				_held.phase = "look"
+				_held.lt = 0.0
+		"look":
+			k = 1.0
+			_held.lt = float(_held.lt) + dt
+			if _held.lt >= HELD_FOR or cam == null:
+				_held.phase = "down"
+				_held.p = 1.0
+				_held.last = n.global_transform
+		"down":
+			_held.p = float(_held.p) - dt / 0.42
+			if _held.p <= 0.0 or cam == null:
+				n.global_transform = t0
+				_squeeze(n, false)
+				_busy.erase(n)
+				_held = {}
+				if _held_light:
+					_held_light.visible = false
+				return
+			var ed: float = float(_held.p) * float(_held.p) * (3.0 - 2.0 * float(_held.p))
+			n.global_transform = t0.interpolate_with(_held.last, ed)
+			_light_held(cam, ed)
+			return
+	if cam == null:
+		return
+	var e := k * k * (3.0 - 2.0 * k)
+	var turn := Basis(Vector3.UP, cam.global_rotation.y - float(_held.yaw))
 	var held := Transform3D()
-	if hs and hs._item == "thing" and _held.grip != "palm" and hs.has_method("grip_point"):
-		# hanging from the fist by its handle, upright and still, swaying a little
+	if in_hand and _held.grip != "palm" and hs.has_method("grip_point"):
+		# hanging from the fist by its handle, upright and still
 		var g: Array = hs.grip_point()
 		var sc := t0.basis.get_scale()
 		var ax: Vector3 = g[1]
@@ -461,8 +497,7 @@ func _update_held(dt: float) -> void:
 			f = f.normalized()
 			var la: Vector3 = _held.ax
 			yaw = atan2(f.x, f.z) - atan2(la.x, la.z)
-			var swing := sin(t * 2.3) * 0.04 * e   # it hangs, so it sways a little as you lift it
-			hb = Basis(f, swing) * Basis(Vector3.UP, yaw)
+			hb = Basis(Vector3.UP, yaw)
 		else:
 			# the jug's body out to the left of the hand and a little forward, upright
 			var d := -cam.global_basis.x * 0.8 - cam.global_basis.z * 0.6
@@ -472,24 +507,28 @@ func _update_held(dt: float) -> void:
 			hb = Basis(Vector3.UP, yaw)
 		hb = hb * Basis.from_scale(sc)
 		held = Transform3D(hb, (g[0] as Vector3) - hb * (_held.gl as Vector3))
+	elif in_hand:
+		# resting on the palm: the middle of its bottom flat on the skin, still, moving only as
+		# the hand moves; turned once so the side you were looking at faces you
+		var pt: Array = hs.palm_top()
+		var up: Vector3 = (pt[1] as Vector3).normalized()
+		var fwd: Vector3 = -(hs.right.global_basis * Vector3.FORWARD)   # toward the wrist
+		fwd = (fwd - up * fwd.dot(up)).normalized()
+		if fwd.length() < 0.5:
+			fwd = (cam.global_basis.z - up * cam.global_basis.z.dot(up)).normalized()
+		var frame := Basis(up.cross(fwd).normalized(), up, fwd)
+		var own := Basis(Vector3.UP, t0.basis.get_euler().y - float(_held.yaw))
+		var hb := (frame * own).orthonormalized() * Basis.from_scale(t0.basis.get_scale())
+		held = Transform3D(hb, (pt[0] as Vector3) + up * 0.002 - hb * (_held.foot as Vector3))
 	else:
-		if hs and hs._item == "thing":
-			# resting on the palm: its bottom flat on the hand, still, moving only as the hand
-			# moves. Turned once so the side you were looking at faces you, then it stays so.
-			var pt: Array = hs.palm_top()
-			var up: Vector3 = (pt[1] as Vector3).normalized()
-			var fwd: Vector3 = -(hs.right.global_basis * Vector3.FORWARD)   # toward the wrist
-			fwd = (fwd - up * fwd.dot(up)).normalized()
-			if fwd.length() < 0.5:
-				fwd = (cam.global_basis.z - up * cam.global_basis.z.dot(up)).normalized()
-			var frame := Basis(up.cross(fwd).normalized(), up, fwd)
-			var own := Basis(Vector3.UP, t0.basis.get_euler().y - float(_held.yaw))
-			var hb := (frame * own).orthonormalized() * Basis.from_scale(t0.basis.get_scale())
-			at = (pt[0] as Vector3) + up * (float(_held.h) * 0.5 + 0.004)
-			held = Transform3D(hb, at - hb * (_held.c as Vector3))
-		else:
-			held = Transform3D(basis, at - basis * (_held.c as Vector3))
+		# no hands to hold it (a test, or the hands are hidden): just in front of the eyes, still
+		var at: Vector3 = cam.global_transform * Vector3(0.05, -0.13, -float(_held.d))
+		var basis: Basis = turn * t0.basis
+		held = Transform3D(basis, at - basis * (_held.c as Vector3))
 	n.global_transform = t0.interpolate_with(held, e)
+	_light_held(cam, e)
+
+func _light_held(cam: Camera3D, e: float) -> void:
 	if _held_light == null:
 		_held_light = OmniLight3D.new()
 		_held_light.light_color = Color(1.0, 0.9, 0.75)
@@ -502,20 +541,47 @@ func _update_held(dt: float) -> void:
 	_held_light.light_energy = (1.4 if lit else 0.15) * e
 	_held_light.global_position = cam.global_transform * Vector3(-0.08, 0.06, -0.12)
 
-## Picked up, turned over in the hand, put back where it was.
+## Too big to bring up to your face: you take hold of one edge and tip it toward you a little,
+## its far edge staying on what it stands on, then let it down again. It never leaves the floor.
 func _lift(n: Node3D) -> void:
 	if _busy.get(n, false):
 		return
+	var cam := _cam()
+	if cam == null:
+		return
 	_busy[n] = true
-	var p0 := n.position
-	var r0 := n.rotation
+	var t0 := n.global_transform
+	var bb := _local_aabb(n)
+	# the bottom edge away from you is the pivot, along the side you face
+	var c: Vector3 = t0 * bb.get_center()
+	var to_me := cam.global_position - c
+	to_me.y = 0.0
+	to_me = to_me.normalized() if to_me.length() > 0.01 else Vector3.FORWARD
+	var corners: Array = []
+	for i in 4:
+		var lc := Vector3(bb.position.x if i % 2 == 0 else bb.end.x, bb.position.y, bb.position.z if i < 2 else bb.end.z)
+		corners.append(t0 * lc)
+	corners.sort_custom(func(a: Vector3, b: Vector3) -> bool: return (a - c).dot(to_me) < (b - c).dot(to_me))
+	var p0: Vector3 = corners[0]
+	var p1: Vector3 = corners[1]
+	var axis := (p1 - p0).normalized()
+	if axis.length() < 0.5:
+		axis = Vector3.UP.cross(to_me).normalized()
+	# tip the near side up: turn about the far edge so the near edge rises
+	if (to_me).dot(axis.cross(Vector3.UP)) > 0.0:
+		axis = -axis
+	var pivot := (p0 + p1) * 0.5
+	var tip := func(a: float) -> void:
+		var r := Transform3D(Basis(axis, a), Vector3.ZERO)
+		var tt := Transform3D(Basis(), pivot) * r * Transform3D(Basis(), -pivot) * t0
+		n.global_transform = tt
 	var tw := create_tween()
-	tw.tween_property(n, "position", p0 + Vector3(0, 0.09, 0), 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(n, "rotation", r0 + Vector3(0.25, 0.6, 0), 0.5).set_trans(Tween.TRANS_SINE)
-	tw.tween_interval(0.5)
-	tw.tween_property(n, "rotation", r0, 0.4).set_trans(Tween.TRANS_SINE)
-	tw.parallel().tween_property(n, "position", p0, 0.42).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_callback(func() -> void: _busy.erase(n))
+	tw.tween_method(tip, 0.0, 0.12, 0.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.45)
+	tw.tween_method(tip, 0.12, 0.0, 0.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func() -> void:
+		n.global_transform = t0
+		_busy.erase(n))
 
 ## Washing pushed aside: it swings from where it hangs and settles.
 func _swing(n: Node3D) -> void:

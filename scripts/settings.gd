@@ -48,7 +48,7 @@ func _base() -> Dictionary:
 		"gi": true,                        # desktop only: SDFGI + SSIL
 		"ssao": true,                      # desktop only
 		"reflections": true,               # desktop only: SSR
-		"fps": 0,                          # 0 = as fast as the screen refreshes
+		"fps": 0,                          # 0 = as fast as the screen refreshes, -1 = no limit at all
 		"vsync": true,
 		"ver": 10,
 		"fov": 72.0,
@@ -123,15 +123,20 @@ func apply(main: Node) -> void:
 	AudioServer.set_bus_volume_db(0, _db(v.vol_master))
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("SFX"), _db(v.vol_sfx))
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Voice"), _db(v.vol_voice))
-	Engine.max_fps = int(v.fps)
+	# -1 is 無上限: no frame cap and vertical sync off (a browser cannot turn its sync off)
+	var unlimited := int(v.fps) < 0 and not web
+	if int(v.fps) < 0 and web:
+		v.fps = 0
+	Engine.max_fps = 0 if unlimited else int(v.fps)
 	if (web or not mobile) and DisplayServer.get_name() != "headless":
 		var want := DisplayServer.WINDOW_MODE_FULLSCREEN if bool(v.get("fullscreen", false)) else DisplayServer.WINDOW_MODE_WINDOWED
 		var now := DisplayServer.window_get_mode()
 		var full := now == DisplayServer.WINDOW_MODE_FULLSCREEN or now == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
 		if full != (want == DisplayServer.WINDOW_MODE_FULLSCREEN):
 			DisplayServer.window_set_mode(want)
-	if not mobile and DisplayServer.get_name() != "headless":
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if bool(v.get("vsync", true)) else DisplayServer.VSYNC_DISABLED)
+	if not web and DisplayServer.get_name() != "headless":
+		var sync := bool(v.get("vsync", true)) if not mobile else true
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED if unlimited or not sync else DisplayServer.VSYNC_ENABLED)
 	if main == null or not main.is_inside_tree():
 		return
 	var vp: Viewport = main.get_viewport()

@@ -1075,9 +1075,15 @@ func build_street() -> void:
 	# parked scooters along the kerb
 	for s in [[-60.0, -900.0], [-60.0, -830.0], [-60.0, 760.0], [-60.0, 830.0], [-60.0, 1450.0], [-940.0, -200.0], [-940.0, -130.0]]:
 		scooter(s[0], s[1], 1.0 if s[0] > -500 else -1.0)
-	# trash bags waiting for the truck
+	# trash bags waiting for the truck: tied plastic bags, not black balls
 	for t in 5:
-		sp("Black", -40 + rng.randf_range(-15, 15), -260 - t * 34, 18, rng.randf_range(16, 24))
+		var bx_ := -40.0 + rng.randf_range(-15, 15)
+		var by_ := -260.0 - t * 34.0
+		var br := rng.randf_range(16, 22) + 4.0
+		var ya := t * 1.7 + 0.4
+		# on the road by the kerb: its top is 15 cm under the arcade floor
+		if not prop("TrashBag", bx_ - br, bx_ + br, by_ - br, by_ + br, -15, Vector2(cos(ya), sin(ya)), br * 2.6, false, 1.3):
+			_trash_bag(G(bx_, by_, -15), br * 0.01, "TrashPlastic" if t != 2 else "PlasticRed")
 
 	# 檳榔攤 betel-nut stand under the neighbour's arcade
 	var kx := 60.0
@@ -2399,6 +2405,20 @@ func _square_table(s: int, cx: float, co: float, z0: float, r: RandomNumberGener
 		var po := co + d.y * 52.0 + r.randf_range(-4, 4)
 		if not uprop("PlasticChair", s, px - 21, px + 21, po - 21, po + 21, z0, -d.x, -d.y, 82):
 			_chair(s, px, po, z0, -d)
+
+## A full plastic rubbish bag tied at the neck, standing where it was put down (r: its half width,
+## metres): a sagging body, the gathered neck, the knot and its two ears.
+func _trash_bag(at: Vector3, r: float, key: String) -> void:
+	var H := r * 2.5
+	world.lathe(key, at, Vector3.UP, [[0.0, 0.0], [r * 0.72, 0.0], [r * 0.95, H * 0.08], [r, H * 0.3], [r * 0.93, H * 0.52],
+		[r * 0.72, H * 0.72], [r * 0.36, H * 0.86], [r * 0.12, H * 0.93], [r * 0.09, H], [0.0, H]], 16)
+	world.sphere(key, at + Vector3.UP * (H + r * 0.06), r * 0.14)
+	for k: float in [-1.0, 1.0]:
+		var e := Vector3(k * r * 0.32, r * 0.42, k * r * 0.1)
+		world.cyl(key, at + Vector3.UP * (H + r * 0.05), at + Vector3.UP * (H + r * 0.05) + e, r * 0.06, 6)
+	world.col_box(L_WORLD, at - Vector3(r * 0.8, 0, r * 0.8), at + Vector3(r * 0.8, H, r * 0.8))
+	if things:
+		things.add("TrashBag", AABB(at - Vector3(r, 0, r), Vector3(r * 2, H, r * 2)))
 
 ## A square wooden stool (四腳椅凳) centred on cx, co: a seat with its edges eased, an apron under
 ## it, four square legs and stretchers low down. h: the seat height, r: half its width (cm).

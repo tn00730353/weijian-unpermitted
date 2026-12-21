@@ -35,6 +35,7 @@ const SURFACES := {
 # key: [colour, roughness, metallic]
 const FLATS := {
 	"Black": [Color(0.015, 0.015, 0.016), 0.6, 0.0],
+	"TrashPlastic": [Color(0.035, 0.038, 0.042), 0.3, 0.0],   # a black bin bag: shiny, so its folds catch the light
 	"Fabric": [Color(0.32, 0.27, 0.24), 1.0, 0.0],
 	"Quilt": [Color(0.45, 0.1, 0.13), 0.95, 0.0],
 	"White": [Color(0.72, 0.72, 0.69), 0.35, 0.0],

@@ -40,7 +40,9 @@ static func wardrobe(lib, style: int) -> PackedScene:
 	var shelves: Array = [0.78, 1.14] if style == 1 else [0.8, 1.18, 1.52]
 	for sy: float in shelves:
 		b.box(IN, Vector3(0.036, sy - 0.018, Z0 + 0.012), Vector3(W - 0.03, sy, ZF - 0.01))
-	_contents(b, W, Z0, ZF, door_lo, rail_y, shelves, style)
+	# what is kept inside goes in a node of its own, drawn only while the doors stand open
+	var cb := MeshBuilder.new(lib)
+	_contents(cb, W, Z0, ZF, door_lo, rail_y, shelves, style)
 	b.box(trim, Vector3(-W - 0.02, 1.86, Z0 - 0.01), Vector3(W + 0.02, 1.9, ZF + 0.035))
 	b.box(wood, Vector3(-W - 0.005, 1.9, Z0), Vector3(W + 0.005, 1.95, ZF + 0.02))
 	b.box(trim, Vector3(-W - 0.01, 0.16, ZF), Vector3(W + 0.01, 0.175, ZF + 0.025))
@@ -106,6 +108,13 @@ static func wardrobe(lib, style: int) -> PackedScene:
 		b.box(shadow, Vector3(-0.004, door_hi + 0.045, ZF - 0.002), Vector3(0.004, 1.84, ZF + 0.004))
 	for body in b.finalize(root, false, true):
 		(body as Node).free()    # building.gd gives every prop its own collision box
+	var inside := Node3D.new()
+	inside.name = "Clothes"
+	inside.visible = false
+	root.add_child(inside)
+	for body in cb.finalize(inside, false, true):
+		(body as Node).free()
+	_hang_clothes(inside, W, Z0, ZF, rail_y, style)
 	var hinge := {}
 	for sx: float in [-1.0, 1.0]:
 		var pv := Node3D.new()
@@ -150,24 +159,7 @@ static func _own(n: Node, root: Node) -> void:
 static func _contents(b: MeshBuilder, W: float, Z0: float, ZF: float, lo: float, rail_y: float, shelves: Array, style: int) -> void:
 	var zc := (Z0 + ZF) * 0.5
 	var cloth := ["CurtainBlue", "Fabric", "CurtainBeige", "Quilt", "CurtainGreen", "Linen"]
-	var x := -W + 0.07
-	var k := style * 2
-	while x < -0.03:
-		var key: String = cloth[k % cloth.size()]
-		var long: float = [0.86, 0.55, 0.72, 0.47, 0.8, 0.6][k % 6]     # a dress, shirts, a coat...
-		var th: float = [0.016, 0.026, 0.02, 0.03][k % 4]
-		# the wire hanger: a hook over the rail, the shoulders
-		b.cyl("Chrome", Vector3(x, rail_y + 0.012, zc), Vector3(x, rail_y - 0.03, zc), 0.0025, 4)
-		b.cyl("Chrome", Vector3(x, rail_y - 0.03, zc), Vector3(x, rail_y - 0.07, zc - 0.2), 0.0025, 4)
-		b.cyl("Chrome", Vector3(x, rail_y - 0.03, zc), Vector3(x, rail_y - 0.07, zc + 0.2), 0.0025, 4)
-		# the garment: shoulders, then the body a little wider at the hem
-		b.box(key, Vector3(x - th * 0.7, rail_y - 0.09, zc - 0.17), Vector3(x + th * 0.7, rail_y - 0.065, zc + 0.17))
-		b.box(key, Vector3(x - th, rail_y - 0.09 - long, zc - 0.21), Vector3(x + th, rail_y - 0.09, zc + 0.21))
-		# the collar, and the sleeve hanging down the front edge
-		b.box("Black" if k % 2 == 0 else "Linen", Vector3(x - th * 0.8, rail_y - 0.1, zc - 0.03), Vector3(x + th * 0.8, rail_y - 0.065, zc + 0.03))
-		b.box(key, Vector3(x - th * 1.15, rail_y - 0.1 - long * 0.7, zc + 0.15), Vector3(x + th * 1.15, rail_y - 0.1, zc + 0.215))
-		x += 0.07
-		k += 1
+	# (the clothes on the rail are real cloth, hung in _hang_clothes)
 	# folded clothes on the shelves, a mothball tin and a shoe box at the bottom
 	var floor_y := lo
 	var tops: Array = [floor_y]
@@ -183,7 +175,9 @@ static func _contents(b: MeshBuilder, W: float, Z0: float, ZF: float, lo: float,
 		for j in n:
 			var key: String = cloth[(i * 3 + j + style) % cloth.size()]
 			var inset := 0.006 * ((j * 7) % 3)
-			b.box(key, Vector3(0.08 + inset, y, Z0 + 0.06 + inset), Vector3(0.36 - inset, y + 0.045, ZF - 0.06))
+			# a folded garment: the stack's layer, its folded front edge rounded over
+			b.box(key, Vector3(0.08 + inset, y, Z0 + 0.06 + inset), Vector3(0.36 - inset, y + 0.045, ZF - 0.075))
+			b.cyl(key, Vector3(0.08 + inset, y + 0.0225, ZF - 0.075), Vector3(0.36 - inset, y + 0.0225, ZF - 0.075), 0.0225, 10)
 			y += 0.045
 		if i == 1:
 			b.cyl("PlasticYellow", Vector3(0.42, y0, zc), Vector3(0.42, y0 + 0.09, zc), 0.03, 12)
@@ -192,6 +186,88 @@ static func _contents(b: MeshBuilder, W: float, Z0: float, ZF: float, lo: float,
 	b.cyl("PaintRed", Vector3(px, rail_y, zc + 0.05), Vector3(px, rail_y - 0.12, zc + 0.05), 0.0015, 4)
 	b.box("CurtainRed", Vector3(px - 0.022, rail_y - 0.18, zc + 0.045), Vector3(px + 0.022, rail_y - 0.12, zc + 0.055))
 	b.box("PaintYellow", Vector3(px - 0.014, rail_y - 0.165, zc + 0.0555), Vector3(px + 0.014, rail_y - 0.13, zc + 0.0565))
+
+## Clothes on the rail: real garments (cloth-simulated, tools/make_clothes.py) on wire hangers,
+## a T-shirt, trousers over the hanger's bar, a shirt, pressed close together the way a wardrobe
+## is, facing the doors. Each wardrobe hangs its own mix in its own colours.
+const CLOTH_TEX := {"jersey": ["cotton_jersey", 0.264], "denim": ["denim_fabric_03", 0.271], "slacks": ["poly_wool_herringbone", 0.27]}
+static var _cloth_mats := {}
+
+static func _cloth_mat(fabric: String, tint: Color) -> StandardMaterial3D:
+	var key := "%s %s" % [fabric, tint.to_html()]
+	if _cloth_mats.has(key):
+		return _cloth_mats[key]
+	var f: Array = CLOTH_TEX[fabric]
+	var m := StandardMaterial3D.new()
+	var base := "res://assets/clothes/tex/%s_" % f[0]
+	m.albedo_texture = load(base + "diff.jpg")
+	m.albedo_color = tint
+	m.normal_enabled = true
+	m.normal_texture = load(base + "nor.jpg")
+	m.roughness_texture = load(base + "rough.jpg")
+	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+	m.uv1_scale = Vector3.ONE / float(f[1])
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_cloth_mats[key] = m
+	return m
+
+static func _hang_clothes(parent: Node3D, W: float, Z0: float, ZF: float, rail_y: float, style: int) -> void:
+	var zc := (Z0 + ZF) * 0.5
+	var depth := ZF - Z0 - 0.04
+	var tints := [Color(1, 1, 1), Color(0.62, 0.74, 0.95), Color(0.95, 0.88, 0.75), Color(0.55, 0.6, 0.48),
+		Color(0.85, 0.55, 0.55), Color(0.4, 0.42, 0.5), Color(0.75, 0.15, 0.12)]
+	var order := [["shirt_hanger_0", "jersey"], ["trousers_bar_0", "slacks"], ["shirt_hanger_1", "jersey"],
+		["trousers_bar_1", "denim"], ["shirt_hanger_0", "slacks"], ["shirt_hanger_1", "jersey"]]
+	var wire := StandardMaterial3D.new()
+	wire.albedo_color = Color(0.62, 0.63, 0.65)
+	wire.metallic = 0.8
+	wire.roughness = 0.35
+	var x := -W + 0.075
+	var k := style * 3
+	while x < -0.035:
+		var o: Array = order[k % order.size()]
+		var file: String = o[0]
+		var trousers := file.begins_with("trousers")
+		var path := "res://assets/clothes/%s.glb" % file
+		var apex := Vector3(x, rail_y - 0.03, zc)
+		# the wire hanger: a hook over the rail, the two shoulders, the bar under them
+		_wire(parent, wire, apex + Vector3(0, 0.042, 0), apex)
+		var sh := 0.19 * minf(1.0, depth / 0.44)
+		for sz: float in [-1.0, 1.0]:
+			_wire(parent, wire, apex, apex + Vector3(0, -0.075, sz * sh))
+		_wire(parent, wire, apex + Vector3(0, -0.075, -sh), apex + Vector3(0, -0.075, sh))
+		if ResourceLoader.exists(path):
+			var g := (load(path) as PackedScene).instantiate() as Node3D
+			# the garment's width (its X) across the wardrobe's depth, a little narrower to fit;
+			# pressed against its neighbours: thinner front to back
+			var fit := minf(0.95, depth / (0.5 if not trousers else 0.42))
+			g.transform = Transform3D(Basis(Vector3(0, 0, 1) * fit, Vector3.UP * fit, Vector3(-1, 0, 0) * 0.55),
+				apex + (Vector3(0, -0.075, 0) if trousers else Vector3.ZERO))
+			var tint: Color = tints[(k * 3 + style) % tints.size()]
+			if style == 1 and k % order.size() == 0:
+				tint = Color(0.78, 0.1, 0.08)      # her red wedding dress at the front
+			for mi in g.find_children("*", "MeshInstance3D", true, false):
+				(mi as MeshInstance3D).material_override = _cloth_mat(str(o[1]), tint)
+			parent.add_child(g)
+		x += 0.085
+		k += 1
+
+static func _wire(parent: Node3D, m: Material, a: Vector3, b: Vector3) -> void:
+	var c := CylinderMesh.new()
+	c.top_radius = 0.0022
+	c.bottom_radius = 0.0022
+	c.height = a.distance_to(b)
+	c.radial_segments = 5
+	c.rings = 1
+	var mi := MeshInstance3D.new()
+	mi.mesh = c
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var y := (b - a).normalized()
+	var xx := y.cross(Vector3.FORWARD if absf(y.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT).normalized()
+	mi.transform = Transform3D(Basis(xx, y, xx.cross(y)), (a + b) * 0.5)
+	parent.add_child(mi)
 
 ## A 符: yellow paper with red brush strokes, pasted flat. kind picks which of two.
 static func _talisman(parent: Node3D, at: Vector3, n: Vector3, kind: int, w: float) -> void:
