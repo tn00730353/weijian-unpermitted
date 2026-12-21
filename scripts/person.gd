@@ -241,6 +241,13 @@ static func _rb_pose(sk: Skeleton3D, relaxed: bool = false, live: Dictionary = {
 		aims[id.call("Bip01 R UpperArm")] = [id.call("Bip01 R Forearm"), Vector3(-0.16, -1.0, 0.04)]
 		aims[id.call("Bip01 R Forearm")] = [id.call("Bip01 R Hand"), Vector3(-0.07, -1.0, 0.2)]
 		aims[id.call("Bip01 R Hand")] = [id.call("Bip01 R Finger2"), Vector3(-0.03, -1.0, 0.12)]
+	if live.has("sit"):
+		# sitting: the thighs come forward to level (the model faces +z), the shins hang to the floor
+		var ks: float = live["sit"]
+		for sd in ["R", "L"]:
+			var x := -0.05 if sd == "R" else 0.05
+			aims[id.call("Bip01 %s Thigh" % sd)] = [id.call("Bip01 %s Calf" % sd), Vector3(x * ks, -1.0 + ks, ks * 1.05)]
+			aims[id.call("Bip01 %s Calf" % sd)] = [id.call("Bip01 %s Foot" % sd), Vector3(x * 0.5 * ks, -1.0, 0.08 * ks)]
 	var curls := {}
 	for f in [1, 2, 3, 4]:
 		for seg in ["", "1", "2"]:

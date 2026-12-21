@@ -646,6 +646,9 @@ func _update_me_pose(p: Node3D) -> void:
 		live["l_wrist"] = inv * (h.left.global_transform * Vector3(-0.005, 0.0096, 0.05))
 		live["l_dir"] = (inv.basis * (h.left.global_basis * Vector3(0, 0, -1))).normalized()
 		live["l_curl"] = 1.0 if th == "L" else 0.4
+	var drop: float = p.seat_drop() if p.has_method("seat_drop") else 0.0
+	if drop > 0.01:
+		live["sit"] = clampf(drop / 0.42, 0.0, 1.0)   # thighs forward, shins down to the floor
 	if not live.has("r_wrist"):
 		live["r_down"] = true   # nothing in the right hand: it hangs at your side, not held up empty
 	# the torch's light on your own face only while it is on
@@ -1846,7 +1849,9 @@ func _process(dt: float) -> void:
 		_update_pause(dt)
 		return
 	_t += dt
-	_me.global_position = p.global_position
+	# sat down (player.gd 坐): the body in the mirror goes down onto the seat with you
+	var drop: float = p.seat_drop() if p.has_method("seat_drop") else 0.0
+	_me.global_position = p.global_position - Vector3(0, drop, 0)
 	_me.rotation.y = p.yaw
 	_update_me_pose(p)
 	_update_reflection()

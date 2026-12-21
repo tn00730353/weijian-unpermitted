@@ -52,6 +52,13 @@ var _grace := 0.0
 var _flash_flicker := 0.0
 var _flash_out := 0.0             # the torch dies for a moment (scares.gd)
 var _last_floor := 0
+## 坐: sitting on a chair, a stool, the sofa. The body goes onto the seat and the eye down to a
+## seated height; any move (or 互動 again) stands you up where you were.
+var seated := false
+var _sit_t := 0.0                 # 0 standing .. 1 sat down
+var _sit_from := Vector3.ZERO     # where you stood
+var _sit_to := Vector3.ZERO       # on the seat (feet on the floor in front of it)
+var _sit_eye := EYE
 
 func _ready() -> void:
 	collision_layer = 0
@@ -150,6 +157,8 @@ func _ready() -> void:
 	add_child(breath)
 
 func place(t: Transform3D) -> void:
+	seated = false
+	_sit_t = 0.0
 	global_position = t.origin
 	yaw = t.basis.get_euler().y
 	pitch = 0.0
@@ -233,6 +242,9 @@ func spray() -> void:
 func open() -> void:
 	if frozen or building == null:
 		return
+	if seated:
+		stand_up()
+		return
 	var h := _ray(2.2, 1 | 2)
 	if not h.is_empty():
 		var r = building.interact(h.collider)
@@ -264,6 +276,8 @@ const USE_NAMES := {"mailbox": "信箱", "intercom": "對講機", "meter": "水�
 func use_hint() -> String:
 	if building == null:
 		return ""
+	if seated:
+		return "站起來"
 	var h := _ray(2.2, 1 | 2)
 	if h.is_empty() or h.collider == null:
 		var t0 := _thing(h)
@@ -279,6 +293,48 @@ func use_hint() -> String:
 		return ("關上" if d.open else "打開") + ("鐵門" if d.gate else "門")
 	var t := _thing(h)
 	return building.things.hint(t) if not t.is_empty() else ""
+
+## Sit down on what this box is (things.gd "sit"): on the middle of the seat, a little toward
+## you (away from the back), at the height of its seat.
+func sit_on(bb: AABB) -> void:
+	if seated or frozen:
+		return
+	var floor_y := global_position.y
+	var seat_h: float = bb.size.y if bb.size.y < 0.55 else clampf(bb.size.y * 0.5, 0.38, 0.48)
+	var c := bb.get_center()
+	var to_me := Vector3(global_position.x - c.x, 0.0, global_position.z - c.z)
+	if to_me.length() > 0.01:
+		var nudge := to_me.normalized() * minf(0.14, minf(bb.size.x, bb.size.z) * 0.25)
+		c += nudge
+	_sit_from = global_position
+	_sit_to = Vector3(c.x, floor_y, c.z)
+	# a seated eye is about 0.75 m above the seat
+	_sit_eye = clampf(bb.position.y + seat_h - floor_y + 0.75, 0.85, 1.35)
+	seated = true
+	velocity = Vector3.ZERO
+	crouch_toggled = false
+
+func stand_up() -> void:
+	if not seated:
+		return
+	seated = false
+
+## How far the head is below standing height (the reflection sits down by as much).
+func seat_drop() -> float:
+	return (EYE - head.position.y) if (seated or _sit_t > 0.0) else 0.0
+
+## Sitting down and getting up: the body slides onto the seat (no collisions, the seat is a box
+## you are inside), the eye goes down; getting up it all goes back where you stood.
+func _update_seat(dt: float) -> void:
+	_sit_t = move_toward(_sit_t, 1.0 if seated else 0.0, dt / 0.5)
+	var e := _sit_t * _sit_t * (3.0 - 2.0 * _sit_t)
+	global_position = _sit_from.lerp(_sit_to, e)
+	velocity = Vector3.ZERO
+	head.position.y = lerpf(EYE, _sit_eye, e)
+	head.position.x = 0.0
+	if not seated and _sit_t <= 0.0:
+		global_position = _sit_from
+		snap()
 
 ## 蹲 on phones: one tap down, one tap up.
 func toggle_crouch() -> void:
@@ -308,6 +364,15 @@ func _physics_process(dt: float) -> void:
 	var inp := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	if touch_move.length() > 0.05:
 		inp = touch_move.limit_length(1.0)
+	if seated or _sit_t > 0.0:
+		# sat down: a push on the stick or a jump stands you up
+		if seated and (inp.length() > 0.3 or want_jump or Input.is_action_just_pressed("jump")):
+			stand_up()
+		want_jump = false
+		_update_seat(dt)
+		_update_tools(dt)
+		_update_fear(dt)
+		return
 	crouching = Input.is_action_pressed("crouch") or crouch_toggled
 	var sprint := Input.is_action_pressed("sprint") and not crouching
 	var spd := CROUCH if crouching else (RUN if sprint else WALK)
@@ -617,6 +682,8 @@ func respawn() -> void:
 		return
 	var f := current_floor()
 	var p: Vector3 = building.landing(f)
+	seated = false
+	_sit_t = 0.0
 	global_position = p
 	velocity = Vector3.ZERO
 	yaw = PI * 0.5

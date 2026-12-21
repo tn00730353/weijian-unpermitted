@@ -27,7 +27,7 @@ var sheet: Node3D
 var _paper: MeshInstance3D
 var _paper_mat: StandardMaterial3D
 
-var _item := ""             # what the right hand holds now: "", "range", "spray"
+var _item := ""             # what the right hand holds now: "", "range", "spray", "thing" (picked up, things.gd)
 var torch: Node3D           # the flashlight, always in some hand (or clipped to the shirt)
 var torch_lens: MeshInstance3D
 var torch_hand := "R"       # "R", "L", or "vest" (switched off, or both hands full)
@@ -436,6 +436,27 @@ func _crotch(h: Node3D) -> Vector3:
 	h.set_meta("crotch", c)
 	return c
 
+func _things() -> Node:
+	var b = player.building if player and "building" in player else null
+	return b.things if b and "things" in b else null
+
+## Where a picked-up thing is held now (camera space), or null.
+func _held_point() -> Variant:
+	var t := _things()
+	return t.held_point() if t else null
+
+## The middle of the right palm, just above the skin (world space), and the way the palm faces.
+func palm_top() -> Array:
+	if not right.has_meta("palm"):
+		var d: Dictionary = _fingers[right]
+		var sk: Skeleton3D = d.sk
+		var to_h: Transform3D = right.global_transform.affine_inverse() * sk.global_transform
+		var w: Vector3 = to_h * (d.rest["wrist"] as Transform3D).origin
+		var m: Vector3 = to_h * (d.rest["middle-finger-phalanx-proximal"] as Transform3D).origin
+		right.set_meta("palm", w.lerp(m, 0.6) + Vector3(-0.022, 0, 0))   # the palm faces -x
+	var up: Vector3 = (right.global_basis * Vector3(-1, 0, 0)).normalized()
+	return [right.global_transform * (right.get_meta("palm") as Vector3), up]
+
 ## How far the drawing is up, eased (0 down, 1 held up in front).
 func _plan_e() -> float:
 	return _plan_w * _plan_w * (3.0 - 2.0 * _plan_w)
@@ -522,6 +543,10 @@ func _process(dt: float) -> void:
 		want = "spray"
 	elif player.ranging:
 		want = "range"
+	# something picked up to look at (things.gd) sits on the right palm, like any other thing
+	var held = _held_point()
+	if held != null and want == "":
+		want = "thing"
 	var plan := plan_up()
 	# the torch goes back to the right hand only once the right has put its tool away
 	var tool := want != "" or _item != ""
@@ -544,6 +569,11 @@ func _process(dt: float) -> void:
 	var rp := REST_R
 	var rr := Vector3.ZERO
 	match _item:
+		"thing":
+			# palm up, a little tipped toward you, the thumb to the outside: what was picked up
+			# sits on the palm (things.gd puts it on palm_top())
+			rp = Vector3(0.05, -0.15, -0.32)
+			rr = Vector3(0.45, 0.0, -PI * 0.5)
 		"range":
 			rp = Vector3(0.12, -0.115, -0.31)
 			rr = Vector3(0.12, 0.1, 0.0)
@@ -575,10 +605,13 @@ func _process(dt: float) -> void:
 		_approach(right, rp + sway, rr, dt, 12.0)
 	rangefinder.visible = _item == "range"
 	can.visible = _item == "spray"
-	var r_grip := _item != "" or torch_hand == "R"
+	var r_grip := (_item != "" and _item != "thing") or torch_hand == "R"
 	var r_plan := plan and plan_hand == "R" and not r_grip
 	# on the paper: the fingers lightly bent behind it, the thumb nearly straight on the front
-	_curl(right, 0.95 if r_grip else (float(grip.fingers) if r_plan else 0.2), 0.8 if r_grip else (float(grip.thumb) if r_plan else 0.3))
+	if _item == "thing":
+		_curl(right, 0.5, 0.35)
+	else:
+		_curl(right, 0.95 if r_grip else (float(grip.fingers) if r_plan else 0.2), 0.8 if r_grip else (float(grip.thumb) if r_plan else 0.3))
 	if _item == "range" and player.range_info.get("ok", false):
 		_screen.text = "%.2f" % float(player.range_info.get("measured", 0.0))
 	elif _item == "range":

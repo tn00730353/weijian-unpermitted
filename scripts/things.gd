@@ -91,11 +91,19 @@ const KINDS := {
 	"slippers": ["拖鞋", "look", "Click", ["藍白拖，鞋底磨得只剩一半。", "拖鞋的鞋尖朝著門裡。好像有人剛回來。"]],
 	"books": ["書", "lift", "Paper", ["是一本日記，最後一篇只寫了一行：「樓上又在敲了。」", "書裡夾著一張電影票根，國賓戲院，《梅花》。"]],
 }
-const VERBS := {"open": "打開", "look": "看看", "lift": "拿起來看", "sit": "坐一下", "fan": "開", "cloth": "翻翻"}
+## What the hint under the crosshair says you will do, with the thing's name in it: plain words
+## for what really happens (坐到沙發上 sits you down, 拿起水壺來看 brings it up to your eyes).
+const VERBS := {"open": "打開%s", "look": "看看%s", "lift": "拿起%s來看", "sit": "坐到%s上", "fan": "開%s", "cloth": "撥開%s"}
 
 var items: Array = []    # {name, kind, bb: AABB (world), node: Node3D or null, seen: int}
 var _fans := {}          # node -> spinning
 var _busy := {}          # node -> true while it is animating
+## Something picked up to look at: {node, t, from (Transform3D, world), c (its middle, in its own
+## space), d (how far in front of the eyes), spin}. One at a time.
+var _held := {}
+const HELD_UP := 0.55       # it comes up into the hand...
+const HELD_LOOK := 2.6      # ...is turned over in front of you until then...
+const HELD_END := 3.15      # ...and is put back where it was
 
 func add(name: String, bb: AABB, node: Node3D = null) -> void:
 	if not KINDS.has(name):
@@ -149,7 +157,7 @@ func hint(it: Dictionary) -> String:
 	var k: Array = KINDS[it.name]
 	if k[1] == "fan":
 		return ("關掉" if _fans.get(it.node, false) else "打開") + str(k[0])
-	return VERBS[k[1]] + str(k[0])
+	return str(VERBS[k[1]]) % str(k[0])
 
 ## 互動 with it: the sound, the motion, and what you find. Returns the line to show.
 func use(it: Dictionary) -> String:
@@ -167,12 +175,21 @@ func use(it: Dictionary) -> String:
 				_fans[n] = on
 				set_process(true)
 				return "吊扇慢慢轉起來，咿呀咿呀。" if on else "吊扇停了，又多轉了好幾圈才停。"
-		"open", "sit":
+		"open":
 			if n:
-				_rattle(n, 0.012 if act == "open" else 0.006)
+				_rattle(n, 0.012)
+		"sit":
+			var p = building.player if "player" in building else null
+			if p and p.has_method("sit_on"):
+				p.sit_on(it.bb)
+			elif n:
+				_rattle(n, 0.006)
 		"lift":
 			if n:
-				_lift(n)
+				if (it.bb as AABB).size.length() < 0.75 and _held.is_empty() and _cam() != null:
+					_pick_up(n, it.bb)
+				else:
+					_lift(n)     # too big to bring up to your face: lifted where it stands
 		"cloth":
 			if n:
 				_swing(n)
@@ -198,6 +215,116 @@ func _rattle(n: Node3D, amp: float) -> void:
 		tw.tween_property(n, "rotation", base + Vector3(0, 0, a), 0.07).set_trans(Tween.TRANS_SINE)
 	tw.tween_property(n, "rotation", base, 0.09).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(func() -> void: _busy.erase(n))
+
+func _cam() -> Camera3D:
+	var p = building.player if building and "player" in building else null
+	return p.cam if p and "cam" in p else null
+
+## Picked up and brought to the eyes: it comes up into the right hand, is turned over slowly in
+## front of you (wherever you look, it stays in the hand), then goes back where it was.
+func _pick_up(n: Node3D, bb: AABB) -> void:
+	if _busy.get(n, false):
+		return
+	_busy[n] = true
+	var t0 := n.global_transform
+	_squeeze(n, true)
+	_held = {"node": n, "t": 0.0, "from": t0, "c": t0.affine_inverse() * bb.get_center(),
+		"d": clampf(0.3 + bb.size.length() * 0.45, 0.32, 0.6), "h": bb.size.y,
+		"yaw": _cam().global_rotation.y}
+	set_process(true)
+
+## The first-person hands are drawn pressed toward the eye (z_clip_scale, hands.gd) so they never
+## sink into a wall; a thing held in them is drawn the same way while it is held, or the palm
+## under it would be drawn over it. Its own materials come back when it is put down.
+func _squeeze(n: Node3D, on: bool) -> void:
+	for m in [n] + n.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		if on:
+			var keep: Array = []
+			for i in mi.mesh.get_surface_count():
+				keep.append(mi.get_surface_override_material(i))
+				var cur := mi.get_active_material(i) as BaseMaterial3D
+				if cur:
+					var sq := cur.duplicate() as BaseMaterial3D
+					sq.use_z_clip_scale = true
+					sq.z_clip_scale = 0.3
+					mi.set_surface_override_material(i, sq)
+			mi.set_meta("held_mats", keep)
+		elif mi.has_meta("held_mats"):
+			var keep: Array = mi.get_meta("held_mats")
+			for i in mini(keep.size(), mi.mesh.get_surface_count()):
+				mi.set_surface_override_material(i, keep[i])
+			mi.remove_meta("held_mats")
+
+## Where the thing is held this frame, in the camera's space (for the hand, hands.gd): its middle.
+func held_point() -> Variant:
+	if _held.is_empty():
+		return null
+	var t: float = _held.t
+	if t < 0.25 or t > HELD_END - 0.1:
+		return null
+	return Vector3(0.05, -0.13, -float(_held.d))
+
+func _hands() -> Node:
+	var p = building.player if building and "player" in building else null
+	return p.hands if p and "hands" in p else null
+
+## A small warm light by the hand while something is held up: the torch's beam goes past a thing
+## this close to you, and without it the thing is a black shape.
+var _held_light: OmniLight3D
+
+func _update_held(dt: float) -> void:
+	var n = _held.node
+	if not is_instance_valid(n):
+		_held = {}
+		return
+	_held.t = float(_held.t) + dt
+	var t: float = _held.t
+	var cam := _cam()
+	var t0: Transform3D = _held.from
+	if cam == null or t >= HELD_END:
+		n.global_transform = t0
+		_squeeze(n, false)
+		_busy.erase(n)
+		_held = {}
+		if _held_light:
+			_held_light.visible = false
+		return
+	# how far it is from where it lay to the hand: up 0.25-HELD_UP, back down after HELD_LOOK
+	var k := 0.0
+	if t > 0.25:
+		k = clampf((t - 0.25) / (HELD_UP - 0.25), 0.0, 1.0)
+	if t > HELD_LOOK:
+		k = 1.0 - clampf((t - HELD_LOOK) / (HELD_END - HELD_LOOK), 0.0, 1.0)
+	var e := k * k * (3.0 - 2.0 * k)
+	# turned over in the hand: a slow turn about the up line, then tipped toward you to see under it
+	var look := clampf((t - HELD_UP) / (HELD_LOOK - HELD_UP), 0.0, 1.0)
+	var spin := Basis(Vector3.UP, sin(look * PI) * 1.4) * Basis(Vector3.RIGHT, sin(look * TAU) * 0.35)
+	# the side you were looking at stays toward you as you turn with it, then it is turned over
+	var cb := Basis(Vector3.UP, cam.global_rotation.y)
+	var turn := Basis(Vector3.UP, cam.global_rotation.y - float(_held.yaw))
+	var basis: Basis = (cb * spin * cb.inverse()) * turn * t0.basis
+	# on the palm when the hand is there (hands.gd), else just in front of the eyes
+	var at: Vector3 = cam.global_transform * Vector3(0.05, -0.13, -float(_held.d))
+	var hs := _hands()
+	if hs and hs._item == "thing":
+		var pt: Array = hs.palm_top()
+		at = (pt[0] as Vector3) + (pt[1] as Vector3) * (float(_held.h) * 0.5 + 0.006)
+	var held := Transform3D(basis, at - basis * (_held.c as Vector3))
+	n.global_transform = t0.interpolate_with(held, e)
+	if _held_light == null:
+		_held_light = OmniLight3D.new()
+		_held_light.light_color = Color(1.0, 0.9, 0.75)
+		_held_light.omni_range = 0.9
+		_held_light.shadow_enabled = false
+		add_child(_held_light)
+	var p = building.player
+	var lit: bool = p != null and p.flash != null and p.flash.visible
+	_held_light.visible = true
+	_held_light.light_energy = (1.4 if lit else 0.15) * e
+	_held_light.global_position = cam.global_transform * Vector3(-0.08, 0.06, -0.12)
 
 ## Picked up, turned over in the hand, put back where it was.
 func _lift(n: Node3D) -> void:
@@ -237,7 +364,9 @@ func _ready() -> void:
 	set_process(false)
 
 func _process(dt: float) -> void:
-	var any := false
+	var any := not _held.is_empty()
+	if any:
+		_update_held(dt)
 	for n in _fans.keys():
 		if not is_instance_valid(n):
 			_fans.erase(n)

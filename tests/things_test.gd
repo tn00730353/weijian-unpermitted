@@ -40,6 +40,10 @@ func _initialize() -> void:
 		kinds[it.name] = kinds.get(it.name, 0) + 1
 	var tried := 0
 	var ok := 0
+	var sits := 0
+	var lifts := 0
+	var sit_fails: Array = []
+	var lift_fails: Array = []
 	for it: Dictionary in th.items:
 		var bb: AABB = it.bb
 		var c := bb.get_center()
@@ -81,9 +85,37 @@ func _initialize() -> void:
 				done = true
 				reached[it.name] = reached.get(it.name, 0) + 1
 				if reached[it.name] == 1:
+					var act: String = th.KINDS[it.name][1]
+					var n0 = it.node
+					var t0: Transform3D = n0.global_transform if n0 != null and is_instance_valid(n0) else Transform3D()
 					p.open()
 					await frames(3)
 					print("  %-12s [%s] -> %s" % [it.name, hint, main.hud.msg_label.text.replace("\n", " ")])
+					if act == "sit":
+						# 坐到…上 really sits you down, and any move stands you up where you were
+						await frames(40)
+						var sat: bool = p.seated and p.head.position.y < 1.4 and Vector2(p.global_position.x - c.x, p.global_position.z - c.z).length() < 0.5
+						if not sat:
+							sit_fails.append("%s: seated=%s eye=%.2f" % [it.name, p.seated, p.head.position.y])
+						if p.use_hint() != "站起來":
+							sit_fails.append("%s: hint while seated is %s" % [it.name, p.use_hint()])
+						p.touch_move = Vector2(0, -1)
+						await frames(2)
+						p.touch_move = Vector2.ZERO
+						await frames(40)
+						if p.seated or p.global_position.distance_to(foot) > 0.05 or absf(p.head.position.y - p.EYE) > 0.05:
+							sit_fails.append("%s: did not stand up again (%s)" % [it.name, p.global_position])
+						sits += 1
+					elif act == "lift" and n0 != null and bb.size.length() < 0.75:
+						# 拿起…來看 brings it up into the right hand, in front of the eyes, then back
+						await frames(55)
+						var near: float = p.cam.global_position.distance_to(n0.global_transform * (t0.affine_inverse() * c))
+						if near > 0.8 or p.hands._item != "thing":
+							lift_fails.append("%s: %.2f m from the eyes, hand holds '%s'" % [it.name, near, p.hands._item])
+						await frames(200)
+						if not th._held.is_empty() or n0.global_transform.origin.distance_to(t0.origin) > 0.002:
+							lift_fails.append("%s: not put back" % it.name)
+						lifts += 1
 				break
 		tried += 1
 		if done:
@@ -94,6 +126,12 @@ func _initialize() -> void:
 			print("  NEVER %-12s (%d placed)" % [k, kinds[k]])
 			fails += 1
 	print("reached %d / %d" % [ok, tried])
+	for f in sit_fails + lift_fails:
+		print("  FAIL ", f)
+	fails += sit_fails.size() + lift_fails.size()
+	print("sat down on %d kinds, picked up %d kinds" % [sits, lifts])
+	if sits == 0 or lifts == 0:
+		fails += 1
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.json"))
 	print("FAILS: %d" % fails)
 	quit(1 if fails > 0 else 0)
