@@ -143,6 +143,11 @@ func hd_scene(name: String) -> PackedScene:
 	if _scenes.has(name):
 		return _scenes[name]
 	var ps: PackedScene = null
+	# the wardrobes no free model gets right are built in code (furniture.gd)
+	if name == "Wardrobe" or name == "Wardrobe2":
+		ps = preload("res://scripts/furniture.gd").wardrobe(self, 0 if name == "Wardrobe" else 1)
+		_scenes[name] = ps
+		return ps
 	var m: Variant = hd["models"].get(name)
 	if m is Dictionary and ResourceLoader.exists(str(m.get("file", ""))):
 		var r := load(str(m["file"]))

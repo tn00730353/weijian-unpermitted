@@ -107,12 +107,6 @@
     "painted_wooden_cabinet"
    ]
   },
-  "Wardrobe": {
-   "try": [
-    "painted_wooden_cabinet_02",
-    "modern_wooden_cabinet"
-   ]
-  },
   "Drawers": {
    "try": [
     "vintage_wooden_drawer_01",
@@ -470,12 +464,6 @@
   "Cabinet2": {
    "try": [
     "vintage_cabinet_01",
-    "painted_wooden_cabinet"
-   ]
-  },
-  "Wardrobe2": {
-   "try": [
-    "modern_wooden_cabinet",
     "painted_wooden_cabinet"
    ]
   },

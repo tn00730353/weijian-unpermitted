@@ -445,6 +445,15 @@ func _held_point() -> Variant:
 	var t := _things()
 	return t.held_point() if t else null
 
+func _held_grip() -> String:
+	var t := _things()
+	return t.held_grip() if t and t.has_method("held_grip") else ""
+
+## Inside the right fist, where the torch is gripped (world space), and the line the fist closes
+## round: a handle held there runs along it.
+func grip_point() -> Array:
+	return [right.global_transform * TORCH_R, (right.global_basis * Vector3.BACK).normalized()]
+
 ## The middle of the right palm, just above the skin (world space), and the way the palm faces.
 func palm_top() -> Array:
 	if not right.has_meta("palm"):
@@ -570,10 +579,20 @@ func _process(dt: float) -> void:
 	var rr := Vector3.ZERO
 	match _item:
 		"thing":
-			# palm up, a little tipped toward you, the thumb to the outside: what was picked up
-			# sits on the palm (things.gd puts it on palm_top())
-			rp = Vector3(0.05, -0.15, -0.32)
-			rr = Vector3(0.45, 0.0, -PI * 0.5)
+			var gm := _held_grip()
+			if gm == "top":
+				# a fist round the handle, the thing hanging under it (things.gd: grip_point())
+				rp = Vector3(0.08, -0.07, -0.37)
+				rr = Vector3(0.05, 0.12, 0.0)
+			elif gm == "side":
+				# the handle gripped upright like a mug's, the jug to the left of the hand
+				rp = Vector3(0.12, -0.13, -0.38)
+				rr = Vector3(PI * 0.5, 0.0, 0.0)
+			else:
+				# palm up, a little tipped toward you, the thumb to the outside: what was picked up
+				# sits on the palm (things.gd puts it on palm_top())
+				rp = Vector3(0.05, -0.15, -0.32)
+				rr = Vector3(0.45, 0.0, -PI * 0.5)
 		"range":
 			rp = Vector3(0.12, -0.115, -0.31)
 			rr = Vector3(0.12, 0.1, 0.0)
@@ -608,7 +627,9 @@ func _process(dt: float) -> void:
 	var r_grip := (_item != "" and _item != "thing") or torch_hand == "R"
 	var r_plan := plan and plan_hand == "R" and not r_grip
 	# on the paper: the fingers lightly bent behind it, the thumb nearly straight on the front
-	if _item == "thing":
+	if _item == "thing" and _held_grip() in ["top", "side"]:
+		_curl(right, 0.95, 0.8)
+	elif _item == "thing":
 		_curl(right, 0.5, 0.35)
 	else:
 		_curl(right, 0.95 if r_grip else (float(grip.fingers) if r_plan else 0.2), 0.8 if r_grip else (float(grip.thumb) if r_plan else 0.3))

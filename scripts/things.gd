@@ -101,6 +101,9 @@ var _busy := {}          # node -> true while it is animating
 ## Something picked up to look at: {node, t, from (Transform3D, world), c (its middle, in its own
 ## space), d (how far in front of the eyes), spin}. One at a time.
 var _held := {}
+## Things with a handle are held by it, in a fist, not set on the palm: a bail or top handle hangs
+## the thing under the hand (top), a jug's handle is gripped upright with the jug beside it (side).
+const GRIPS := {"Kettle": "top", "Bucket": "top", "Jerrycan": "top", "Gallon": "top", "WateringCan": "top", "Jug": "side"}
 const HELD_UP := 0.55       # it comes up into the hand...
 const HELD_LOOK := 2.6      # ...is turned over in front of you until then...
 const HELD_END := 3.15      # ...and is put back where it was
@@ -187,7 +190,7 @@ func use(it: Dictionary) -> String:
 		"lift":
 			if n:
 				if (it.bb as AABB).size.length() < 0.75 and _held.is_empty() and _cam() != null:
-					_pick_up(n, it.bb)
+					_pick_up(n, it.bb, str(it.name))
 				else:
 					_lift(n)     # too big to bring up to your face: lifted where it stands
 		"cloth":
@@ -222,7 +225,7 @@ func _cam() -> Camera3D:
 
 ## Picked up and brought to the eyes: it comes up into the right hand, is turned over slowly in
 ## front of you (wherever you look, it stays in the hand), then goes back where it was.
-func _pick_up(n: Node3D, bb: AABB) -> void:
+func _pick_up(n: Node3D, bb: AABB, name: String = "") -> void:
 	if _busy.get(n, false):
 		return
 	_busy[n] = true
@@ -230,8 +233,36 @@ func _pick_up(n: Node3D, bb: AABB) -> void:
 	_squeeze(n, true)
 	_held = {"node": n, "t": 0.0, "from": t0, "c": t0.affine_inverse() * bb.get_center(),
 		"d": clampf(0.3 + bb.size.length() * 0.45, 0.32, 0.6), "h": bb.size.y,
-		"yaw": _cam().global_rotation.y}
+		"yaw": _cam().global_rotation.y, "grip": str(GRIPS.get(name, "palm"))}
+	if _held.grip != "palm":
+		# where the handle is, in the thing's own space: the top middle, or the middle of the -x end
+		var lb := _local_aabb(n)
+		var c := lb.get_center()
+		if _held.grip == "top":
+			_held["gl"] = Vector3(c.x, lb.end.y - minf(0.015, lb.size.y * 0.1), c.z)
+			# the handle runs along the longer of the two level sides
+			_held["ax"] = Vector3.RIGHT if lb.size.x >= lb.size.z else Vector3.BACK
+		else:
+			_held["gl"] = Vector3(lb.position.x + minf(0.018, lb.size.x * 0.08), c.y + lb.size.y * 0.1, c.z)
 	set_process(true)
+
+## A thing's bounds in its own space, from its meshes.
+func _local_aabb(n: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
+	var inv := n.global_transform.affine_inverse()
+	for m in n.find_children("*", "MeshInstance3D", true, false) + ([n] if n is MeshInstance3D else []):
+		var mi := m as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		var b: AABB = (inv * mi.global_transform) * mi.get_aabb()
+		out = b if first else out.merge(b)
+		first = false
+	return out
+
+## How the hand holds what is picked up now: "palm", "top" or "side" (hands.gd), or "" for nothing.
+func held_grip() -> String:
+	return "" if _held.is_empty() else str(_held.get("grip", "palm"))
 
 ## The first-person hands are drawn pressed toward the eye (z_clip_scale, hands.gd) so they never
 ## sink into a wall; a thing held in them is drawn the same way while it is held, or the palm
@@ -309,10 +340,37 @@ func _update_held(dt: float) -> void:
 	# on the palm when the hand is there (hands.gd), else just in front of the eyes
 	var at: Vector3 = cam.global_transform * Vector3(0.05, -0.13, -float(_held.d))
 	var hs := _hands()
-	if hs and hs._item == "thing":
-		var pt: Array = hs.palm_top()
-		at = (pt[0] as Vector3) + (pt[1] as Vector3) * (float(_held.h) * 0.5 + 0.006)
-	var held := Transform3D(basis, at - basis * (_held.c as Vector3))
+	var held := Transform3D()
+	if hs and hs._item == "thing" and _held.grip != "palm" and hs.has_method("grip_point"):
+		# hanging from the fist by its handle, upright, turned slowly to see it, swinging a little
+		var g: Array = hs.grip_point()
+		var sc := t0.basis.get_scale()
+		var ax: Vector3 = g[1]
+		var yaw := 0.0
+		var hb := Basis()
+		if _held.grip == "top":
+			var f := Vector3(ax.x, 0.0, ax.z)
+			if f.length() < 0.01:
+				f = -cam.global_basis.z
+			f = f.normalized()
+			var la: Vector3 = _held.ax
+			yaw = atan2(f.x, f.z) - atan2(la.x, la.z)
+			var swing := sin(t * 2.3) * 0.05 * e + sin(look * PI) * 0.1
+			hb = Basis(f, swing) * Basis(Vector3.UP, yaw + sin(look * PI) * 0.5)
+		else:
+			# the jug's body out to the left of the hand and a little forward, upright
+			var d := -cam.global_basis.x * 0.8 - cam.global_basis.z * 0.6
+			d.y = 0.0
+			d = d.normalized()
+			yaw = atan2(d.x, d.z) - atan2(1.0, 0.0)
+			hb = Basis(Vector3.UP, yaw + sin(look * PI) * 0.35) * Basis(Vector3.BACK, sin(look * PI) * 0.12)
+		hb = hb * Basis.from_scale(sc)
+		held = Transform3D(hb, (g[0] as Vector3) - hb * (_held.gl as Vector3))
+	else:
+		if hs and hs._item == "thing":
+			var pt: Array = hs.palm_top()
+			at = (pt[0] as Vector3) + (pt[1] as Vector3) * (float(_held.h) * 0.5 + 0.006)
+		held = Transform3D(basis, at - basis * (_held.c as Vector3))
 	n.global_transform = t0.interpolate_with(held, e)
 	if _held_light == null:
 		_held_light = OmniLight3D.new()

@@ -1828,15 +1828,39 @@ func build_furniture(f: int, s: int, t: int) -> void:
 		if hh == HH_ELDERLY:
 			uprop("MedBox", s, 1550, 1590, 300, 330, top_of(drawers, z0 + 76), 0, -1, 14, false, 1.0)
 		else:
-			_book_row(s, 1545, 1600, 304, 326, top_of(drawers, z0 + 76), f * 7 + s)
+			# the books stand on the chest's own top, inside its edges, whatever size the model came in
+			var bx0 := 1545.0
+			var bx1 := 1600.0
+			var bo0 := 304.0
+			var bo1 := 326.0
+			var dbb := _placed_bb(drawers)
+			if dbb.size != Vector3.ZERO:
+				var px0 := -dbb.end.z * 100.0 + 5.0
+				var px1 := -dbb.position.z * 100.0 - 5.0
+				var oa := s * dbb.position.x * 100.0 - SH
+				var ob := s * dbb.end.x * 100.0 - SH
+				var po0 := minf(oa, ob) + 3.0
+				var po1 := maxf(oa, ob) - 3.0
+				bx0 = px0
+				bx1 = minf(px1, px0 + 55.0)
+				bo1 = po1
+				bo0 = maxf(po0, po1 - 22.0)
+			if bx1 - bx0 > 12.0 and bo1 - bo0 > 12.0:
+				_book_row(s, bx0, bx1, bo0, bo1, top_of(drawers, z0 + 76), f * 7 + s)
 		if hh == HH_HOARDER or hh == HH_PIECEWORK:
 			_box_wall(s, 1726, 1776, 196, 300, z0, 3 if hh == HH_HOARDER else 2, hr)
 	_floor_items(f, s, t, z0, hh)
 	_unit_sounds(f, s, t, z0)
 
-## What people leave on the floor and the counters, different in every flat: a broom in the corridor,
-## a water gallon, a basket, the rubbish bag by the back door, a bucket by the bath, tins and a kettle
-## on the counter. Its own RNG, so the level's other draws are unchanged.
+## Where a placed prop ended up (empty if it was not placed).
+func _placed_bb(n: Node3D) -> AABB:
+	if n == null:
+		return AABB()
+	for e in placed_props:
+		if e.node == n:
+			return e.bb
+	return AABB()
+
 ## A row of upright books between two ends, square to the wall, with a brick of a dictionary lying flat.
 func _book_row(s: int, x0: float, x1: float, o0: float, o1: float, z: float, seed_: int) -> void:
 	_thing("books", G(x0, UY(s, o0), z), G(x1, UY(s, o1), z + 26))
@@ -1854,6 +1878,9 @@ func _book_row(s: int, x0: float, x1: float, o0: float, o1: float, z: float, see
 	ubx("WoodDark", s, x1 - 7.5, x1, o0 + 2, o1, z, z + 5, 0)
 	ubx("Paper", s, x1 - 7.2, x1 - 0.3, o0 + 1.6, o0 + 2.2, z + 0.4, z + 4.6, 0)
 
+## What people leave on the floor and the counters, different in every flat: a broom in the corridor,
+## a water gallon, a basket, the rubbish bag by the back door, a bucket by the bath, tins and a kettle
+## on the counter. Its own RNG, so the level's other draws are unchanged.
 func _floor_items(f: int, s: int, t: int, z0: float, hh: int = -1) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = hash(Vector3i(f, s, t + 7))
