@@ -287,8 +287,6 @@ func slippers(x: float, y: float, z: float, yaw: float) -> void:
 	_thing("slippers", G(x - 20, y - 20, z), G(x + 20, y + 20, z + 8))
 	var r := RandomNumberGenerator.new()
 	r.seed = hash(Vector3(x, y, z))
-	if r.randf() < 0.18 and prop("Boots", x - 16, x + 16, y - 16, y + 16, z, Vector2(cos(yaw), sin(yaw)), 34, false, 1.0):
-		return
 	var style := r.randi() % 4
 	# 藍白拖 most of all; a red-and-white pair, a navy pair with a blue footbed
 	var sole: String = ["PlasticBlue", "PlasticRed", "Black", "PlasticBlue"][style]
@@ -815,22 +813,29 @@ func local_prop(parent: Node3D, name: String, pos: Vector3, fwd: Vector3, size_m
 func offerings(s: int, xc: float, o: float, z: float, face_x: float, face_o: float, span: float) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = hash(Vector3(xc, o, z))
+	# laid out along the altar, whichever wall it stands against: al runs along it, bk toward the wall
+	var al := Vector2(absf(face_o), absf(face_x))
+	var bk := Vector2(-face_x, -face_o)
+	var c0 := Vector2(xc, o)
 	if not uprop("Censer", s, xc - 9, xc + 9, o - 9, o + 9, z, face_x, face_o, 12, false, 1.3):
 		world.lathe("Brass", G(xc, UY(s, o), z), Vector3.UP, [[0.0, 0.0], [0.05, 0.0], [0.07, 0.03], [0.075, 0.07], [0.08, 0.085], [0.07, 0.09], [0.0, 0.09]], 20)
 	for k in 3:
-		var ky := o + (k - 1) * 1.6
-		cy("Wood", xc + r.randf_range(-1, 1), UY(s, ky), z + 9, xc + r.randf_range(-2, 2), UY(s, ky), z + 33, 0.18, 0, null, 4)
-		cy("GlowRedDim", xc, UY(s, ky), z + 32.5, xc, UY(s, ky), z + 33.4, 0.3, 0, null, 4)
+		var p0 := c0 + al * r.randf_range(-1, 1) + bk * ((k - 1) * 1.6)
+		var p1 := c0 + al * r.randf_range(-2, 2) + bk * ((k - 1) * 1.6)
+		cy("Wood", p0.x, UY(s, p0.y), z + 9, p1.x, UY(s, p1.y), z + 33, 0.18, 0, null, 4)
+		cy("GlowRedDim", p1.x, UY(s, p1.y), z + 32.5, p1.x, UY(s, p1.y), z + 33.4, 0.3, 0, null, 4)
 	var half := span * 0.5 - 10.0
 	for k in [-1.0, 1.0]:
-		var cx: float = xc + k * half
-		var co := o
+		var pc: Vector2 = c0 + al * (k * half)
+		var cx := pc.x
+		var co := pc.y
 		if not uprop("Candles", s, cx - 6, cx + 6, co - 6, co + 6, z, face_x, face_o, 26, false, 1.3):
 			world.lathe("Brass", G(cx, UY(s, co), z), Vector3.UP, [[0.0, 0.0], [0.045, 0.0], [0.045, 0.008], [0.012, 0.02], [0.009, 0.16], [0.03, 0.17], [0.03, 0.175], [0.0, 0.175]], 16)
 			cy("PaintRed", cx, UY(s, co), z + 17.5, cx, UY(s, co), z + 26, 1.2, 0, null, 10)
 	# fruit: a plate with apples, Asian pears or a hand of bananas
-	var fx := xc - half * 0.5
-	var fo := o
+	var pf := c0 - al * (half * 0.5)
+	var fx := pf.x
+	var fo := pf.y
 	var plate := uprop("FruitPlate", s, fx - 13, fx + 13, fo - 13, fo + 13, z, face_x, face_o, 5, false, 1.5)
 	var fz := top_of(plate, z + 1.5) - 1.2
 	if plate == null:
@@ -846,13 +851,15 @@ func offerings(s: int, xc: float, o: float, z: float, face_x: float, face_o: flo
 			if not uprop(kind, s, px - 4.2, px + 4.2, po - 4.2, po + 4.2, pz, r.randf_range(-1, 1), r.randf_range(-1, 1), 8.5, false, 1.3):
 				sp("PlasticRed" if kind == "Apple" else "PaintYellow", px, UY(s, po), pz + 4, 4.0)
 	# three cups of tea
-	var tx := xc + half * 0.5
-	var to := o
+	var pt := c0 + al * (half * 0.5)
+	var tx := pt.x
+	var to := pt.y
 	if not uprop("TeaSet", s, tx - 12, tx + 12, to - 12, to + 12, z, face_x, face_o, 12, false, 1.2):
 		for k in 3:
-			var cxo := tx + (k - 1) * 6.0
-			world.lathe("White", G(cxo, UY(s, to + 3), z), Vector3.UP, [[0.0, 0.0], [0.016, 0.0], [0.022, 0.035], [0.024, 0.04], [0.0, 0.04]], 14)
-	uprop("AltarVase", s, xc + half - 18 - 6, xc + half - 18 + 6, o + 5 - 6, o + 5 + 6, z, face_x, face_o, 26, false, 1.3)
+			var pcup := pt + al * ((k - 1) * 6.0) + bk * 3.0
+			world.lathe("White", G(pcup.x, UY(s, pcup.y), z), Vector3.UP, [[0.0, 0.0], [0.016, 0.0], [0.022, 0.035], [0.024, 0.04], [0.0, 0.04]], 14)
+	var pv := c0 + al * (half - 18.0) + bk * 5.0
+	uprop("AltarVase", s, pv.x - 6, pv.x + 6, pv.y - 6, pv.y + 6, z, face_x, face_o, 26, false, 1.3)
 
 # ------------------------------------------------------------------------------------------
 # doors
@@ -1643,103 +1650,7 @@ func build_furniture(f: int, s: int, t: int) -> void:
 	var hh := household(f, s)
 	var hr := RandomNumberGenerator.new()
 	hr.seed = hash(Vector3i(f, s, 4242))
-	# --- living room ---
-	# 神明桌 against the party wall, facing the front door
-	if t != 1:
-		ubx("RedWood", s, 300, 420, UW - 62, UW - 12, z0, z0 + 92)
-		ubx("RedWood", s, 310, 410, UW - 40, UW - 12, z0 + 92, z0 + 132)
-		qd("Couplet", 290, UY(s, UW - 12.6), z0 + 160, 24, 96, -90.0 * s)
-		qd("Couplet", 430, UY(s, UW - 12.6), z0 + 160, 24, 96, -90.0 * s)
-		offerings(s, 360, UW - 50, z0 + 92, 0, -1, 112)
-	else:
-		ubx("RedWood", s, 250, 370, UW - 62, UW - 12, z0, z0 + 92)
-	# sofa, coffee table, the old CRT on its cabinet
-	# 1980s three-seater: wooden frame, three seat cushions, back cushions, rolled arms
-	if hh == HH_STUDENTS:
-		# no sofa: floor cushions round the low table, a guitar against the wall
-		for k in 3:
-			urbox("Fabric" if k != 1 else "PlasticBlue", s, 455 + k * 34, 485 + k * 34, 318, 348, z0, z0 + 9, 4)
-		urbox("RedWood", s, 96, 110, UW - 40, UW - 14, z0, z0 + 98, 5)
-	elif not uprop(vary("Sofa", f, s), s, 90, 280, UW - 100, UW - 16, z0, 0, -1, 100):
-		ubx("Wood", s, 90, 280, UW - 95, UW - 22, z0 + 8, z0 + 34)
-		for lx in [94.0, 270.0]:
-			for lo in [UW - 92.0, UW - 28.0]:
-				ubx("Wood", s, lx, lx + 5, lo, lo + 5, z0, z0 + 8)
-		for k in 3:
-			var cx0 := 104.0 + k * 57.0
-			urbox("Fabric", s, cx0, cx0 + 56, UW - 90, UW - 34, z0 + 34, z0 + 48, 5, L_WORLD)
-			urbox("Fabric", s, cx0 + 1, cx0 + 55, UW - 38, UW - 22, z0 + 44, z0 + 88, 6)
-		for ax in [90.0, 266.0]:
-			urbox("Fabric", s, ax, ax + 14, UW - 95, UW - 22, z0 + 30, z0 + 64, 6, L_WORLD)
-		# lace doily on the back, the kind every grandmother has
-		ubx("PaintWhite", s, 160, 210, UW - 37, UW - 30, z0 + 74, z0 + 90, 0)
-	if hh != HH_STUDENTS and not uprop(vary("TeaTable", f, s), s, 135, 245, 225, 305, z0, 0, -1, 48):
-		ubx("Wood", s, 140, 240, 230, 300, z0 + 38, z0 + 42)
-		ubx("Glass", s, 140, 240, 230, 300, z0 + 42, z0 + 43, 0)
-		for k in 4:
-			var lx := 144.0 + (k % 2) * 92.0
-			var lo := 234.0 + floorf(k / 2.0) * 62.0
-			ubx("Wood", s, lx, lx + 4, lo, lo + 4, z0, z0 + 38)
-	# the TV cabinet and the CRT on it are built here, square to the wall (the fetched models sat
-	# crooked on 2F), and the screen is a real surface the TV eggs can switch on
-	var tv_z := z0 + 66.0
-	ubx("RedWood", s, 120, 260, 16, 58, z0 + 10, z0 + 66)
-	_thing("Console", G(118, UY(s, 14), z0), G(262, UY(s, 60), z0 + 66))
-	ubx("RedWood", s, 118, 262, 14, 60, z0 + 63, z0 + 66)
-	for lx in [124.0, 252.0]:
-		for lo in [19.0, 51.0]:
-			cy("Black", lx, UY(s, lo), z0, lx, UY(s, lo), z0 + 10, 1.6, 0, null, 8)
-	ubx("Wood", s, 123, 190, 58, 59, z0 + 14, z0 + 60, 0)
-	ubx("Wood", s, 190, 257, 58.6, 59.6, z0 + 14, z0 + 60, 0)
-	for hx in [180.0, 200.0]:
-		ubx("Brass", s, hx, hx + 4, 59.6, 61, z0 + 35, z0 + 39, 0)
-	ubx("PaintWhite", s, 146, 219, 18, 57, z0 + 66, z0 + 66.4, 0)   # lace doily under the set
-	urbox("PlasticBlue" if (f + s) % 3 == 0 else "Fabric", s, 148, 217, 14, 54, tv_z, tv_z + 54, 7, L_WORLD)
-	urbox("Black", s, 154, 211, 52, 57, tv_z + 6, tv_z + 48, 4)
-	ubx("Glass", s, 156, 209, 57, 57.6, tv_z + 8, tv_z + 46, 0)
-	for k in 2:
-		cy("Brass", 213 - k * 0.0, UY(s, 55), tv_z + 18 + k * 12, 213, UY(s, 57.5), tv_z + 18 + k * 12, 1.6, 0, null, 8)
-	cy("Steel", 182, UY(s, 30), tv_z + 54, 168, UY(s, 30), tv_z + 90, 0.5)   # rabbit-ear aerial
-	cy("Steel", 182, UY(s, 30), tv_z + 54, 196, UY(s, 30), tv_z + 92, 0.5)
-	world.col_box(L_WORLD, G(118, UY(s, 14), z0).min(G(262, UY(s, 60), z0 + 66)), G(118, UY(s, 14), z0).max(G(262, UY(s, 60), z0 + 66)))
-	tvs.append({"f": f, "s": s, "x": 182.5, "o": 57.9, "z": tv_z + 27.0, "w": 53.0, "h": 38.0})
-	hang(uprop("CeilingFan", s, 260, 340, 190, 270, z0 + FH - 62, 0, -1, 45, false), z0 + FH - 15.0)
-	if t != 1:
-		uprop("Vase", s, 392, 410, UW - 36, UW - 16, z0 + 132, -1, 0, 30, false)
-	if (f + s) % 2 == 1:
-		# on the cabinet top beside the set (not on the floor under it: the cabinet is solid there)
-		uprop("Cassette", s, 226, 256, 20, 50, tv_z, 0, 1, 18, false, 1.0)
-	_standing_fan(s, 80, 40, z0, f + s)
-	# the table in the middle of the room: what it is says who lived here
-	# (with the type-1 partition, that corner is the sealed room: nothing of theirs goes in it)
-	if t == 1:
-		pass
-	elif hh == HH_FAMILY:
-		_square_table(s, 500, 270, z0, hr)
-		_school_desk(s, 14, 74, 300, 372, z0, -1, 0)
-		_toys(s, 200, 320, z0, hr)
-	elif hh == HH_PIECEWORK:
-		_work_table(s, 430, 585, 236, 306, z0, hr)
-	elif hh == HH_STUDENTS:
-		_low_table(s, 500, 270, z0, hr)
-		_clothes_rack(s, 470, 590, 405, z0, hr)
-		_plastic_drawers(s, 548, 592, 318, 362, z0)
-	elif hh == HH_HOARDER:
-		_box_wall(s, 16, 70, 90, 380, z0, 2, hr)
-		_box_wall(s, 470, 590, 380, 436, z0, 2, hr)
-		_newspaper_bundles(s, 440, 520, 250, 330, z0, hr)
-	else:
-		# round dining table and red plastic stools (摺疊桌 + 紅色塑膠椅)
-		var cx := 500.0
-		var co := 270.0
-		if not uprop(vary("DiningTable", f, s), s, cx - 55, cx + 55, co - 55, co + 55, z0, -1, 0, 76):
-			cy("Wood", cx, UY(s, co), z0 + 72, cx, UY(s, co), z0 + 75, 55, L_WORLD, null, 16)
-			cy("Steel", cx, UY(s, co), z0, cx, UY(s, co), z0 + 72, 3)
-		for k in 4:
-			var ang := k * PI * 0.5 + 0.4
-			var sx := cx + cos(ang) * 75.0
-			var so := co + sin(ang) * 75.0
-			_plastic_stool(s, sx, so, z0, abandoned and k == 2)
+	_living_room(f, s, t, z0, hh, hr, abandoned)
 	# calendar and moving boxes (都更 is coming)
 	qd("CalendarNew", 13, UY(s, 42), z0 + 160, 30, 43, 0)   # on the wall beside the window, not in it
 	# packed for the move, stacked under the window: out of the way between the front door and the hall
@@ -1773,9 +1684,7 @@ func build_furniture(f: int, s: int, t: int) -> void:
 		_box_wall(s, xe - 370, xe - 230, UW - 62, UW - 14, z0, 2, hr)
 	if hh == HH_MAHJONG and t != 2:
 		# her dressing table against the far wall, a jar of cream on it
-		if not uprop("Console", s, xe - 300, xe - 220, UW - 52, UW - 12, z0, 0, -1, 78):
-			ubx("RedWood", s, xe - 300, xe - 220, UW - 52, UW - 12, z0, z0 + 74)
-		cy("PaintWhite", xe - 245, UY(s, UW - 32), z0 + 78, xe - 245, UY(s, UW - 32), z0 + 84, 3.5, 0, null, 12)
+		_dresser(s, xe - 300, xe - 210, z0)
 	var wr := uprop(vary("Wardrobe", f, s), s, xe - 112, xe - 14, 136, 196, z0, 0, 1, 200)
 	if not wr:
 		ubx("Wood", s, xe - 112, xe - 14, 136, 196, z0, z0 + 200)
@@ -1784,7 +1693,10 @@ func build_furniture(f: int, s: int, t: int) -> void:
 		uprop("Clock", s, xe - 100, xe - 80, 150, 180, top_of(wr, z0 + 200), 0, 1, 14, false, 1.0)
 
 	# --- bathroom ---
-	_bathtub(s, z0)
+	if s > 0:
+		_tile_tank(s, z0)   # the B flats never had a tub put in: the old tiled tank and a scoop
+	else:
+		_bathtub(s, z0)
 	_toilet(s, z0)
 	_basin(s, z0)
 	ubx("Mosaic", s, 1013, 1249, UW - 13, UW - 12, z0, z0 + 150, 0)
@@ -1851,6 +1763,223 @@ func build_furniture(f: int, s: int, t: int) -> void:
 			_box_wall(s, 1726, 1776, 196, 300, z0, 3 if hh == HH_HOARDER else 2, hr)
 	_floor_items(f, s, t, z0, hh)
 	_unit_sounds(f, s, t, z0)
+
+## The living room. The walls, doors and windows are the same in every flat (they are on the permit
+## drawing), but each family set the room up its own way: where the altar stands, where they sit,
+## what the middle of the room is for. The CRT stays on the stairwell wall in every flat (its eggs).
+## Kept clear in all of them: the way from the front door (x 310..390) to the hall door (o 20..100).
+func _living_room(f: int, s: int, t: int, z0: float, hh: int, hr: RandomNumberGenerator, abandoned: bool) -> void:
+	match hh:
+		HH_FAMILY:
+			# the altar against the back wall, looking at the front window; the sofa along the party
+			# wall in front of it; the children's table and homework by the window
+			_altar_back(s, 300, z0)
+			_sofa(f, s, 300, z0)
+			_tea_table(f, s, 345, 455, z0)
+			_square_table(s, 200, 300, z0, hr)
+			_school_desk(s, 14, 74, 300, 372, z0, -1, 0)
+			_toys(s, 250, 170, z0, hr)
+		HH_MAHJONG:
+			# the false back wall took the corner where the altar stood (t 1): a sideboard by the
+			# window instead, the sofa moved up, and the round table where they eat by the window
+			_sideboard(s, 14, 58, 312, 432, z0, 82)
+			uprop("Vase", s, 24, 44, 400, 420, z0 + 82, 1, 0, 30, false)
+			uprop("Clock", s, 22, 46, 330, 356, z0 + 82, 1, 0, 16, false, 1.0)
+			_sofa(f, s, 200, z0)
+			_tea_table(f, s, 245, 355, z0)
+			_round_table(f, s, 150, 290, z0, abandoned)
+		HH_PIECEWORK:
+			# the work table took the middle of the room by the light; no sofa, a long bench at the back
+			_altar_party(s, 360, z0)
+			_work_table(s, 100, 255, 236, 306, z0, hr)
+			_bench(s, 452, 590, z0)
+		HH_STUDENTS:
+			# rented out: the landlord took the gods with him; a bookshelf where the altar was,
+			# floor cushions round a low table, clothes on a rail
+			if not uprop("Bookshelf", s, 300, 420, UW - 44, UW - 12, z0, 0, -1, 160):
+				ubx("Wood", s, 300, 420, UW - 42, UW - 12, z0, z0 + 160)
+			qd("Paper", 260, UY(s, UW - 12.6), z0 + 150, 42, 58, -90.0 * s)   # a poster, sun-faded
+			for k in 3:
+				urbox("Fabric" if k != 1 else "PlasticBlue", s, 455 + k * 34, 485 + k * 34, 318, 348, z0, z0 + 9, 4)
+			urbox("RedWood", s, 96, 110, UW - 40, UW - 14, z0, z0 + 98, 5)   # the guitar against the wall
+			_low_table(s, 500, 270, z0, hr)
+			_clothes_rack(s, 470, 590, 405, z0, hr)
+			_plastic_drawers(s, 548, 592, 318, 362, z0)
+		HH_HOARDER:
+			_altar_party(s, 360, z0)
+			_sofa(f, s, 90, z0)
+			_tea_table(f, s, 135, 245, z0)
+			_box_wall(s, 16, 70, 90, 380, z0, 2, hr)
+			_box_wall(s, 470, 590, 380, 436, z0, 2, hr)
+			_newspaper_bundles(s, 440, 520, 250, 330, z0, hr)
+		_:
+			# the old couple: the altar in the middle of the party wall facing the front door, the
+			# sofa beside it, the round table and the red stools at the back
+			if t != 1:
+				_altar_party(s, 360, z0)
+			else:
+				ubx("RedWood", s, 250, 370, UW - 62, UW - 12, z0, z0 + 92)
+			_sofa(f, s, 90, z0)
+			_tea_table(f, s, 135, 245, z0)
+			if t != 1:
+				_round_table(f, s, 500, 270, z0, abandoned)
+	_tv_set(f, s, z0)
+	hang(uprop("CeilingFan", s, 260, 340, 190, 270, z0 + FH - 62, 0, -1, 45, false), z0 + FH - 15.0)
+	_standing_fan(s, 80, 40, z0, f + s)
+
+## 神明桌 against the party wall at xc, facing the front door: the table, its upper shelf, a
+## couplet each side, the offerings, a vase.
+func _altar_party(s: int, xc: float, z0: float) -> void:
+	ubx("RedWood", s, xc - 60, xc + 60, UW - 62, UW - 12, z0, z0 + 92)
+	ubx("RedWood", s, xc - 50, xc + 50, UW - 40, UW - 12, z0 + 92, z0 + 132)
+	qd("Couplet", xc - 70, UY(s, UW - 12.6), z0 + 160, 24, 96, -90.0 * s)
+	qd("Couplet", xc + 70, UY(s, UW - 12.6), z0 + 160, 24, 96, -90.0 * s)
+	offerings(s, xc, UW - 50, z0 + 92, 0, -1, 112)
+	uprop("Vase", s, xc + 32, xc + 50, UW - 36, UW - 16, z0 + 132, -1, 0, 30, false)
+
+## The same altar against the back wall (x 600), facing the front window, centred on o = oc.
+func _altar_back(s: int, oc: float, z0: float) -> void:
+	ubx("RedWood", s, 538, 588, oc - 60, oc + 60, z0, z0 + 92)
+	ubx("RedWood", s, 560, 588, oc - 50, oc + 50, z0 + 92, z0 + 132)
+	qd("Couplet", 587.4, UY(s, oc - 72), z0 + 160, 24, 96, 180.0)
+	qd("Couplet", 587.4, UY(s, oc + 72), z0 + 160, 24, 96, 180.0)
+	offerings(s, 550, oc, z0 + 92, -1, 0, 112)
+	uprop("Vase", s, 564, 584, oc + 32, oc + 50, z0 + 132, -1, 0, 30, false)
+
+## 1980s three-seater against the party wall from x0 (190 long), facing into the room: the model if
+## there is one, else a wooden frame, three seat cushions, back cushions, rolled arms, a doily.
+func _sofa(f: int, s: int, x0: float, z0: float) -> void:
+	if uprop(vary("Sofa", f, s), s, x0, x0 + 190, UW - 100, UW - 16, z0, 0, -1, 100):
+		return
+	ubx("Wood", s, x0, x0 + 190, UW - 95, UW - 22, z0 + 8, z0 + 34)
+	for lx: float in [x0 + 4.0, x0 + 180.0]:
+		for lo: float in [UW - 92.0, UW - 28.0]:
+			ubx("Wood", s, lx, lx + 5, lo, lo + 5, z0, z0 + 8)
+	for k in 3:
+		var cx0 := x0 + 14.0 + k * 57.0
+		urbox("Fabric", s, cx0, cx0 + 56, UW - 90, UW - 34, z0 + 34, z0 + 48, 5, L_WORLD)
+		urbox("Fabric", s, cx0 + 1, cx0 + 55, UW - 38, UW - 22, z0 + 44, z0 + 88, 6)
+	for ax: float in [x0, x0 + 176.0]:
+		urbox("Fabric", s, ax, ax + 14, UW - 95, UW - 22, z0 + 30, z0 + 64, 6, L_WORLD)
+	ubx("PaintWhite", s, x0 + 70, x0 + 120, UW - 37, UW - 30, z0 + 74, z0 + 90, 0)
+
+## A low red-wood sideboard against the front wall (x0 at the wall, the doors facing +x): plinth,
+## carcass, two doors with a shadow gap and brass knobs, a drawer over them, a lace runner on top.
+func _sideboard(s: int, x0: float, x1: float, o0: float, o1: float, z0: float, h: float) -> void:
+	_thing("Console", G(x0, UY(s, o0), z0), G(x1, UY(s, o1), z0 + h))
+	world.col_box(L_WORLD, G(x0, UY(s, o0), z0).min(G(x1, UY(s, o1), z0 + h)), G(x0, UY(s, o0), z0).max(G(x1, UY(s, o1), z0 + h)))
+	ubx("WoodDark", s, x0, x1 - 2, o0 + 2, o1 - 2, z0, z0 + 8)
+	ubx("RedWood", s, x0, x1, o0, o1, z0 + 8, z0 + h - 2)
+	ubx("RedWood", s, x0, x1 + 1.5, o0 - 1.5, o1 + 1.5, z0 + h - 2, z0 + h, 0)
+	var om := (o0 + o1) * 0.5
+	ubx("WoodDark", s, x1, x1 + 0.4, o0 + 3, o1 - 3, z0 + h - 20, z0 + h - 19.5, 0)   # drawer line
+	ubx("WoodDark", s, x1, x1 + 0.4, om - 0.3, om + 0.3, z0 + 12, z0 + h - 20, 0)     # between the doors
+	for k: float in [-1.0, 1.0]:
+		sp("Brass", x1 + 1.2, UY(s, om + k * 6.0), z0 + h - 34, 1.3)
+		sp("Brass", x1 + 1.2, UY(s, om + k * 22.0), z0 + h - 10, 1.1)
+	ubx("PaintWhite", s, x0 + 6, x1 - 4, o0 + 14, o1 - 14, z0 + h, z0 + h + 0.3, 0)
+
+## Her dressing table against the party wall, x0..x1: a drawer pedestal, the top, a tall mirror in a
+## wooden frame on the wall, a jar of cream and a comb, a stool tucked under.
+func _dresser(s: int, x0: float, x1: float, z0: float) -> void:
+	var o1 := UW - 12.0
+	var o0 := o1 - 42.0
+	_thing("Console", G(x0, UY(s, o0), z0), G(x1, UY(s, o1), z0 + 74))
+	ubx("RedWood", s, x0, x1, o0, o1, z0 + 70, z0 + 74)
+	ubx("RedWood", s, x0, x0 + 34, o0 + 2, o1, z0, z0 + 70)
+	for k in 3:
+		ubx("WoodDark", s, x0 + 2, x0 + 32, o0 + 1.6, o0 + 2, z0 + 4 + k * 22, z0 + 4.5 + k * 22, 0)
+		sp("Brass", x0 + 17, UY(s, o0 + 1), z0 + 15 + k * 22, 1.0)
+	ubx("RedWood", s, x1 - 5, x1, o0 + 4, o1, z0, z0 + 70)
+	ubx("RedWood", s, x0 + 36, x1 - 5, o1 - 4, o1, z0 + 50, z0 + 70, 0)
+	world.col_box(L_WORLD, G(x0, UY(s, o0), z0).min(G(x1, UY(s, o1), z0 + 74)), G(x0, UY(s, o0), z0).max(G(x1, UY(s, o1), z0 + 74)))
+	# the mirror: a frame standing on the back of the top, the glass a little tarnished
+	var mx0 := x0 + 14.0
+	var mx1 := x1 - 14.0
+	ubx("RedWood", s, mx0, mx1, o1 - 5, o1, z0 + 74, z0 + 168, 0)
+	ubx("Chrome", s, mx0 + 4, mx1 - 4, o1 - 5.4, o1 - 5, z0 + 80, z0 + 162, 0)
+	cy("PaintWhite", x1 - 26, UY(s, o0 + 18), z0 + 74, x1 - 26, UY(s, o0 + 18), z0 + 80, 3.5, 0, null, 12)   # cream
+	cy("PaintRed", x1 - 26, UY(s, o0 + 18), z0 + 80, x1 - 26, UY(s, o0 + 18), z0 + 81.5, 3.7, 0, null, 12)
+	ubx("Black", s, x0 + 40, x0 + 56, o0 + 10, o0 + 13, z0 + 74, z0 + 74.6, 0)          # a comb
+	# the round stool under it
+	var cx := (x0 + 34 + x1 - 5) * 0.5
+	cy("RedWood", cx, UY(s, o0 + 6), z0 + 42, cx, UY(s, o0 + 6), z0 + 45, 15, L_WORLD, null, 16)
+	for k in 3:
+		var a := k * TAU / 3.0
+		cy("RedWood", cx + cos(a) * 11, UY(s, o0 + 6 + sin(a) * 11), z0 + 42, cx + cos(a) * 13, UY(s, o0 + 6 + sin(a) * 13), z0, 1.4, 0, null, 6)
+
+## The low tea table in front of the sofa, x0..x1 (110 long).
+func _tea_table(f: int, s: int, x0: float, x1: float, z0: float) -> void:
+	if uprop(vary("TeaTable", f, s), s, x0, x1, 225, 305, z0, 0, -1, 48):
+		return
+	ubx("Wood", s, x0 + 5, x1 - 5, 230, 300, z0 + 38, z0 + 42)
+	ubx("Glass", s, x0 + 5, x1 - 5, 230, 300, z0 + 42, z0 + 43, 0)
+	for k in 4:
+		var lx := x0 + 9.0 + (k % 2) * (x1 - x0 - 22.0)
+		var lo := 234.0 + floorf(k / 2.0) * 62.0
+		ubx("Wood", s, lx, lx + 4, lo, lo + 4, z0, z0 + 38)
+
+## Round folding table (摺疊桌) and four red plastic stools, one knocked over in an empty flat.
+func _round_table(f: int, s: int, cx: float, co: float, z0: float, abandoned: bool) -> void:
+	if not uprop("DiningTable", s, cx - 55, cx + 55, co - 55, co + 55, z0, -1, 0, 76):
+		cy("Wood", cx, UY(s, co), z0 + 72, cx, UY(s, co), z0 + 75, 55, L_WORLD, null, 16)
+		cy("Steel", cx, UY(s, co), z0, cx, UY(s, co), z0 + 72, 3)
+	for k in 4:
+		var ang := k * PI * 0.5 + 0.4
+		_plastic_stool(s, cx + cos(ang) * 75.0, co + sin(ang) * 75.0, z0, abandoned and k == 2)
+
+## A long plain wooden bench (長板凳) against the party wall, x0..x1.
+func _bench(s: int, x0: float, x1: float, z0: float) -> void:
+	ubx("Wood", s, x0, x1, UW - 46, UW - 16, z0 + 42, z0 + 46)
+	for lx: float in [x0 + 8.0, x1 - 12.0]:
+		ubx("Wood", s, lx, lx + 4, UW - 44, UW - 18, z0, z0 + 42, 0)
+		ubx("Wood", s, lx, lx + 4, UW - 44, UW - 18, z0 + 8, z0 + 11, 0)
+	ubx("Wood", s, x0 + 12, x1 - 12, UW - 33, UW - 29, z0 + 9, z0 + 12, 0)
+	world.col_box(L_WORLD, G(x0, UY(s, UW - 46), z0).min(G(x1, UY(s, UW - 16), z0 + 46)), G(x0, UY(s, UW - 46), z0).max(G(x1, UY(s, UW - 16), z0 + 46)))
+
+## The CRT on its cabinet against the stairwell wall, square to it, the screen a real surface the
+## TV eggs can switch on (the fetched models sat crooked on 2F).
+func _tv_set(f: int, s: int, z0: float) -> void:
+	var tv_z := z0 + 66.0
+	ubx("RedWood", s, 120, 260, 16, 58, z0 + 10, z0 + 66)
+	_thing("Console", G(118, UY(s, 14), z0), G(262, UY(s, 60), z0 + 66))
+	ubx("RedWood", s, 118, 262, 14, 60, z0 + 63, z0 + 66)
+	for lx in [124.0, 252.0]:
+		for lo in [19.0, 51.0]:
+			cy("Black", lx, UY(s, lo), z0, lx, UY(s, lo), z0 + 10, 1.6, 0, null, 8)
+	ubx("Wood", s, 123, 190, 58, 59, z0 + 14, z0 + 60, 0)
+	ubx("Wood", s, 190, 257, 58.6, 59.6, z0 + 14, z0 + 60, 0)
+	for hx in [180.0, 200.0]:
+		ubx("Brass", s, hx, hx + 4, 59.6, 61, z0 + 35, z0 + 39, 0)
+	ubx("PaintWhite", s, 146, 219, 18, 57, z0 + 66, z0 + 66.4, 0)   # lace doily under the set
+	urbox("PlasticBlue" if (f + s) % 3 == 0 else "Fabric", s, 148, 217, 14, 54, tv_z, tv_z + 54, 7, L_WORLD)
+	urbox("Black", s, 154, 211, 52, 57, tv_z + 6, tv_z + 48, 4)
+	ubx("Glass", s, 156, 209, 57, 57.6, tv_z + 8, tv_z + 46, 0)
+	for k in 2:
+		cy("Brass", 213 - k * 0.0, UY(s, 55), tv_z + 18 + k * 12, 213, UY(s, 57.5), tv_z + 18 + k * 12, 1.6, 0, null, 8)
+	cy("Steel", 182, UY(s, 30), tv_z + 54, 168, UY(s, 30), tv_z + 90, 0.5)   # rabbit-ear aerial
+	cy("Steel", 182, UY(s, 30), tv_z + 54, 196, UY(s, 30), tv_z + 92, 0.5)
+	world.col_box(L_WORLD, G(118, UY(s, 14), z0).min(G(262, UY(s, 60), z0 + 66)), G(118, UY(s, 14), z0).max(G(262, UY(s, 60), z0 + 66)))
+	tvs.append({"f": f, "s": s, "x": 182.5, "o": 57.9, "z": tv_z + 27.0, "w": 53.0, "h": 38.0})
+	if (f + s) % 2 == 1:
+		# on the cabinet top beside the set (not on the floor under it: the cabinet is solid there)
+		_radio(s, 222, 24, tv_z)
+
+## A radio-cassette recorder (收錄音機) lying on the cabinet: the case, two speaker grilles, the
+## tape door between them, the dial strip, piano keys and a carrying handle.
+func _radio(s: int, x0: float, o0: float, z: float) -> void:
+	_thing("Cassette", G(x0, UY(s, o0), z), G(x0 + 34, UY(s, o0 + 11), z + 22))
+	urbox("Black", s, x0, x0 + 34, o0, o0 + 11, z, z + 19, 1.5)
+	for k: float in [0.0, 22.0]:
+		cy("Steel", x0 + 6 + k, UY(s, o0 + 11), z + 8, x0 + 6 + k, UY(s, o0 + 11.4), z + 8, 4.6, 0, null, 18)
+		cy("Black", x0 + 6 + k, UY(s, o0 + 11.3), z + 8, x0 + 6 + k, UY(s, o0 + 11.6), z + 8, 1.4, 0, null, 10)
+	ubx("Glass", s, x0 + 12.5, x0 + 21.5, o0 + 10.8, o0 + 11.3, z + 4, z + 12, 0)
+	ubx("PaintWhite", s, x0 + 3, x0 + 31, o0 + 10.8, o0 + 11.2, z + 14, z + 17, 0)
+	for k in 5:
+		ubx("Steel", s, x0 + 11 + k * 2.6, x0 + 13 + k * 2.6, o0 + 3, o0 + 8, z + 19, z + 20.2, 0)
+	for hx: float in [x0 + 4.0, x0 + 30.0]:
+		cy("Steel", hx, UY(s, o0 + 5.5), z + 19, hx, UY(s, o0 + 5.5), z + 24, 0.5, 0, null, 6)
+	cy("Black", x0 + 4, UY(s, o0 + 5.5), z + 24, x0 + 30, UY(s, o0 + 5.5), z + 24, 0.9, 0, null, 8)
 
 ## Where a placed prop ended up (empty if it was not placed).
 func _placed_bb(n: Node3D) -> AABB:
@@ -2313,7 +2442,12 @@ func _mahjong_table(s: int, cx: float, co: float, z0: float, r: RandomNumberGene
 		var so := co + sin(a2) * 62.0
 		if not uprop("Stool", s, sx - 17, sx + 17, so - 17, so + 17, z0, -cos(a2), -sin(a2), 46):
 			cy("PlasticRed", sx, UY(s, so), z0, sx, UY(s, so), z0 + 45, 15, L_WORLD, null, 10)
-	uprop("Cigarettes", s, cx + h - 14, cx + h - 4, co - h + 4, co - h + 14, z0 + 76.4, 0, 1, 3, false, 1.0)
+	# a soft pack of 長壽 lying on the table: built to its real size (the model came out 3 cm)
+	var px := cx + h - 14.0
+	var po := co - h + 6.0
+	_thing("Cigarettes", G(px, UY(s, po), z0 + 76), G(px + 8.7, UY(s, po + 5.7), z0 + 78.3))
+	ubx("PaintWhite", s, px, px + 8.6, po, po + 5.6, z0 + 76, z0 + 78.2, 0)
+	ubx("PaintRed", s, px + 5.6, px + 8.7, po - 0.1, po + 5.7, z0 + 76, z0 + 78.3, 0)
 
 ## What you hear in each flat: a dripping tap, a fan nobody switched off, a television, the mahjong table.
 func _unit_sounds(f: int, s: int, t: int, z0: float) -> void:
@@ -2442,6 +2576,40 @@ func _bathtub(s: int, z0: float) -> void:
 	cy("Steel", cx, wo, z0 + 64, cx, UY(s, UW - 24.0), z0 + 64, 1.6, 0, null, 14)
 	cy("Steel", cx, UY(s, UW - 24.0), z0 + 64, cx, UY(s, UW - 24.0), z0 + 60, 1.4, 0, null, 14)
 	world.col_box(L_WORLD, G(cx - 35, UY(s, co - 93), z0).min(G(cx + 35, UY(s, co + 93), z0 + 55)), G(cx - 35, UY(s, co - 93), z0).max(G(cx + 35, UY(s, co + 93), z0 + 55)))
+
+## The tiled bath tank: a cement tank faced with mosaic in the corner of the bathroom, full of still water,
+## a red scoop floating on it, the tap over it, a plastic stool and a basin to wash at.
+func _tile_tank(s: int, z0: float) -> void:
+	var x0 := 1014.0
+	var x1 := 1092.0
+	var o0 := 334.0
+	var o1 := UW - 12.0
+	var top := z0 + 72.0
+	ubx("Mosaic", s, x0, x1, o0, o0 + 8, z0, top)
+	ubx("Mosaic", s, x0, x0 + 8, o0, o1, z0, top)
+	ubx("Mosaic", s, x1 - 8, x1, o0, o1, z0, top)
+	ubx("Mosaic", s, x0 + 8, x1 - 8, o0 + 8, o1, z0, z0 + 10)
+	ubx("Concrete", s, x0 - 1, x1 + 1, o0 - 1, o0 + 9, top, top + 2, 0)        # the worn cement rim
+	ubx("Concrete", s, x0 - 1, x0 + 9, o0 - 1, o1, top, top + 2, 0)
+	ubx("Concrete", s, x1 - 9, x1 + 1, o0 - 1, o1, top, top + 2, 0)
+	ubx("Glass", s, x0 + 8, x1 - 8, o0 + 8, o1, top - 9, top - 8.6, 0)          # the water
+	world.col_box(L_WORLD, G(x0, UY(s, o0), z0).min(G(x1, UY(s, o1), top + 2)), G(x0, UY(s, o0), z0).max(G(x1, UY(s, o1), top + 2)))
+	# the water scoop: a bowl and its handle, floating
+	var sx := 1046.0
+	var so := 384.0
+	world.lathe("PlasticRed", G(sx, UY(s, so), top - 14), Vector3.UP, [[0.0, 0.0], [0.05, 0.0], [0.075, 0.03], [0.08, 0.06], [0.074, 0.06], [0.068, 0.034], [0.0, 0.006]], 18)
+	cy("PlasticRed", sx + 7, UY(s, so), top - 8.5, sx + 24, UY(s, so - 4), top - 6.5, 1.3, 0, null, 8)
+	# the tap over it on the end wall
+	var wo := UY(s, UW - 13.0)
+	cy("Steel", 1070, wo, z0 + 100, 1070, UY(s, UW - 24.0), z0 + 100, 1.4, 0, null, 12)
+	cy("Steel", 1070, UY(s, UW - 24.0), z0 + 100, 1070, UY(s, UW - 24.0), z0 + 94, 1.2, 0, null, 12)
+	sp("PlasticRed", 1070, UY(s, UW - 16.0), z0 + 104, 1.6)
+	# where you sat to wash: a low stool and a basin on the floor beside the tank
+	urbox("PlasticBlue", s, 1040, 1066, 280, 306, z0 + 22, z0 + 25, 2.0, L_WORLD)
+	for cx: float in [1043.0, 1063.0]:
+		for co: float in [283.0, 303.0]:
+			cy("PlasticBlue", cx, UY(s, co), z0, cx, UY(s, co), z0 + 22, 1.4, 0, null, 6)
+	world.lathe("PlasticYellow", G(1082, UY(s, 290), z0), Vector3.UP, [[0.0, 0.0], [0.13, 0.0], [0.2, 0.1], [0.205, 0.11], [0.19, 0.11], [0.0, 0.012]], 20)
 
 ## A wall-hung basin under the mirror, on two iron brackets, with one chrome tap.
 func _basin(s: int, z0: float) -> void:
@@ -2654,7 +2822,7 @@ func build_roof() -> void:
 	uprop("Bucket", ys, 430, 462, 380, 414, rz, 0, 1, 30, false, 1.2)
 	# unit A side, before the additions start: what the builders left behind
 	uprop("Drum", -1, 40, 100, 360, 420, rz, 1, 0, 90)
-	uprop("Tyre", -1, 120, 190, 370, 432, rz, 0, -1, 25, false)
+	uprop("Tyre", -1, 120, 190, 370, 432, rz, 0, -1, 64, false)
 	var bag := uprop("CementBag", -1, 205, 265, 380, 430, rz, 1, 0, 20, false)
 	if bag:
 		_solid(bag)   # the second bag lies on the first, so the first has to be something to lie on
