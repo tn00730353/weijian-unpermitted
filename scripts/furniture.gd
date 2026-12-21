@@ -360,7 +360,8 @@ static func _fu_tex(kind: int) -> ImageTexture:
 ## overhangs); rows: from the bottom up, each [weight, [cell, ...]] where a cell is "drawer",
 ## "door_l" / "door_r" (hinged on its left / right edge), "doors" (a pair) or "open"; fill: what is
 ## kept in each cell, in the same order (see _stuff); says: what you find, one Array of lines per
-## part (a drawer, a door, a pair of doors), in the order they open (from the top down).
+## part (a drawer, a door, a pair of doors), in the order they open (from the top down);
+## cross: a red cross painted on each door (a 醫藥箱).
 ## Every drawer is its own node that slides out along +Z and every door its own node hung on its
 ## hinge (meta "part": which part it belongs to, "kind": "drawer" or "door"), so that 打開 really
 ## opens one (things.gd), and you see what is inside.
@@ -505,7 +506,7 @@ static func case_scene(lib, o: Dictionary) -> PackedScene:
 					var dbd := MeshBuilder.new(lib)
 					var g := 0.003
 					dbd.box(wood, Vector3(a0 + g, y0 + g, ZF), Vector3(a1 - g, y1 - g, ZF + 0.018))
-					dbd.box(IN, Vector3(a0 + 0.012, y0 + 0.012, ZF - 0.003), Vector3(a1 - 0.012, y1 - 0.012, ZF))
+					dbd.box(IN, Vector3(a0 + 0.012, y0 + 0.012, ZF - 0.004), Vector3(a1 - 0.012, y1 - 0.012, ZF))
 					# a raised frame round a sunk panel
 					var m := minf(0.035, (a1 - a0) * 0.14)
 					for e: Array in [[a0 + m, a0 + m + 0.012, y0 + m, y1 - m], [a1 - m - 0.012, a1 - m, y0 + m, y1 - m],
@@ -516,6 +517,14 @@ static func case_scene(lib, o: Dictionary) -> PackedScene:
 					var ky := y0 + (y1 - y0) * (0.55 if y1 - y0 > 0.3 else 0.5)
 					dbd.cyl(knob, Vector3(kx, ky, ZF + 0.018), Vector3(kx, ky, ZF + 0.03), 0.005, 8)
 					dbd.sphere(knob, Vector3(kx, ky, ZF + 0.034), 0.011)
+					if o.get("cross", false):
+						# the red cross painted on a 醫藥箱's door
+						var mx := (a0 + a1) * 0.5
+						var my := (y0 + y1) * 0.5
+						var arm := minf(a1 - a0, y1 - y0) * 0.3
+						var bar := arm * 0.34
+						dbd.box("PaintRed", Vector3(mx - arm, my - bar, ZF + 0.024), Vector3(mx + arm, my + bar, ZF + 0.029))
+						dbd.box("PaintRed", Vector3(mx - bar, my - arm, ZF + 0.0235), Vector3(mx + bar, my + arm, ZF + 0.0285))
 					for body in dbd.finalize(pv, false, true):
 						(body as Node).free()
 					for ch in pv.get_children():

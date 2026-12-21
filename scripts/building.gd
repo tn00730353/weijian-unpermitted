@@ -1833,7 +1833,12 @@ func build_furniture(f: int, s: int, t: int) -> void:
 		if not uprop(vary("Wardrobe", f, s), s, 1660, 1770, 136, 184, z0, 0, 1, 190):
 			ubx("Wood", s, 1660, 1770, 136, 180, z0, z0 + 190)
 		if hh == HH_ELDERLY:
-			uprop("MedBox", s, 1550, 1590, 300, 330, top_of(drawers, z0 + 76), 0, -1, 14, false, 1.0)
+			# the white-painted wooden 醫藥箱 of the time, a red cross on its door
+			case_prop("MedBox", {"name": "MedBox", "w": 0.3, "h": 0.25, "d": 0.15, "base": 0.0, "top": 0.004,
+				"wood": "PaintWhite", "trim": "PaintWhite", "inside": "Wood", "knob": "Chrome", "cross": true,
+				"rows": [[1.0, ["door_l"]]], "fill": ["medicine"],
+				"says": [["紅藥水、面速力達母、一包「斯斯」，還有一罐綠油精。都過期很久了。", "醫藥箱裡有一張紙條：「三餐飯後，不要讓阿嬤知道」。"]]},
+				s, 1545, 1595, 300, 336, top_of(drawers, z0 + 76), 0, -1)
 		else:
 			# the books stand on the chest's own top, inside its edges, whatever size the model came in
 			var bx0 := 1545.0

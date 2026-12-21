@@ -57,7 +57,15 @@ func col_quad(layer: int, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> voi
 func box(key: String, lo: Vector3, hi: Vector3, layer: int = 1) -> void:
 	var sz := hi - lo
 	if sz.x < 0.004 or sz.y < 0.004 or sz.z < 0.004:
-		return
+		# a sheet (paper, a stamp, a brass plate) is kept: only the thin side is made up to 2 mm,
+		# grown away from lo so it still lies on what it was put on. Only a box that is thin two
+		# ways (or has no thickness at all) is left out.
+		var mn := minf(sz.x, minf(sz.y, sz.z))
+		var mid := sz.x + sz.y + sz.z - mn - maxf(sz.x, maxf(sz.y, sz.z))
+		if mn < 0.0003 or mid < 0.004:
+			return
+		hi = Vector3(maxf(hi.x, lo.x + 0.002), maxf(hi.y, lo.y + 0.002), maxf(hi.z, lo.z + 0.002))
+		sz = hi - lo
 	var k := 1.0 / lib.tile(key)
 	var x0 := lo.x; var y0 := lo.y; var z0 := lo.z
 	var x1 := hi.x; var y1 := hi.y; var z1 := hi.z
