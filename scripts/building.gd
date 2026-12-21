@@ -1909,12 +1909,16 @@ func _living_room(f: int, s: int, t: int, z0: float, hh: int, hr: RandomNumberGe
 			_clothes_rack(s, 470, 590, 405, z0, hr)
 			_plastic_drawers(s, 548, 592, 318, 362, z0)
 		HH_HOARDER:
-			_altar_party(s, 360, z0)
-			_sofa(f, s, 90, z0)
-			_tea_table(f, s, 135, 245, z0)
+			# someone who kept everything: boxes three high where a sofa would stand, the altar
+			# pushed to the back of the room, the tea table buried in newspaper, a bench to sit on,
+			# and one path from the door through it all
+			_altar_party(s, 510, z0)
+			_box_wall(s, 90, 300, UW - 62, UW - 14, z0, 3, hr)
 			_box_wall(s, 16, 70, 90, 380, z0, 2, hr)
-			_box_wall(s, 470, 590, 380, 436, z0, 2, hr)
-			_newspaper_bundles(s, 440, 520, 250, 330, z0, hr)
+			_tea_table(f, s, 320, 430, z0)
+			_newspaper_bundles(s, 330, 420, 235, 295, z0 + 48, hr)
+			_bench(s, 330, 430, z0)
+			_newspaper_bundles(s, 140, 220, 250, 330, z0, hr)
 		_:
 			# the old couple: the altar in the middle of the party wall facing the front door, the
 			# sofa beside it, the round table and the red stools at the back
