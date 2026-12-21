@@ -111,9 +111,62 @@ func _ready() -> void:
 	_place_books.call_deferred()
 	if mobile:
 		_cull_far()
+	if OS.has_feature("web") and DisplayServer.get_name() != "headless":
+		_warm_shaders()
 
 	if "--autostart" in OS.get_cmdline_user_args():
 		hud._start()
+
+## In a browser every material's shader is compiled the first time it is drawn, and each one
+## stops the game for a moment: walking into a new room stuttered. So before the title, behind a
+## black cover, a camera looks round every floor, the stairwell and each flat once, and the
+## browser compiles them while nothing is being played.
+func _warm_shaders() -> void:
+	var cover := CanvasLayer.new()
+	cover.layer = 120
+	add_child(cover)
+	var bg := ColorRect.new()
+	bg.color = Color.BLACK
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cover.add_child(bg)
+	var l := Label.new()
+	l.text = "載入中　95%"
+	l.set_anchors_preset(Control.PRESET_CENTER)
+	l.offset_left = -300
+	l.offset_right = 300
+	l.offset_top = 60
+	l.offset_bottom = 120
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 30)
+	l.add_theme_color_override("font_color", Color(0.6, 0.57, 0.5))
+	bg.add_child(l)
+	var cam := Camera3D.new()
+	cam.fov = 100.0
+	cam.far = 60.0
+	add_child(cam)
+	var before := get_viewport().get_camera_3d()
+	cam.current = true
+	var spots: Array = []
+	for f in building.floors + 1:
+		var z: float = f * 310.0 + 160.0
+		spots.append(Vector3(300, 0, z))
+		spots.append(Vector3(900, 0, z))
+		for s: int in [-1, 1]:
+			spots.append(Vector3(300, s * 375.0, z))
+			spots.append(Vector3(1100, s * 440.0, z))
+			spots.append(Vector3(1650, s * 440.0, z))
+	var t0 := Time.get_ticks_msec()
+	for sp: Vector3 in spots:
+		if Time.get_ticks_msec() - t0 > 12000:
+			break   # a slow phone: the rest compile as they come
+		cam.global_position = building.G(sp.x, sp.y, sp.z)
+		for k in 4:
+			cam.rotation = Vector3(-0.25, k * PI * 0.5, 0.0)
+			await get_tree().process_frame
+	cam.queue_free()
+	if before:
+		before.current = true
+	cover.queue_free()
 
 ## On a phone, only what is near is drawn: pieces of the building, lamps and stains further
 ## than a room or two away are skipped (it is night: you would not see them in the dark anyway).

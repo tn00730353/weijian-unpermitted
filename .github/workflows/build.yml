@@ -28,7 +28,7 @@ jobs:
           mkdir -p ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
           unzip -q tpl.tpz -d tpl
           # keep only what we export, to save disk
-          mv tpl/templates/android_release.apk tpl/templates/android_debug.apk tpl/templates/macos.zip tpl/templates/web_nothreads_release.zip tpl/templates/version.txt ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
+          mv tpl/templates/android_release.apk tpl/templates/android_debug.apk tpl/templates/macos.zip tpl/templates/web_nothreads_release.zip tpl/templates/web_release.zip tpl/templates/version.txt ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
           rm -rf tpl tpl.tpz godot.zip
 
       - name: Android signing key and editor settings
@@ -228,8 +228,15 @@ jobs:
           python3 tools/web_shrink.py
           ~/godot/godot --headless --path . --import || true
           rm -rf build/web && mkdir -p build/web
+          # the game with threads (the sound mixes on its own thread, so a slow frame no longer
+          # breaks it up), and lite/ without them for browsers that cannot isolate the page;
+          # lite/ reads the same game data from the folder above
           ~/godot/godot --headless --path . --export-release "Web" build/web/index.html
+          mkdir -p build/web/lite
+          ~/godot/godot --headless --path . --export-release "WebLite" build/web/lite/index.html
+          test -f build/web/index.service.worker.js
           python3 tools/web_split.py build/web 40
+          python3 tools/web_split.py build/web/lite 40 --share-pck ..
           touch build/web/.nojekyll
           ls -la build/web
 

@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Cut the web export's big files into parts any static host takes, and teach the page to join them.
 
-    python3 tools/web_split.py build/web [MiB per part, default 30]
+    python3 tools/web_split.py build/web [MiB per part, default 30] [--share-pck ..]
+
+With --share-pck DIR (relative to the folder), its own index.pck is dropped and the page reads
+DIR/index.pck's parts instead (the threaded and the lite build carry the same game data).
 
 index.pck and index.wasm become index.pck.part0, .part1, ... and a small script goes into
 index.html ahead of Godot's own: when the engine fetches index.pck or index.wasm, it is
@@ -14,6 +17,7 @@ import sys
 JOIN = """<script>
 (function () {
   var parts = %s;
+  var from = %s;
   var plain = window.fetch.bind(window);
   window.fetch = function (u, o) {
     var s = typeof u === "string" ? u : (u && u.url) || "";
@@ -26,7 +30,8 @@ JOIN = """<script>
             for (;;) {
               if (!cur) {
                 if (i >= n) { c.close(); return; }
-                var r = await plain(base + ".part" + (i++), o);
+                var src = from[k] ? new URL(from[k], location.href).href : base;
+                var r = await plain(src + ".part" + (i++), o);
                 if (!r.ok) { c.error(new Error("missing " + base + " part")); return; }
                 cur = r.body.getReader();
               }
@@ -49,9 +54,26 @@ JOIN = """<script>
 
 
 def main():
-    out = sys.argv[1]
-    size = int(float(sys.argv[2]) * 1024 * 1024) if len(sys.argv) > 2 else 30 * 1024 * 1024
+    args = sys.argv[1:]
+    share = None
+    if "--share-pck" in args:
+        i = args.index("--share-pck")
+        share = args[i + 1]
+        del args[i:i + 2]
+    out = args[0]
+    size = int(float(args[1]) * 1024 * 1024) if len(args) > 1 else 30 * 1024 * 1024
     parts = {}
+    frm = {}
+    if share:
+        src = os.path.normpath(os.path.join(out, share))
+        n = len([f for f in os.listdir(src) if f.startswith("index.pck.part")])
+        if n == 0:
+            sys.exit("web_split: no index.pck parts in " + src)
+        pck = os.path.join(out, "index.pck")
+        if os.path.exists(pck):
+            os.remove(pck)
+        parts["index.pck"] = n
+        frm["index.pck"] = share.rstrip("/") + "/index.pck"
     for name in ("index.pck", "index.wasm"):
         p = os.path.join(out, name)
         if not os.path.exists(p):
@@ -70,9 +92,9 @@ def main():
     html = os.path.join(out, "index.html")
     s = open(html, encoding="utf-8").read()
     i = s.find("<script")
-    s = s[:i] + (JOIN % json.dumps(parts)) + s[i:]
+    s = s[:i] + (JOIN % (json.dumps(parts), json.dumps(frm))) + s[i:]
     open(html, "w", encoding="utf-8").write(s)
-    print("web_split:", parts)
+    print("web_split:", parts, frm)
 
 
 if __name__ == "__main__":
