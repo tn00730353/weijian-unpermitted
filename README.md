@@ -127,7 +127,7 @@ Mac 版用 Forward+ 算繪：即時全域光照（SDFGI）、體積霧、螢幕�
 
 ## 製作
 
-遊戲製作：Dylan Liao
+遊戲製作　Dylan Liao
 
 ## 授權
 

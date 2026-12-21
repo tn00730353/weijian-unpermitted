@@ -15,6 +15,9 @@ const KINDS := {
 	"Nightstand": ["床頭櫃", "open", "WoodDrop", ["抽屜裡有一罐綠油精，還有一張摺好的藥單。", "一本農民曆，翻開的那一頁寫著「忌：動土、修造」。", "床頭櫃裡放著一副老花眼鏡，鏡片上有指紋。"]],
 	"Desk": ["書桌", "open", "WoodDrop", ["抽屜裡是一本作業簿，名字的地方被橡皮擦擦破了。", "桌墊玻璃下面壓著一張全家福，有一個人的臉被剪掉。", "一盒用剩的蠟筆。黑色的那支用得最短。"]],
 	"Console": ["矮櫃", "open", "WoodDrop", ["矮櫃裡是錄音帶，標籤寫著「鄧麗君」，有一卷什麼都沒寫。", "一疊黃色的保證書，電扇、電鍋、黑白電視。", "裡面空空的，只有灰塵上一個手掌印。"]],
+	"Dresser": ["梳妝台", "open", "WoodDrop", ["抽屜裡是一盒髮夾和一支口紅。"]],
+	"TVCabinet": ["電視櫃", "open", "Creak", ["電視櫃裡是一疊錄音帶。"]],
+	"Cupboard": ["碗櫃", "open", "Creak", ["碗櫃裡是過年才拿出來的碗，用報紙一個一個包著。"]],
 	"Cabinet2": ["櫃子", "open", "Creak", ["裡面堆著舊月曆，每一本的十二月都被撕掉了。", "一包一包的冥紙，用橡皮筋綁好，好像還要用。"]],
 	"Wardrobe2": ["衣櫃", "open", "Creak", ["衣櫃裡掛著一件新娘的紅禮服，袖口沾著泥。", "衣架上還夾著一張乾洗店的收據：民國六十六年。", "門板內側貼著符，邊角捲起來了，底下還有一張更舊的。"]],
 	"Bookshelf": ["書架", "look", "Paper", ["書架上是《國語日報》合訂本和幾本武俠小說。", "一本《戶口名簿》夾在書中間，有一頁被撕掉了。", "書背都朝裡面放。好像不想讓人看到書名。"]],
@@ -29,7 +32,7 @@ const KINDS := {
 	"Sofa2": ["沙發", "sit", "Creak", ["木頭沙發很硬，坐上去才知道為什麼每家都鋪著涼蓆。", "扶手上有菸頭燙的洞，排成一直線。"]],
 	"Sofa3": ["沙發", "sit", "Creak", ["你坐了一下。從這裡剛好看得到門口。他們以前一定也是這樣等人回家。"]],
 	"Armchair": ["扶手椅", "sit", "Creak", ["這是阿公的位子。扶手被摸得發亮。", "你一坐下，電視那邊傳來「啪」的一聲。"]],
-	"Stool": ["板凳", "sit", "WoodDrop", ["矮板凳，坐下去膝蓋就到胸口。夏天在騎樓吃西瓜就坐這個。"]],
+	"Stool": ["板凳", "sit", "WoodDrop", ["木頭板凳，椅面被坐得發亮，四隻腳不一樣長，坐下去會晃。", "你坐下來。對面的板凳，好像有人剛站起來。"]],
 	"MetalStool": ["鐵椅", "sit", "Click", ["鐵椅很冰。椅腳下墊著摺起來的紙板，還是不穩。"]],
 	"PlasticChair": ["塑膠椅", "sit", "Click", ["紅色塑膠椅，辦桌借來的，椅背後面寫著「福德宮」。"]],
 	"DeskChair": ["椅子", "sit", "Creak", ["椅子轉了半圈，停在面對你的方向。"]],
@@ -186,6 +189,8 @@ func use(it: Dictionary) -> String:
 				set_process(true)
 				return "吊扇慢慢轉起來，咿呀咿呀。" if on else "吊扇停了，又多轉了好幾圈才停。"
 		"open":
+			if n and int(n.get_meta("parts", 0)) > 0:
+				return _open_part(it, n)
 			if n and n.find_child("DoorL", true, false):
 				var was: bool = _doors_open.get(n, false)
 				_open_doors(n, not was)
@@ -220,6 +225,78 @@ func use(it: Dictionary) -> String:
 	return str(lines[i % lines.size()])
 
 var _doors_open := {}
+var _part_open := {}     # node -> the part of it standing open now (-1: all shut)
+
+## A case of drawers and doors (furniture.gd case_scene): if something of it stands open it is
+## shut; else the next drawer or door (from the top down, one more each time) is pulled open, and
+## you are told what is in that one.
+func _open_part(it: Dictionary, n: Node3D) -> String:
+	if _busy.get(n, false):
+		return ""
+	var parts := {}
+	for c in n.get_children():
+		if c is Node3D and c.has_meta("part"):
+			var k: int = c.get_meta("part")
+			if k >= 0:
+				if not parts.has(k):
+					parts[k] = []
+				parts[k].append(c)
+	if parts.is_empty():
+		return ""
+	var cur: int = _part_open.get(n, -1)
+	_busy[n] = true
+	var tw := create_tween().set_parallel(true)
+	var said := ""
+	if cur >= 0 and parts.has(cur):
+		for c: Node3D in parts[cur]:
+			_move_part(tw, c, false)
+		_part_open[n] = -1
+		var shut := _insides(n, cur)
+		tw.chain().tween_callback(func() -> void:
+			for q: Node3D in shut:
+				q.visible = false)
+		said = "你把抽屜推回去。" if str(parts[cur][0].get_meta("kind")) == "drawer" else "你把櫃門關上。"
+	else:
+		var nxt: int = int(n.get_meta("next_part", 0))
+		var keys := parts.keys()
+		keys.sort()
+		var k: int = keys[nxt % keys.size()]
+		n.set_meta("next_part", nxt + 1)
+		for q: Node3D in _insides(n, k):
+			q.visible = true
+		for c: Node3D in parts[k]:
+			_move_part(tw, c, true)
+		_part_open[n] = k
+		var first: Node3D = parts[k][0]
+		var lines: Array = first.get_meta("says", [])
+		var seen: int = int(first.get_meta("seen", 0))
+		first.set_meta("seen", seen + 1)
+		if not lines.is_empty():
+			said = str(lines[seen % lines.size()])
+		else:
+			var kl: Array = KINDS[it.name][3]
+			if not kl.is_empty():
+				said = str(kl[nxt % kl.size()])
+	tw.chain().tween_callback(func() -> void: _busy.erase(n))
+	return said
+
+## What is behind part k of a case: its drawer's box and contents, or the shelf behind its doors.
+func _insides(n: Node3D, k: int) -> Array:
+	var out: Array = []
+	for q in n.find_children("Inside_P%d" % k, "Node3D", true, false):
+		out.append(q)
+	return out
+
+## One drawer slides out along its case's front (or back in); one door swings on its hinge.
+func _move_part(tw: Tween, c: Node3D, open: bool) -> void:
+	if str(c.get_meta("kind")) == "drawer":
+		if not c.has_meta("z0"):
+			c.set_meta("z0", c.position.z)
+		var z: float = float(c.get_meta("z0")) + (float(c.get_meta("slide", 0.2)) if open else 0.0)
+		tw.tween_property(c, "position:z", z, 0.42 if open else 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	else:
+		var a := deg_to_rad(100.0) * float(c.get_meta("swing", 1.0)) if open else 0.0
+		tw.tween_property(c, "rotation:y", a, 0.65 if open else 0.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 ## The wardrobe's two doors swing open on their hinges (furniture.gd builds them as DoorL /
 ## DoorR); asked again, they swing shut.

@@ -14,7 +14,7 @@ uniform sampler2D refl : source_color, filter_linear, repeat_disable;
 uniform float live = 0.0;
 uniform float flip = 1.0;
 uniform float fog = 0.0;          // 0 clear .. 1 steamed over and cracked
-uniform float dim = 0.93;         // old silvering gives back a little less light than it gets
+uniform float dim = 1.18;         // the reflection lifted a little: a dark hall in old silvering read as black glass
 uniform vec3 tint : source_color = vec3(0.92, 0.95, 0.97);
 uniform vec3 glass : source_color = vec3(0.035, 0.038, 0.042);
 float h21(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -44,7 +44,7 @@ void fragment() {
 	vec2 e = min(UV, 1.0 - UV);
 	float edge = smoothstep(0.0, 0.05, min(e.x, e.y * 0.7));
 	float spots = smoothstep(0.82, 0.9, vnoise(UV * vec2(18.0, 26.0))) * (1.0 - smoothstep(0.02, 0.2, min(e.x, e.y))) ;
-	c *= mix(0.35, 1.0, edge) * (1.0 - 0.7 * spots);
+	c *= mix(0.55, 1.0, edge) * (1.0 - 0.6 * spots);
 	c += vec3(0.02, 0.014, 0.008) * (1.0 - edge);
 	// a faint film of dust and fingerprints that catches the light
 	c += vec3(0.006) * vnoise(UV * vec2(40.0, 60.0)) * live;

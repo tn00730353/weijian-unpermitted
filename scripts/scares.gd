@@ -612,6 +612,9 @@ func _make_effigy(robe: Color, girl: bool, side: float = 1.0) -> Array:
 	_eff_cyl(0.055, 0.1, 0.07, 8, plain, Vector3(0, 1.045, 0), body)
 	_eff_cyl(0.05, 0.062, 0.035, 8, gold, Vector3(0, 1.085, 0), body)
 	_eff_cyl(0.028, 0.034, 0.1, 8, skin, Vector3(0, 1.13, 0), body)
+	# a stiff stand-up paper collar round the neck, the inner colour showing at its edge
+	_eff_cyl(0.043, 0.056, 0.055, 10, inner, Vector3(0, 1.128, 0), body)
+	_eff_cyl(0.045, 0.045, 0.008, 10, gold, Vector3(0, 1.157, 0), body)
 	# the front apron, gold-edged, leaning back with the skirt
 	var slope := atan((0.215 - 0.145) / 0.5)
 	var apron := _eff_box(Vector3(0.12, 0.44, 0.008), gold, Vector3(0, 0.41, 0.172), body)
@@ -802,6 +805,90 @@ func _place_effigies(f: int) -> void:
 		body.rotation.y = PI    # facing the far wall, backs to the stairs
 		e[3]["home"] = pos
 		effigies.append(e)
+	_eff_offerings(f)
+
+## What is set out for them on the floor, between them and the wall they face: two white candles
+## (a funeral's colour), a bowl of rice with the chopsticks stood up in it (腳尾飯, the meal for the
+## dead), a little heap of burnt 金紙. The candles are the only light at that end: with the torch off
+## they stand black against it, their shadows long down the corridor toward you.
+var _eff_candles: Array = []    # [OmniLight3D, flame MeshInstance3D, phase]
+var _eff_met := false
+func _eff_offerings(f: int) -> void:
+	var z: float = f * building.FH
+	var root := Node3D.new()
+	root.name = "EffigyOfferings"
+	add_child(root)
+	var wax := _flat_mat(Color(0.93, 0.92, 0.88), 0.6)
+	var dish := _flat_mat(Color(0.82, 0.8, 0.74), 0.35)
+	var rice := _flat_mat(Color(0.95, 0.94, 0.9), 0.9)
+	var wood := _flat_mat(Color(0.3, 0.17, 0.08), 0.7)
+	var ash := _flat_mat(Color(0.12, 0.11, 0.1), 1.0)
+	var gold := _flat_mat(Color(0.8, 0.62, 0.2), 0.7)
+	for k in 2:
+		var at: Vector3 = building.G(1466, building.UY(-1, 61 + k * 12), z)
+		at.y = _ground(at + Vector3.UP * 0.2)
+		var c := Node3D.new()
+		root.add_child(c)
+		c.global_position = at
+		_eff_cyl(0.035, 0.035, 0.008, 12, dish, Vector3(0, 0.004, 0), c)
+		var h := 0.14 if k == 0 else 0.09          # one has burnt further down than the other
+		_eff_cyl(0.011, 0.012, h, 10, wax, Vector3(0, 0.008 + h * 0.5, 0), c)
+		# a drip of wax down one side
+		_eff_cyl(0.003, 0.004, h * 0.6, 6, wax, Vector3(0.011, 0.008 + h * 0.62, 0), c)
+		var fm := StandardMaterial3D.new()
+		fm.albedo_color = Color(1.0, 0.75, 0.35)
+		fm.emission_enabled = true
+		fm.emission = Color(1.0, 0.6, 0.22)
+		fm.emission_energy_multiplier = 3.0
+		fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var fl := SphereMesh.new()
+		fl.radius = 0.006; fl.height = 0.024; fl.radial_segments = 8; fl.rings = 4
+		var flame := _mi(fl, fm, Vector3(0, 0.008 + h + 0.014, 0), c)
+		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.62, 0.3)
+		l.light_energy = 0.55
+		l.omni_range = 3.2
+		l.omni_attenuation = 1.4
+		l.shadow_enabled = not building.mobile     # a phone keeps its shadows for the lamps nearest you
+		l.position = Vector3(0, 0.008 + h + 0.03, 0)
+		c.add_child(l)
+		_eff_candles.append([l, flame, randf() * 10.0])
+	# the bowl of rice, the chopsticks stood straight up in it
+	var bat: Vector3 = building.G(1447, building.UY(-1, 67), z)
+	bat.y = _ground(bat + Vector3.UP * 0.2)
+	var bowl := Node3D.new()
+	root.add_child(bowl)
+	bowl.global_position = bat
+	_eff_cyl(0.058, 0.032, 0.05, 16, dish, Vector3(0, 0.025, 0), bowl)
+	var mound := SphereMesh.new()
+	mound.radius = 0.05; mound.height = 0.05; mound.radial_segments = 14; mound.rings = 6
+	_mi(mound, rice, Vector3(0, 0.05, 0), bowl).scale = Vector3(1.0, 0.7, 1.0)
+	for sx in [-1.0, 1.0]:
+		var st := _eff_cyl(0.0028, 0.0035, 0.2, 6, wood, Vector3(sx * 0.008, 0.15, 0), bowl)
+		st.rotation.z = sx * 0.03
+	# a heap of 金紙 burnt to ash on a tin lid, a few sheets not caught
+	var hat: Vector3 = building.G(1450, building.UY(-1, 26), z)
+	hat.y = _ground(hat + Vector3.UP * 0.2)
+	var heap := Node3D.new()
+	root.add_child(heap)
+	heap.global_position = hat
+	_eff_cyl(0.09, 0.09, 0.006, 16, _flat_mat(Color(0.35, 0.35, 0.37), 0.5), Vector3(0, 0.003, 0), heap)
+	var hm := SphereMesh.new()
+	hm.radius = 0.07; hm.height = 0.05; hm.radial_segments = 12; hm.rings = 5
+	_mi(hm, ash, Vector3(0, 0.012, 0), heap).scale = Vector3(1.0, 0.45, 0.9)
+	for k in 3:
+		var sh := _eff_box(Vector3(0.1, 0.002, 0.09), gold, Vector3(cos(k * 2.1) * 0.13, 0.002, sin(k * 2.1) * 0.12), heap)
+		sh.rotation.y = k * 0.9
+
+func _update_candles(dt: float) -> void:
+	for c in _eff_candles:
+		var l: OmniLight3D = c[0]
+		c[2] += dt
+		var t: float = c[2]
+		var fl := 0.8 + 0.12 * sin(t * 9.1) + 0.08 * sin(t * 23.0 + 0.7) + 0.05 * sin(t * 3.3)
+		l.light_energy = 0.8 * fl
+		(c[1] as Node3D).scale = Vector3(1.0, 0.85 + 0.3 * fl, 1.0)
 
 ## Can an effigy slide straight to `to` without going through anything, and is there floor there?
 func _eff_clear(from: Vector3, to: Vector3) -> bool:
@@ -816,6 +903,7 @@ func _update_effigies(p: Node3D, dt: float) -> void:
 	if effigies.is_empty():
 		return
 	_eff_t += dt
+	_update_candles(dt)
 	var cam: Camera3D = p.cam
 	var eye := cam.global_position
 	var same_floor: bool = p.current_floor() == 3
@@ -854,6 +942,13 @@ func _update_effigies(p: Node3D, dt: float) -> void:
 		if _seen(p, bp + Vector3.UP * 1.0, 0.5):
 			any_seen = true
 	_eff_near -= dt
+	if any_seen and same_floor and not _eff_met:
+		# the first time you see them: the candles bow, a paper rustle, your heart jumps
+		_eff_met = true
+		_bump(0.25)
+		building.play_at("Stinger" if building.sounds.has("Stinger") else "Paper", (effigies[0][0] as Node3D).global_position + Vector3.UP, -16.0, 0.85)
+		for c in _eff_candles:
+			(c[0] as OmniLight3D).light_energy = 0.1
 	if any_seen and same_floor and near < 1.05 and _eff_near <= 0.0:
 		_eff_near = 9.0
 		var hd: Node3D = effigies[randi() % 2][1]

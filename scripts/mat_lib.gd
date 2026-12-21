@@ -157,6 +157,13 @@ func hd_scene(name: String) -> PackedScene:
 	_scenes[name] = ps
 	return ps
 
+## A scene built in code (furniture.gd) kept under a name, so prop() fits it like a fetched model.
+func add_scene(name: String, ps: PackedScene) -> void:
+	_scenes[name] = ps
+
+func has_scene(name: String) -> bool:
+	return _scenes.get(name) != null
+
 func hd_count() -> int:
 	return hd["textures"].size() + hd["models"].size()
 

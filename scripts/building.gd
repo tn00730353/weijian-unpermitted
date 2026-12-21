@@ -239,6 +239,88 @@ func uprop(name: String, s: int, x0: float, x1: float, o0: float, o1: float, z0:
 		h: float = 0.0, collide: bool = true, grow: float = 1.15) -> Node3D:
 	return prop(name, x0, x1, UY(s, o0), UY(s, o1), z0, Vector2(face_x, face_o * s), h, collide, grow)
 
+## A piece of furniture built in code whose drawers and doors really open (furniture.gd
+## case_scene), fitted into a plan box like a fetched model; kind is what 互動 calls it (things.gd).
+const Furniture := preload("res://scripts/furniture.gd")
+func case_prop(kind: String, o: Dictionary, s: int, x0: float, x1: float, o0: float, o1: float, z0: float,
+		face_x: float, face_o: float) -> Node3D:
+	var key := "%s@%d" % [kind, hash(o)]
+	if not lib.has_scene(key):
+		lib.add_scene(key, Furniture.case_scene(lib, o))
+	var inst := uprop(key, s, x0, x1, o0, o1, z0, face_x, face_o, float(o.h) * 100.0 + 0.5, true, 1.0)
+	if inst and things:
+		things.add(kind, _placed_bb(inst), inst)
+	return inst
+
+## What each family kept in the chest of drawers in the back bedroom, top drawer first.
+func _chest_spec(hh: int) -> Dictionary:
+	var o := {"name": "Chest", "w": 1.02, "h": 0.8, "d": 0.33, "base": 0.09,
+		"rows": [[1.0, ["drawer"]], [1.0, ["drawer"]], [1.0, ["drawer"]], [0.75, ["drawer", "drawer"]]]}
+	match hh:
+		HH_ELDERLY:
+			o.merge({"wood": "RedWood", "trim": "WoodDark", "legs": true, "base": 0.12,
+				"fill": ["tooth", "linen", "bills", "key", "buttons"],
+				"says": [["最上層放著一把鑰匙，綁著紅線，不知道開哪一扇門。"], ["一抽屜的鈕扣，大大小小，按顏色排好了。"],
+					["抽屜裡是一疊繳費單，台電、自來水，都蓋了「催繳」。"], ["阿公的汗衫摺得四四方方，每一件的領口都補過。"],
+					["最下層的抽屜卡住了。用力一拉，紅紙包裡滾出一顆乳牙。"]]})
+		HH_FAMILY:
+			o.merge({"wood": "Wood", "trim": "WoodDark", "knob": "Chrome",
+				"fill": ["linen", "linen", "bills", "medicine", "crayons"],
+				"says": [["一罐綠油精，還有一張小兒科的藥單，病人的名字被塗掉了。"], ["一盒用剩的蠟筆。黑色的那支用得最短。"],
+					["繳費單底下壓著一張成績單，國語一百分，家長簽章的地方空著。"], ["小孩的衣服摺得很小，最上面那件的胸口繡著學號。"],
+					["最下層全是摺好的尿布，一片一片疊得很整齊。這戶已經很久沒有嬰兒了。"]]})
+		HH_PIECEWORK:
+			o.merge({"wood": "WoodDark", "trim": "Wood", "legs": true,
+				"fill": ["tooth", "key", "linen", "bills", "buttons"],
+				"says": [["一抽屜的鈕扣，按顏色排好了。代工剩下的，捨不得丟。"], ["工錢單一張一張疊好，最後一張沒有簽名。"],
+					["車好的布片，一片一片疊整齊，還沒交貨。"], ["抽屜裡一把鑰匙綁著紅線，不知道開哪一扇門。"],
+					["抽屜卡住了。用力一拉，裡面滾出一顆乳牙。"]]})
+		_:
+			o.merge({"wood": "RedWood", "trim": "Wood", "knob": "Iron",
+				"fill": ["tooth", "linen", "calendars", "bills", "joss"],
+				"says": [["一包一包的冥紙，用橡皮筋綁好，好像還要用。"], ["收據、發票、繳費單，連民國五十幾年的都留著。"],
+					["舊月曆疊得整整齊齊，每一本的十二月都被撕掉了。"], ["毛衣塞得滿滿的，樟腦丸的味道嗆得眼睛發酸。"],
+					["抽屜卡住了。用力一拉，裡面滾出一顆乳牙。"]]})
+	return o
+
+## The bedside cabinet by the head of the bed: a drawer over a cupboard.
+func _nightstand_spec(hh: int) -> Dictionary:
+	var o := {"name": "Nightstand", "w": 0.44, "h": 0.56, "d": 0.4, "base": 0.07,
+		"rows": [[1.4, ["door_l"]], [0.6, ["drawer"]]]}
+	match hh:
+		HH_ELDERLY:
+			o.merge({"wood": "RedWood", "trim": "WoodDark", "legs": true, "fill": ["almanac", "glasses"],
+				"says": [["床頭櫃的抽屜裡放著一副老花眼鏡，鏡片上有指紋。"], ["一本農民曆，翻開的那一頁寫著「忌：動土、修造」。"]]})
+		HH_MAHJONG:
+			o.merge({"wood": "Wood", "trim": "RedWood", "fill": ["almanac", "medicine"],
+				"says": [["抽屜裡有一罐綠油精，還有一張摺好的藥單，上面寫著「失眠」。"], ["櫃子裡是一本農民曆，每個月的初一、十五都用紅筆圈起來。"]]})
+		HH_PIECEWORK:
+			o.merge({"wood": "WoodDark", "trim": "Wood", "legs": true, "fill": ["bills", "medicine"],
+				"says": [["抽屜裡有一罐綠油精和一張藥單。車衣服車到眼睛都壞了。"], ["櫃子裡是一疊工錢單，用橡皮筋綁好，一張都沒丟。"]]})
+		_:
+			o.merge({"wood": "RedWood", "trim": "Wood", "knob": "Iron", "fill": ["joss", "key"],
+				"says": [["抽屜裡是一串鑰匙，沒有一把開得了這間的門。"], ["床頭櫃裡塞滿了冥紙，最下面那包的封條上，寫著今天的日期。"]]})
+	return o
+
+## The cabinet under the television: two doors, two drawers over them. Each flat kept its own.
+func _tv_cabinet_spec(hh: int) -> Dictionary:
+	var woods := ["RedWood", "Wood", "RedWood", "WoodDark", "Wood", "RedWood"]
+	var knobs := ["Brass", "Chrome", "Brass", "Brass", "Iron", "Iron"]
+	var fills := [["tapes", "warranty", "medicine"], ["tapes", "crayons", "warranty"], ["tapes", "tools", "bills"],
+		["calendars", "warranty", "buttons"], ["tapes", "homework", "tools"], ["joss", "bills", "warranty"]]
+	var says := [
+		[["一疊黃色的保證書，電扇、電鍋、黑白電視。"], ["抽屜裡是阿嬤的藥，一包一包寫著「早」「晚」。"], ["電視櫃裡是錄音帶，標籤寫著「鄧麗君」，有一卷什麼都沒寫。"]],
+		[["抽屜裡是一盒蠟筆，還有一張畫：一家四口，旁邊多畫了一個沒有臉的人。"], ["一疊保證書，電視那張寫著：保固一年，民國六十六年。"], ["電視櫃裡是兒歌的錄音帶，有一卷的標籤上只寫著「不要聽」。"]],
+		[["抽屜裡有一支螺絲起子，專門拿來轉電視那顆少掉的旋鈕。"], ["一疊繳費單，背面記著麻將的帳，誰欠誰多少。"], ["電視櫃裡是錄音帶，都是牌桌上放的台語歌。"]],
+		[["抽屜裡全是鈕扣和線頭，大小分好了。"], ["一疊黃色的保證書，最下面那張是一台縫紉機。"], ["電視櫃裡是舊月曆，每一本的十二月都被撕掉了。"]],
+		[["抽屜裡是一本借來的講義，還書的日期是三年前。"], ["一支螺絲起子和一捲電線。房東說電視壞了不要找他。"], ["電視櫃裡是錄音帶，英文歌，標籤上寫著「聯考加油」。"]],
+		[["抽屜裡是一疊收據，日期一張比一張早，最上面那張是明天的。"], ["一疊保證書，有一台電視的保證書，這戶有三台電視。"], ["電視櫃裡塞滿了冥紙，一包一包用橡皮筋綁好。"]],
+	]
+	var k := clampi(hh, 0, 5)
+	return {"name": "TVCabinet", "w": 1.4, "h": 0.66, "d": 0.42, "base": 0.1, "legs": true,
+		"wood": woods[k], "trim": "WoodDark" if woods[k] != "WoodDark" else "Wood", "knob": knobs[k],
+		"rows": [[1.0, ["doors"]], [0.42, ["drawer", "drawer"]]], "fill": fills[k], "says": says[k]}
+
 func _scene_aabb(n: Node, xf: Transform3D) -> AABB:
 	var out := AABB()
 	var first := true
@@ -618,6 +700,7 @@ func omni(pos: Vector3, color: Color, energy: float, rng_m: float, shadows: bool
 		l.omni_range = rng_m * 0.8
 		l.omni_attenuation = 1.8
 	l.set_meta("shadow_wanted", shadows)
+	l.set_meta("range_full", rng_m)
 	if shadows and mobile:
 		_near_shadow.append(l)
 	l.light_volumetric_fog_energy = 1.5
@@ -1553,6 +1636,7 @@ func build_shrine(idx: int, center: Vector3, facing: float, with_bed: bool, bed_
 		host.add_child(bulb)
 	var lamp := omni(P.call(30, 0, 120), Color(1.0, 0.32, 0.18), 0.16, 2.4, true, 0.12, gm, host)
 	lamp.omni_attenuation = 2.2
+	lamp.set_meta("att_full", 2.2)
 	lamp.light_volumetric_fog_energy = 0.35
 	# a candle-warm fill so the room isn't one flat red
 	omni(P.call(60, 0, 60), Color(1.0, 0.62, 0.4), 0.12, 2.6, false, 0.0, null, host)
@@ -1677,6 +1761,8 @@ func build_furniture(f: int, s: int, t: int) -> void:
 			_school_desk(s, xe - 330, xe - 250, UW - 62, UW - 14, z0, 0, 1)
 		_:
 			_bed(s, xe - 205, xe - 12, UW - 105, UW - 12, z0, "Quilt" if s > 0 else "Fabric")
+			# the bedside cabinet by the head of the bed, against the end wall
+			case_prop("Nightstand", _nightstand_spec(hh), s, xe - 58, xe - 14, 292, 340, z0, -1, 0)
 	# (the room door swings over x 642..722, o 126..206: nothing goes there)
 	if t != 2 and (hh == HH_PIECEWORK or hh == HH_HOARDER):
 		_box_wall(s, xe - 235, xe - 125, 138, 188, z0, 2 if hh == HH_PIECEWORK else 3, hr)
@@ -1728,11 +1814,14 @@ func build_furniture(f: int, s: int, t: int) -> void:
 	elif hh == HH_STUDENTS:
 		_floor_mattress(s, 1586, 1776, UW - 100, UW - 16, z0)
 		_school_desk(s, 1520, 1578, UW - 60, UW - 14, z0, 0, 1)
-		if not uprop("Bookshelf", s, 1700, 1776, 136, 170, z0, 0, 1, 150):
+		var shelf := uprop("Bookshelf", s, 1700, 1776, 136, 170, z0, 0, 1, 150)
+		if shelf:
+			_fill_shelves(shelf, f * 13 + s)
+		else:
 			ubx("Wood", s, 1700, 1776, 136, 166, z0, z0 + 150)
 	else:
 		_bed(s, 1570, 1770, UW - 108, UW - 14, z0, "Quilt")
-		var drawers := uprop(vary("Drawers", f, s), s, 1530, 1640, 296, UW - 118, z0, 0, -1, 80)
+		var drawers := case_prop("Drawers", _chest_spec(hh), s, 1530, 1640, 296, UW - 118, z0, 0, -1)
 		if not drawers:
 			ubx("Wood", s, 1530, 1640, 300, UW - 120, z0, z0 + 76)
 		if not uprop(vary("Wardrobe", f, s), s, 1660, 1770, 136, 184, z0, 0, 1, 190):
@@ -1796,7 +1885,10 @@ func _living_room(f: int, s: int, t: int, z0: float, hh: int, hr: RandomNumberGe
 		HH_STUDENTS:
 			# rented out: the landlord took the gods with him; a bookshelf where the altar was,
 			# floor cushions round a low table, clothes on a rail
-			if not uprop("Bookshelf", s, 300, 420, UW - 44, UW - 12, z0, 0, -1, 160):
+			var shelf := uprop("Bookshelf", s, 300, 420, UW - 44, UW - 12, z0, 0, -1, 160)
+			if shelf:
+				_fill_shelves(shelf, f * 11 + s)
+			else:
 				ubx("Wood", s, 300, 420, UW - 42, UW - 12, z0, z0 + 160)
 			qd("Paper", 260, UY(s, UW - 12.6), z0 + 150, 42, 58, -90.0 * s)   # a poster, sun-faded
 			for k in 3:
@@ -1866,30 +1958,25 @@ func _sofa(f: int, s: int, x0: float, z0: float) -> void:
 ## A low red-wood sideboard against the front wall (x0 at the wall, the doors facing +x): plinth,
 ## carcass, two doors with a shadow gap and brass knobs, a drawer over them, a lace runner on top.
 func _sideboard(s: int, x0: float, x1: float, o0: float, o1: float, z0: float, h: float) -> void:
-	_thing("Console", G(x0, UY(s, o0), z0), G(x1, UY(s, o1), z0 + h))
-	world.col_box(L_WORLD, G(x0, UY(s, o0), z0).min(G(x1, UY(s, o1), z0 + h)), G(x0, UY(s, o0), z0).max(G(x1, UY(s, o1), z0 + h)))
-	ubx("WoodDark", s, x0, x1 - 2, o0 + 2, o1 - 2, z0, z0 + 8)
-	ubx("RedWood", s, x0, x1, o0, o1, z0 + 8, z0 + h - 2)
-	ubx("RedWood", s, x0, x1 + 1.5, o0 - 1.5, o1 + 1.5, z0 + h - 2, z0 + h, 0)
-	var om := (o0 + o1) * 0.5
-	ubx("WoodDark", s, x1, x1 + 0.4, o0 + 3, o1 - 3, z0 + h - 20, z0 + h - 19.5, 0)   # drawer line
-	ubx("WoodDark", s, x1, x1 + 0.4, om - 0.3, om + 0.3, z0 + 12, z0 + h - 20, 0)     # between the doors
-	for k: float in [-1.0, 1.0]:
-		sp("Brass", x1 + 1.2, UY(s, om + k * 6.0), z0 + h - 34, 1.3)
-		sp("Brass", x1 + 1.2, UY(s, om + k * 22.0), z0 + h - 10, 1.1)
-	ubx("PaintWhite", s, x0 + 6, x1 - 4, o0 + 14, o1 - 14, z0 + h, z0 + h + 0.3, 0)
+	case_prop("Console", {"name": "Sideboard", "w": (o1 - o0) * 0.01 - 0.02, "h": h * 0.01, "d": (x1 - x0) * 0.01 - 0.02,
+		"base": 0.08, "wood": "RedWood", "trim": "WoodDark", "rows": [[1.6, ["doors"]], [0.55, ["drawer", "drawer"]]],
+		"fill": ["tapes", "warranty", ""],
+		"says": [["一疊黃色的保證書，電扇、電鍋、黑白電視。"], ["抽屜裡空空的，只有灰塵上一個手掌印。"],
+			["矮櫃裡是錄音帶，標籤寫著「鄧麗君」，有一卷什麼都沒寫。"]]}, s, x0, x1, o0, o1, z0, 1, 0)
+	ubx("PaintWhite", s, x0 + 6, x1 - 6, o0 + 14, o1 - 14, z0 + h, z0 + h + 0.3, 0)   # the lace runner
 
 ## Her dressing table against the party wall, x0..x1: a drawer pedestal, the top, a tall mirror in a
 ## wooden frame on the wall, a jar of cream and a comb, a stool tucked under.
 func _dresser(s: int, x0: float, x1: float, z0: float) -> void:
 	var o1 := UW - 12.0
 	var o0 := o1 - 42.0
-	_thing("Console", G(x0, UY(s, o0), z0), G(x1, UY(s, o1), z0 + 74))
 	ubx("RedWood", s, x0, x1, o0, o1, z0 + 70, z0 + 74)
-	ubx("RedWood", s, x0, x0 + 34, o0 + 2, o1, z0, z0 + 70)
-	for k in 3:
-		ubx("WoodDark", s, x0 + 2, x0 + 32, o0 + 1.6, o0 + 2, z0 + 4 + k * 22, z0 + 4.5 + k * 22, 0)
-		sp("Brass", x0 + 17, UY(s, o0 + 1), z0 + 15 + k * 22, 1.0)
+	# the drawer pedestal under one end: three drawers that open
+	case_prop("Dresser", {"name": "Pedestal", "w": 0.33, "h": 0.7, "d": 0.38, "base": 0.05, "top": 0.0,
+		"wood": "RedWood", "trim": "WoodDark", "rows": [[1.0, ["drawer"]], [1.0, ["drawer"]], [1.0, ["drawer"]]],
+		"fill": ["comb", "letters", "hair"],
+		"says": [["抽屜裡是一盒髮夾和一支口紅，口紅的蓋子不見了。"], ["一疊信，用紅布條綁著，最上面那封沒有拆。"],
+			["最下面的抽屜裡只有一把梳子，梳子上纏著長頭髮。"]]}, s, x0, x0 + 34, o0 + 2, o1, z0, 0, -1)
 	ubx("RedWood", s, x1 - 5, x1, o0 + 4, o1, z0, z0 + 70)
 	ubx("RedWood", s, x0 + 36, x1 - 5, o1 - 4, o1, z0 + 50, z0 + 70, 0)
 	world.col_box(L_WORLD, G(x0, UY(s, o0), z0).min(G(x1, UY(s, o1), z0 + 74)), G(x0, UY(s, o0), z0).max(G(x1, UY(s, o1), z0 + 74)))
@@ -1901,12 +1988,9 @@ func _dresser(s: int, x0: float, x1: float, z0: float) -> void:
 	cy("PaintWhite", x1 - 26, UY(s, o0 + 18), z0 + 74, x1 - 26, UY(s, o0 + 18), z0 + 80, 3.5, 0, null, 12)   # cream
 	cy("PaintRed", x1 - 26, UY(s, o0 + 18), z0 + 80, x1 - 26, UY(s, o0 + 18), z0 + 81.5, 3.7, 0, null, 12)
 	ubx("Black", s, x0 + 40, x0 + 56, o0 + 10, o0 + 13, z0 + 74, z0 + 74.6, 0)          # a comb
-	# the round stool under it
+	# her stool, pulled out from under it
 	var cx := (x0 + 34 + x1 - 5) * 0.5
-	cy("RedWood", cx, UY(s, o0 + 6), z0 + 42, cx, UY(s, o0 + 6), z0 + 45, 15, L_WORLD, null, 16)
-	for k in 3:
-		var a := k * TAU / 3.0
-		cy("RedWood", cx + cos(a) * 11, UY(s, o0 + 6 + sin(a) * 11), z0 + 42, cx + cos(a) * 13, UY(s, o0 + 6 + sin(a) * 13), z0, 1.4, 0, null, 6)
+	_wood_stool(s, cx, o0 - 4, z0, 44.0, 14.0, "RedWood")
 
 ## The low tea table in front of the sofa, x0..x1 (110 long).
 func _tea_table(f: int, s: int, x0: float, x1: float, z0: float) -> void:
@@ -1941,16 +2025,7 @@ func _bench(s: int, x0: float, x1: float, z0: float) -> void:
 ## TV eggs can switch on (the fetched models sat crooked on 2F).
 func _tv_set(f: int, s: int, z0: float) -> void:
 	var tv_z := z0 + 66.0
-	ubx("RedWood", s, 120, 260, 16, 58, z0 + 10, z0 + 66)
-	_thing("Console", G(118, UY(s, 14), z0), G(262, UY(s, 60), z0 + 66))
-	ubx("RedWood", s, 118, 262, 14, 60, z0 + 63, z0 + 66)
-	for lx in [124.0, 252.0]:
-		for lo in [19.0, 51.0]:
-			cy("Black", lx, UY(s, lo), z0, lx, UY(s, lo), z0 + 10, 1.6, 0, null, 8)
-	ubx("Wood", s, 123, 190, 58, 59, z0 + 14, z0 + 60, 0)
-	ubx("Wood", s, 190, 257, 58.6, 59.6, z0 + 14, z0 + 60, 0)
-	for hx in [180.0, 200.0]:
-		ubx("Brass", s, hx, hx + 4, 59.6, 61, z0 + 35, z0 + 39, 0)
+	case_prop("TVCabinet", _tv_cabinet_spec(household(f, s)), s, 118, 262, 14, 61, z0, 0, 1)
 	ubx("PaintWhite", s, 146, 219, 18, 57, z0 + 66, z0 + 66.4, 0)   # lace doily under the set
 	urbox("PlasticBlue" if (f + s) % 3 == 0 else "Fabric", s, 148, 217, 14, 54, tv_z, tv_z + 54, 7, L_WORLD)
 	urbox("Black", s, 154, 211, 52, 57, tv_z + 6, tv_z + 48, 4)
@@ -1991,6 +2066,100 @@ func _placed_bb(n: Node3D) -> AABB:
 	return AABB()
 
 ## A row of upright books between two ends, square to the wall, with a brick of a dictionary lying flat.
+## Books on every shelf of a fetched bookcase, each row inside the case's sides and under the
+## board above it: the shelf heights are read off the model itself (its upward faces), so nothing
+## sticks out of the case or into the shelf over it, whatever size the model was fitted to.
+func _fill_shelves(inst: Node3D, seed_: int) -> void:
+	var bb := _placed_bb(inst)
+	if inst == null or bb.size == Vector3.ZERO:
+		return
+	var bins := {}
+	for m in inst.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		var xf := mi.global_transform
+		for si in mi.mesh.get_surface_count():
+			var arr := mi.mesh.surface_get_arrays(si)
+			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+			var n := idx.size() if idx.size() > 0 else vs.size()
+			var t := 0
+			while t + 2 < n:
+				var a := xf * vs[idx[t] if idx.size() > 0 else t]
+				var b2 := xf * vs[idx[t + 1] if idx.size() > 0 else t + 1]
+				var c := xf * vs[idx[t + 2] if idx.size() > 0 else t + 2]
+				t += 3
+				var cr := (b2 - a).cross(c - a)
+				var area := cr.length() * 0.5
+				if area < 1e-6 or absf(cr.normalized().y) < 0.97:
+					continue
+				var y := (a.y + b2.y + c.y) / 3.0
+				var k := roundi(y * 100.0)
+				bins[k] = float(bins.get(k, 0.0)) + area
+	var foot := bb.size.x * bb.size.z
+	var levels: Array = []
+	var ks := bins.keys()
+	ks.sort()
+	for k: int in ks:
+		if float(bins[k]) < foot * 0.25:
+			continue
+		var y := k * 0.01
+		if levels.is_empty() or y - float(levels[-1][0]) > 0.04:
+			levels.append([y, k])
+		else:
+			levels[-1] = [y, k]    # the upper face of the same board
+	if levels.size() < 2:
+		return
+	var r := RandomNumberGenerator.new()
+	r.seed = seed_ * 17 + 3
+	var keys := ["RedWood", "CurtainBlue", "PaintRed", "CurtainGreen", "Paper", "WoodDark", "Linen", "Straw", "Felt", "Quilt", "CurtainBeige"]
+	var along_x := bb.size.x >= bb.size.z
+	var L0 := (bb.position.x if along_x else bb.position.z)
+	var L1 := (bb.end.x if along_x else bb.end.z)
+	var inset := maxf(0.035, (L1 - L0) * 0.05)
+	L0 += inset
+	L1 -= inset
+	var D0 := (bb.position.z if along_x else bb.position.x) + 0.03
+	var D1 := (bb.end.z if along_x else bb.end.x) - 0.03
+	var mk := func(key: String, a0: float, a1: float, y0: float, y1: float, d0: float, d1: float) -> void:
+		if along_x:
+			world.box(key, Vector3(a0, y0, d0), Vector3(a1, y1, d1), 0)
+		else:
+			world.box(key, Vector3(d0, y0, a0), Vector3(d1, y1, a1), 0)
+	for li in levels.size() - 1:
+		var y0: float = levels[li][0] + 0.001
+		var room: float = float(levels[li + 1][0]) - 0.025 - y0   # the next board is about 2 cm thick
+		if room < 0.12:
+			continue
+		var a := L0
+		while a < L1 - 0.03:
+			var roll := r.randf()
+			if roll < 0.08:
+				a += r.randf_range(0.04, 0.12)      # a gap where a book was taken out
+				continue
+			if roll < 0.16 and L1 - a > 0.24:
+				# a few lying flat, one on another
+				var w := r.randf_range(0.17, 0.23)
+				var hh := 0.0
+				for j in r.randi_range(2, 4):
+					var th := r.randf_range(0.02, 0.04)
+					if hh + th > room - 0.01:
+						break
+					mk.call(keys[r.randi() % keys.size()], a, a + w, y0 + hh, y0 + hh + th, D1 - r.randf_range(0.14, minf(0.2, D1 - D0)), D1)
+					hh += th
+				a += w + 0.01
+				continue
+			var bw := r.randf_range(0.018, 0.045)
+			if a + bw > L1:
+				break
+			var bh := minf(r.randf_range(0.15, 0.27), room - 0.012)
+			var bd := r.randf_range(0.13, minf(0.21, D1 - D0))
+			mk.call(keys[r.randi() % keys.size()], a, a + bw, y0, y0 + bh, D1 - bd, D1)
+			# the pages, seen at the top edge
+			mk.call("Paper", a + 0.002, a + bw - 0.002, y0 + bh, y0 + bh + 0.004, D1 - bd + 0.004, D1 - 0.003)
+			a += bw + 0.002
+
 func _book_row(s: int, x0: float, x1: float, o0: float, o1: float, z: float, seed_: int) -> void:
 	_thing("books", G(x0, UY(s, o0), z), G(x1, UY(s, o1), z + 26))
 	var r := RandomNumberGenerator.new()
@@ -2077,8 +2246,14 @@ func _kitchen(s: int, z0: float, hh: int, r: RandomNumberGenerator) -> void:
 	var o1 := UW - 12.0
 	var zt := z0 + 82.0
 	# carcass below the sink bowl, then around the hole; plinth set back
-	ubx("Black", s, 1270, 1490, o0 + 4, o1, z0, z0 + 8)
-	ubx(carcass, s, 1270, 1490, o0 + 2, o1, z0 + 8, z0 + 62)
+	# the cupboard under the worktop (碗櫃): two pairs of doors that open on the bowls
+	var cw := carcass if carcass != "TileGreen" else "PaintWhite"
+	case_prop("Cupboard", {"name": "Cupboard", "w": 2.18, "h": 0.62, "d": 0.56, "base": 0.08, "top": 0.0,
+		"wood": cw, "trim": "WoodDark" if cw != "WoodDark" else "Wood", "inside": "Wood",
+		"rows": [[1.0, ["doors", "doors"]]], "fill": ["bowls", "rice"],
+		"says": [["碗櫃裡是過年才拿出來的碗，用報紙一個一個包著。上面一層是洗乾淨的米酒瓶。"]
+			if hh != HH_STUDENTS else ["碗櫃裡只有幾個泡麵碗，洗過了，倒扣著。"],
+			["流理台下面是一袋米和一個水桶。米袋上的字被老鼠咬掉了一半。"]]}, s, 1270, 1490, o0, o1, z0, 0, -1)
 	ubx(carcass, s, 1270, 1402, o0 + 2, o1, z0 + 62, zt)
 	ubx(carcass, s, 1450, 1490, o0 + 2, o1, z0 + 62, zt)
 	ubx(carcass, s, 1402, 1450, o0 + 2, o0 + 12, z0 + 62, zt, 0)
@@ -2106,10 +2281,7 @@ func _kitchen(s: int, z0: float, hh: int, r: RandomNumberGenerator) -> void:
 	var x := 1272.0
 	var w := 216.0 / 4.0
 	for k in 4:
-		ubx(carcass, s, x + 1, x + w - 1, o0, o0 + 2, z0 + 10, z0 + 60, 0)
 		ubx(carcass, s, x + 1, x + w - 1, o0, o0 + 2, z0 + 63, zt - 2, 0)
-		var kx := x + (w - 7.0 if k % 2 == 0 else 7.0)
-		sp("Brass", kx, UY(s, o0 - 0.6), z0 + 54, 1.4)
 		sp("Brass", x + w * 0.5, UY(s, o0 - 0.6), zt - 9, 1.2)
 		x += w
 	# the stove (students cook on a hot plate)
@@ -2228,6 +2400,24 @@ func _square_table(s: int, cx: float, co: float, z0: float, r: RandomNumberGener
 		if not uprop("PlasticChair", s, px - 21, px + 21, po - 21, po + 21, z0, -d.x, -d.y, 82):
 			_chair(s, px, po, z0, -d)
 
+## A square wooden stool (四腳椅凳) centred on cx, co: a seat with its edges eased, an apron under
+## it, four square legs and stretchers low down. h: the seat height, r: half its width (cm).
+func _wood_stool(s: int, cx: float, co: float, z0: float, h: float, r: float, wood: String) -> void:
+	urbox(wood, s, cx - r, cx + r, co - r, co + r, z0 + h - 3.0, z0 + h, 0.8, L_WORLD)
+	var a := r - 2.0
+	for k: float in [-1.0, 1.0]:
+		ubx(wood, s, cx - a, cx + a, co + k * a - 1.0, co + k * a + 1.0, z0 + h - 8.0, z0 + h - 3.0, 0)
+		ubx(wood, s, cx + k * a - 1.0, cx + k * a + 1.0, co - a, co + a, z0 + h - 8.0, z0 + h - 3.0, 0)
+	for k in 4:
+		var lx := cx + (a - 0.6) * (1.0 if k % 2 == 0 else -1.0)
+		var lo := co + (a - 0.6) * (1.0 if k < 2 else -1.0)
+		ubx(wood, s, lx - 1.6, lx + 1.6, lo - 1.6, lo + 1.6, z0, z0 + h - 3.0, 0)
+	for k: float in [-1.0, 1.0]:
+		ubx(wood, s, cx - a, cx + a, co + k * (a - 0.6) - 0.8, co + k * (a - 0.6) + 0.8, z0 + 12.0, z0 + 14.5, 0)
+		ubx(wood, s, cx + k * (a - 0.6) - 0.8, cx + k * (a - 0.6) + 0.8, co - a, co + a, z0 + 17.0, z0 + 19.5, 0)
+	world.col_box(L_WORLD, G(cx - r, UY(s, co - r), z0).min(G(cx + r, UY(s, co + r), z0 + h)), G(cx - r, UY(s, co - r), z0).max(G(cx + r, UY(s, co + r), z0 + h)))
+	_thing("Stool", G(cx - r, UY(s, co - r), z0), G(cx + r, UY(s, co + r), z0 + h))
+
 ## A plain wooden chair facing dir (plan x, o).
 ## The red plastic stool every Taiwanese kitchen has: a square seat with a hole in it, four legs
 ## splayed out, a ring of stretchers low down. tipped: knocked over, lying on its side.
@@ -2268,10 +2458,16 @@ func _chair(s: int, px: float, po: float, z0: float, dir: Vector2) -> void:
 
 ## A child's school desk and chair against a wall, a schoolbag, homework.
 func _school_desk(s: int, x0: float, x1: float, o0: float, o1: float, z0: float, fx: float, fo: float) -> void:
-	if not uprop("Desk", s, x0, x1, o0, o1, z0, fx, fo, 70):
-		ubx("Wood", s, x0, x1, o0, o1, z0 + 66, z0 + 70)
-		ubx("Steel", s, x0 + 2, x0 + 5, o0 + 2, o1 - 2, z0, z0 + 66, 0)
-		ubx("Steel", s, x1 - 5, x1 - 2, o0 + 2, o1 - 2, z0, z0 + 66, 0)
+	# a student's desk: two drawers under the top, on four legs; the drawers face the chair
+	var across := (o1 - o0) if absf(fx) > 0.5 else (x1 - x0)
+	var deep := (x1 - x0) if absf(fx) > 0.5 else (o1 - o0)
+	var kid := household(floor_at(z0 * 0.01 + 0.5), s) != HH_STUDENTS
+	case_prop("Desk", {"name": "Desk", "w": across * 0.01 - 0.03, "h": 0.7, "d": deep * 0.01 - 0.025, "base": 0.58,
+		"legs": true, "top": 0.02, "wood": "Wood", "trim": "WoodDark", "knob": "Chrome",
+		"rows": [[1.0, ["drawer", "drawer"]]], "fill": ["homework", "crayons"] if kid else ["homework", "tools"],
+		"says": [["抽屜裡是一本作業簿，名字的地方被橡皮擦擦破了。"], ["一盒用剩的蠟筆。黑色的那支用得最短。"]] if kid else
+			[["抽屜裡是一疊講義，空白的地方寫滿了「聯考」兩個字。"], ["一支螺絲起子和一捲電線。還有一張寫給家裡的信，只寫了「爸媽：」。"]]},
+		s, x0, x1, o0, o1, z0, -fx, -fo)
 	var cxm := (x0 + x1) * 0.5 - fx * 45.0
 	var com := (o0 + o1) * 0.5 - fo * 45.0
 	if not uprop("DeskChair", s, cxm - 20, cxm + 20, com - 20, com + 20, z0, fx, fo, 80):
@@ -2483,8 +2679,7 @@ func _mahjong_table(s: int, cx: float, co: float, z0: float, r: RandomNumberGene
 		var a2 := k * PI * 0.5 + r.randf_range(-0.15, 0.15)
 		var sx := cx + cos(a2) * 62.0
 		var so := co + sin(a2) * 62.0
-		if not uprop("Stool", s, sx - 17, sx + 17, so - 17, so + 17, z0, -cos(a2), -sin(a2), 46):
-			cy("PlasticRed", sx, UY(s, so), z0, sx, UY(s, so), z0 + 45, 15, L_WORLD, null, 10)
+		_wood_stool(s, sx, so, z0, 45.0, 16.0, "Wood" if k % 2 == 0 else "WoodDark")
 	# a soft pack of 長壽 lying on the table: built to its real size (the model came out 3 cm)
 	var px := cx + h - 14.0
 	var po := co - h + 6.0
@@ -3426,6 +3621,13 @@ func _update_near_shadows(at: Vector3) -> void:
 			var want: bool = on.has(l)
 			if l.shadow_enabled != want:
 				l.shadow_enabled = want
+				# with its shadow the light can reach its whole room again (omni() kept it tight
+				# only so that, unshadowed, it would not shine through the walls): the stairwell
+				# tubes and lamps on a phone were left at the tight, dim range
+				var full: float = l.get_meta("range_full", l.omni_range)
+				l.omni_range = full if want else full * 0.8
+				var att: float = l.get_meta("att_full", 1.2)
+				l.omni_attenuation = att if want else maxf(att, 1.8)
 
 ## Now and then: a scooter down 永泰街, a dog streets away, a knock from inside the wall.
 func _ambient_events(dt: float) -> void:
