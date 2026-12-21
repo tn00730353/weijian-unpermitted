@@ -71,6 +71,16 @@ func _scan(dir: String) -> void:
 
 func _process(dt: float) -> void:
 	_t += dt
+	# in a browser a file read on a worker thread waits a whole frame for the main thread to take
+	# each texture (minutes for the whole game), so there they are read here instead, as many as
+	# fit in a slice of each frame, and the bar still moves between slices
+	if OS.has_feature("web"):
+		var t0 := Time.get_ticks_msec()
+		while not _todo.is_empty() and Time.get_ticks_msec() - t0 < 40:
+			var r := ResourceLoader.load(_todo.pop_back())
+			if r != null:
+				_keep.append(r)
+			_done += 1
 	# keep a few files in flight at once
 	while _busy.size() < PARALLEL and not _todo.is_empty():
 		var p: String = _todo.pop_back()
