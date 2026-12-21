@@ -14,7 +14,7 @@ uniform sampler2D refl : source_color, filter_linear, repeat_disable;
 uniform float live = 0.0;
 uniform float flip = 1.0;
 uniform float fog = 0.0;          // 0 clear .. 1 steamed over and cracked
-uniform float dim = 0.86;         // old silvering gives back less light than it gets
+uniform float dim = 0.93;         // old silvering gives back a little less light than it gets
 uniform vec3 tint : source_color = vec3(0.92, 0.95, 0.97);
 uniform vec3 glass : source_color = vec3(0.035, 0.038, 0.042);
 float h21(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -61,6 +61,8 @@ var mobile := false
 var res := 720
 var web := OS.has_feature("web")
 var _tick := 0
+var torch: SpotLight3D = null  # the player's torch: shone at a live mirror, the beam comes back off it
+var _bounce: SpotLight3D = null
 
 func _ready() -> void:
 	_shader = Shader.new()
@@ -135,6 +137,7 @@ func update(cam: Camera3D) -> void:
 			_sub.size = Vector2i(maxi(16, roundi(r * best.w / best.h)), r)
 			(best.mat as ShaderMaterial).set_shader_parameter("refl", _sub.get_texture())
 			(best.mat as ShaderMaterial).set_shader_parameter("live", 1.0)
+	_update_bounce(best)
 	if best == null:
 		_sub.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
@@ -157,3 +160,42 @@ func update(cam: Camera3D) -> void:
 	_cam.set_frustum(best.h, Vector2(rel.dot(x), rel.dot(y)), maxf(dd, 0.02), 60.0)
 	_cam.environment = cam.environment if cam.environment else null
 	_cam.attributes = cam.attributes
+
+## The torch beam thrown back off the glass: a second, weaker beam from where it hits, along the
+## reflected direction, so the stairwell behind you (and so the reflection too) is lit by it.
+func _update_bounce(m) -> void:
+	if _bounce == null:
+		_bounce = SpotLight3D.new()
+		_bounce.name = "MirrorBounce"
+		_bounce.top_level = true
+		_bounce.shadow_enabled = false
+		_bounce.spot_range = 9.0
+		_bounce.spot_attenuation = 1.2
+		_bounce.spot_angle_attenuation = 1.4
+		_bounce.visible = false
+		add_child(_bounce)
+	var k := 0.0
+	var at := Vector3.ZERO
+	var dir := Vector3.FORWARD
+	if m != null and torch != null and is_instance_valid(torch) and torch.is_visible_in_tree():
+		var n: Vector3 = m.n
+		var tp := torch.global_position
+		var td := -torch.global_basis.z
+		var dd := (tp - (m.c as Vector3)).dot(n)
+		var den := td.dot(n)
+		if dd > 0.0 and den < -0.05:
+			var hit := tp + td * (dd / -den)
+			var off := hit - (m.c as Vector3)
+			var ux := Vector3.UP.cross(n).normalized()
+			# how much of the beam falls on the glass: all of it in the middle, less off the edges
+			var out := maxf(absf(off.dot(ux)) - m.w * 0.5, absf(off.y) - m.h * 0.5)
+			k = clampf(1.0 - out / 0.35, 0.0, 1.0) * clampf(-den * 2.0, 0.0, 1.0)
+			at = hit + n * 0.04
+			dir = td - 2.0 * td.dot(n) * n
+			_bounce.light_color = torch.light_color
+			_bounce.spot_angle = torch.spot_angle
+			_bounce.light_energy = torch.light_energy * 0.5 * k * (1.0 - 0.6 * float(m.fog))
+	_bounce.visible = k > 0.02
+	if _bounce.visible:
+		var up := Vector3.UP if absf(dir.y) < 0.95 else Vector3.FORWARD
+		_bounce.global_transform = Transform3D(Basis.looking_at(dir, up), at)

@@ -440,6 +440,8 @@ func _update_reflection() -> void:
 	var p := _player()
 	if p == null or not p.cam:
 		return
+	if mirrors.torch == null:
+		mirrors.torch = p.get("flash")
 	mirrors.update(p.cam)
 	_me_mark.visible = cursed
 	if mirrors.live_one() != null:

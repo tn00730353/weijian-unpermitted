@@ -56,6 +56,14 @@ var near_shadows_on := true
 var _ultra := false
 var _near_shadow: Array = []
 var _near_t := 0.0
+## The phone and web renderers light each mesh with at most 8 omni lights and drop the rest, so a
+## room could stay dark under its own lamp while lights two floors away took the slots. Only the 8
+## that matter most to where you stand stay switched on (dark ones count as nothing).
+const LIGHT_BUDGET := 8
+var _lights: Array = []
+var _lights_hooked := false
+var _budget_t := 0.0
+var light_budget_on := true    # tests compare with it off
 var _spray_tex: Texture2D = null
 var mahjong_at := Vector3.INF     # where the tiles are heard (3F); the dialogue fires once when you get close
 var _mahjong_said := false
@@ -1731,10 +1739,7 @@ func build_furniture(f: int, s: int, t: int) -> void:
 			var ang := k * PI * 0.5 + 0.4
 			var sx := cx + cos(ang) * 75.0
 			var so := co + sin(ang) * 75.0
-			if abandoned and k == 2:
-				bx("PlasticRed", sx - 15, sx + 15, UY(s, so) - 15, UY(s, so) + 15, z0, z0 + 6)
-			else:
-				cy("PlasticRed", sx, UY(s, so), z0, sx, UY(s, so), z0 + 45, 15, L_WORLD, null, 10)
+			_plastic_stool(s, sx, so, z0, abandoned and k == 2)
 	# calendar and moving boxes (都更 is coming)
 	qd("CalendarNew", 13, UY(s, 42), z0 + 160, 30, 43, 0)   # on the wall beside the window, not in it
 	# packed for the move, stacked under the window: out of the way between the front door and the hall
@@ -2034,6 +2039,27 @@ func _square_table(s: int, cx: float, co: float, z0: float, r: RandomNumberGener
 			_chair(s, px, po, z0, -d)
 
 ## A plain wooden chair facing dir (plan x, o).
+## The red plastic stool every Taiwanese kitchen has: a square seat with a hole in it, four legs
+## splayed out, a ring of stretchers low down. tipped: knocked over, lying on its side.
+func _plastic_stool(s: int, sx: float, so: float, z0: float, tipped: bool) -> void:
+	if not tipped:
+		urbox("PlasticRed", s, sx - 15, sx + 15, so - 15, so + 15, z0 + 41, z0 + 45, 2.0, L_WORLD)
+		cy("Black", sx, UY(s, so), z0 + 45, sx, UY(s, so), z0 + 45.3, 2.6, 0, null, 12)   # the grip hole
+		for cx in [-1.0, 1.0]:
+			for co in [-1.0, 1.0]:
+				cy("PlasticRed", sx + cx * 11, UY(s, so + co * 11), z0 + 41, sx + cx * 15.5, UY(s, so + co * 15.5), z0, 2.0, 0, null, 8)
+		var ring := [Vector2(1, 1), Vector2(-1, 1), Vector2(-1, -1), Vector2(1, -1)]
+		for k in 4:
+			var p0: Vector2 = ring[k] * 14.6
+			var p1: Vector2 = ring[(k + 1) % 4] * 14.6
+			cy("PlasticRed", sx + p0.x, UY(s, so + p0.y), z0 + 12, sx + p1.x, UY(s, so + p1.y), z0 + 12, 1.1, 0, null, 6)
+		return
+	# on its side: the seat stands up on one edge, the legs lie toward the room
+	urbox("PlasticRed", s, sx + 18, sx + 22, so - 15, so + 15, z0, z0 + 30, 2.0, L_WORLD)
+	for co in [-1.0, 1.0]:
+		cy("PlasticRed", sx + 18, UY(s, so + co * 11), z0 + 4, sx - 23, UY(s, so + co * 15.5), z0 + 2.0, 2.0, 0, null, 8)
+		cy("PlasticRed", sx + 18, UY(s, so + co * 11), z0 + 26, sx - 23, UY(s, so + co * 15.5), z0 + 30, 2.0, 0, null, 8)
+
 func _chair(s: int, px: float, po: float, z0: float, dir: Vector2) -> void:
 	ubx("Wood", s, px - 20, px + 20, po - 20, po + 20, z0 + 42, z0 + 45)
 	for k in 4:
@@ -2541,9 +2567,10 @@ func build_roof() -> void:
 		wall_x("Concrete", UY(s, UW - 12), UY(s, UW), 12, DEPTH - 12, rz, rz + 110, [], floors)
 		wall_x("Concrete", UY(s, 0), UY(s, 12), 12, 288, rz, rz + 110, [], floors)
 		wall_x("Concrete", UY(s, 0), UY(s, 12), 812, DEPTH - 12, rz, rz + 110, [], floors)
-		# penthouse side walls with doors out onto the roof
-		wall_x("PlasterGreen", UY(s, -12), UY(s, 0), 288, 812, rz, rz + 260, [[310.0, 390.0, rz, rz + 210]], floors)
-		add_door("Iron", 310, UY(s, -6), rz, 0.0, 80, 208, 4, 85.0 * s, false, -1, false)
+		# penthouse side walls with doors out onto the roof, in line with the stairwell walls below
+		# (they used to stand 12 cm inside the stair void and cut the top off the 4F landing mirror)
+		wall_x("PlasterGreen", UY(s, 0), UY(s, 12), 288, 812, rz, rz + 260, [[310.0, 390.0, rz, rz + 210]], floors)
+		add_door("Iron", 310, UY(s, 6), rz, 0.0, 80, 208, 4, 85.0 * s, false, -1, false)
 	wall_y("PlasterGreen", 288, 300, -SH - 12, SH + 12, rz - 15, rz + 260, [[-80.0, 80.0, rz + 120, rz + 220]], floors)
 	bars(292, 296, -80, 80, rz + 120, rz + 220, false)
 	# the top flight has no flight above it: a parapet round the stair void, so the roof landing
@@ -3061,6 +3088,11 @@ func _process(dt: float) -> void:
 		l.light_energy = fl.base * k
 		if fl.glow:
 			fl.glow.emission_energy_multiplier = fl.glow_base * k
+	if mobile and player != null and light_budget_on:
+		_budget_t -= dt
+		if _budget_t <= 0.0:
+			_budget_t = 0.2
+			_update_light_budget(player.global_position)
 	if mobile and player != null and not _near_shadow.is_empty():
 		_near_t -= dt
 		if _near_t <= 0.0:
@@ -3085,6 +3117,53 @@ func set_ultra(on: bool) -> void:
 		for g in (n as Node).find_children("*", "GeometryInstance3D", true, false):
 			(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_near_t = 0.0
+
+func _on_node_added(n: Node) -> void:
+	if n is OmniLight3D:
+		_lights.append(n)
+
+func _update_light_budget(at: Vector3) -> void:
+	if not _lights_hooked:
+		_lights_hooked = true
+		_lights = get_tree().root.find_children("*", "OmniLight3D", true, false)
+		get_tree().node_added.connect(_on_node_added)
+	var cand: Array = []
+	var live: Array = []
+	var me := floor_at(at.y + 0.3)
+	for l in _lights:
+		if not is_instance_valid(l) or not (l as Node).is_inside_tree():
+			continue
+		live.append(l)
+		var o: OmniLight3D = l
+		var mine := o.has_meta("budget_off")
+		if not o.visible and not mine:
+			continue    # switched off by the game itself
+		var par := o.get_parent() as Node3D
+		if par != null and not par.is_visible_in_tree():
+			continue
+		if o.light_energy < 0.0005:
+			_budget_show(o, false)
+			continue
+		# how far its light falls short of where you are, and another floor's lights count for
+		# less: the slab is between
+		var d := maxf(0.0, o.global_position.distance_to(at) - o.omni_range * 0.6)
+		d += 4.0 * absi(floor_at(o.global_position.y) - me)
+		if o.visible:
+			d -= 1.0    # no flapping between two lights at the same distance
+		cand.append([d, o])
+	_lights = live
+	cand.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for i in cand.size():
+		_budget_show(cand[i][1], i < LIGHT_BUDGET)
+
+func _budget_show(l: OmniLight3D, on: bool) -> void:
+	if on:
+		if l.has_meta("budget_off"):
+			l.remove_meta("budget_off")
+			l.visible = true
+	elif l.visible:
+		l.set_meta("budget_off", true)
+		l.visible = false
 
 func _update_near_shadows(at: Vector3) -> void:
 	var near: Array = []
