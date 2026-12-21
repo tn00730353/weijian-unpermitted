@@ -1792,8 +1792,37 @@ func build_furniture(f: int, s: int, t: int) -> void:
 	_toilet(s, z0)
 	_basin(s, z0)
 	ubx("Mosaic", s, 1013, 1249, UW - 13, UW - 12, z0, z0 + 150, 0)
-	uprop("Bleach", s, 1096, 1116, UW - 40, UW - 18, z0, -1, 0, 32, false, 1.0)
-	uprop("Dustpan", s, 1150, 1180, UW - 36, UW - 14, z0, -1, 0, 30, false, 1.0)
+	# what each household keeps in the corner by the toilet
+	match hh:
+		HH_ELDERLY:
+			# a low wooden stool to sit on while washing, the bleach behind it
+			_wood_stool(s, 1106, UW - 36, z0, 22, 14, "Wood")
+			uprop("Bleach", s, 1150, 1170, UW - 36, UW - 16, z0, -1, 0, 32, false, 1.0)
+		HH_FAMILY:
+			# the children's red basin with a yellow toy in it
+			cy("PlasticRed", 1120, UY(s, UW - 40), z0, 1120, UY(s, UW - 40), z0 + 14, 22, L_WORLD, null, 20)
+			cy("PlasticPink", 1120, UY(s, UW - 40), z0 + 13.5, 1120, UY(s, UW - 40), z0 + 14.2, 20, 0, null, 20)
+			sp("PlasticYellow", 1124, UY(s, UW - 44), z0 + 15.5, 3.2)
+			uprop("Dustpan", s, 1160, 1190, UW - 36, UW - 14, z0, -1, 0, 30, false, 1.0)
+		HH_PIECEWORK:
+			# a bucket of cloth left soaking, the dustpan
+			uprop("Bucket", s, 1096, 1130, UW - 46, UW - 14, z0, -1, 0, 30, false, 1.0)
+			uprop("Dustpan", s, 1150, 1180, UW - 36, UW - 14, z0, -1, 0, 30, false, 1.0)
+		HH_STUDENTS:
+			# a gallon of water for when the supply is cut, a plastic basket of toiletries
+			uprop("Gallon", s, 1096, 1131, UW - 46, UW - 14, z0, -1, 0, 32, false, 1.0)
+			urbox("PlasticBlue", s, 1150, 1185, UW - 40, UW - 16, z0, z0 + 12, 2.0, L_WORLD)
+			cy("White", 1160, UY(s, UW - 28), z0 + 12, 1160, UY(s, UW - 28), z0 + 26, 3, 0, null, 10)
+			cy("PlasticGreen", 1174, UY(s, UW - 28), z0 + 12, 1174, UY(s, UW - 28), z0 + 30, 2.6, 0, null, 10)
+		HH_HOARDER:
+			# buckets stacked in buckets, a crate of empty bottles
+			for k in 3:
+				cy("PlasticBlue" if k % 2 == 0 else "PlasticRed", 1112, UY(s, UW - 32), z0 + k * 9.0, 1112, UY(s, UW - 32), z0 + k * 9.0 + 26.0, 15.0 - k * 0.6, L_WORLD if k == 0 else 0, null, 16)
+			uprop("Bleach", s, 1150, 1170, UW - 36, UW - 16, z0, -1, 0, 32, false, 1.0)
+			uprop("Dustpan", s, 1176, 1206, UW - 36, UW - 14, z0, -1, 0, 30, false, 1.0)
+		_:
+			uprop("Bleach", s, 1096, 1116, UW - 40, UW - 18, z0, -1, 0, 32, false, 1.0)
+			uprop("Dustpan", s, 1150, 1180, UW - 36, UW - 14, z0, -1, 0, 30, false, 1.0)
 
 	# --- kitchen ---
 	_kitchen(s, z0, hh, hr)
