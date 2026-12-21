@@ -2072,12 +2072,15 @@ func _begin(id: String) -> void:
 	ending = id
 	var p := _player()
 	if p and p.hud:
-		p.hud.begin_ending()
+		p.hud.begin_ending(id == "NE")
 	_paper.visible = false
 
 ## Fade to black and show which ending this was.
 func _card(kind: String, title: String, line: String, fade: float = 1.2) -> void:
 	var got := _record(ending)
+	var pl := _player()
+	if pl and pl.hud:
+		pl.hud.begin_ending()     # the card: now the controls go
 	_end_kind.text = kind
 	_end_title.text = title
 	_end_line.text = line
@@ -2278,7 +2281,7 @@ func _update_endings(p: Node3D, dt: float) -> void:
 		_ne_t += dt
 		var rz: float = building.floors * building.FH
 		var on_mid: bool = p.global_position.y < (rz - 60.0) * 0.01 and p.global_position.y > (rz - 200.0) * 0.01 and -p.global_position.z * 100.0 > 690.0
-		if on_mid or _ne_t > 120.0:
+		if on_mid or _ne_t > 60.0:
 			# round the corner: the number on the wall says 2F again, and on every landing below
 			_ne_flipped = true
 			for k in range(1, numbers.size()):
@@ -2287,7 +2290,7 @@ func _update_endings(p: Node3D, dt: float) -> void:
 	elif ending == "NE" and not _ne_out:
 		# you do get to walk all the way down; the card comes when you're at the bottom
 		_ne_t += dt
-		if p.global_position.y < building.FH * 0.01 * 0.5 or _ne_t > 240.0:
+		if p.global_position.y < building.FH * 0.01 * 0.5 or _ne_t > 90.0:
 			_ne_out = true
 			get_tree().create_timer(1.5).timeout.connect(func():
 				_card("普通結局", "《拆除完畢》", "稽查完畢。\n下樓的時候，每一層樓梯間的牆上，寫的都是「2F」。", 2.5))

@@ -800,10 +800,21 @@ func _on_caught() -> void:
 	tw.parallel().tween_property(caught_layer, "color:a", 0.0, 1.4)
 
 func _on_ending() -> void:
-	begin_ending()
+	# with the easter eggs loaded they say which ending this is (eggs._begin): in 《拆除完畢》 you
+	# still walk all the way down, so the controls must stay
+	if building == null or building.eggs == null:
+		begin_ending()
 
-## An ending has started (eggs.gd draws the rest): the controls go away.
-func begin_ending() -> void:
+## An ending has started (eggs.gd draws the rest): the controls go away. walk_out: the case is
+## closed but you still have to walk down the stairs yourself, so the stick and the buttons stay
+## (on a phone there is no other way to move) until the card comes.
+func begin_ending(walk_out: bool = false) -> void:
+	if walk_out:
+		plan_view.visible = false
+		if tut_panel:
+			tut_panel.visible = false
+		range_label.text = ""
+		return
 	_ending = true
 	if touch:
 		touch.visible = false

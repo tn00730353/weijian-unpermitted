@@ -59,6 +59,8 @@ var _cam: Camera3D
 var _active = null
 var mobile := false
 var res := 720
+var web := OS.has_feature("web")
+var _tick := 0
 
 func _ready() -> void:
 	_shader = Shader.new()
@@ -136,7 +138,14 @@ func update(cam: Camera3D) -> void:
 	if best == null:
 		_sub.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
-	_sub.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	# a browser draws the reflection every other frame: the scene is drawn twice when a mirror
+	# is live, and on the web that halves the frame rate (and the sound, mixed on the same thread,
+	# breaks up)
+	_tick += 1
+	if web:
+		_sub.render_target_update_mode = SubViewport.UPDATE_ONCE if _tick % 2 == 0 else SubViewport.UPDATE_DISABLED
+	else:
+		_sub.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	var n2: Vector3 = best.n
 	var dd: float = (eye - best.c).dot(n2)
 	var e2 := eye - n2 * 2.0 * dd

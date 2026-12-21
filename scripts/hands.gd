@@ -398,6 +398,44 @@ func set_plan_texture(t: Texture2D) -> void:
 	_paper_mat.albedo_texture = t
 	_paper_mat.albedo_color = Color(1, 1, 1)
 
+const PLAN_TOP := -0.12   # where the drawing's top edge is on screen (-1 bottom, 1 top): below the
+                          # middle, so the crosshair, the beam and the rangefinder's dot stay clear of it
+const PLAN_BOT := -0.99   # the bottom edge just in sight: the whole drawing can be read
+const PLAN_TILT := 0.38   # tilted back, top away from you, like a clipboard held to read
+
+## Holding the drawing like a sheet of paper: pinched at a lower corner, the thumb flat on the
+## front, the fingers behind it. The hand (palm inward, thumb up when at rest) is turned about the
+## sheet's own left-right line so the thumb comes in front and the fingers go up behind the paper,
+## and rolled so they point in toward the middle of the sheet. The point between the thumb and the
+## index finger is put on the paper's edge. Returns [position, euler] in the camera's space.
+## grip: where on the sheet (x is mirrored for the left hand), the roll toward the middle of the
+## sheet, a turn about its up line (shows the back of the hand), the tilt that brings the thumb
+## to the front, and how much the fingers and the thumb bend.
+var grip := {"at": Vector2(0.14, -0.18), "roll": 0.0, "yaw": 0.0, "tilt": 1.3, "fingers": 0.4, "thumb": 0.6}
+
+func _sheet_grip(h: Node3D) -> Array:
+	var side: float = h.get_meta("side")
+	var roll: float = grip.roll
+	var hl := Basis(Vector3.BACK, roll * side) * Basis(Vector3.UP, float(grip.yaw) * side) * Basis(Vector3.RIGHT, float(grip.tilt))
+	var b: Basis = sheet.transform.basis * hl
+	var crotch := _crotch(h)
+	var at: Vector3 = sheet.transform * Vector3(grip.at.x * side, grip.at.y, 0.0)
+	return [at - b * crotch, b.get_euler()]
+
+## Where the web of the hand is (between thumb and index finger, a little off the palm), in the
+## hand's own space, from the model's bones at rest.
+func _crotch(h: Node3D) -> Vector3:
+	if h.has_meta("crotch"):
+		return h.get_meta("crotch")
+	var d: Dictionary = _fingers[h]
+	var sk: Skeleton3D = d.sk
+	var to_h: Transform3D = h.global_transform.affine_inverse() * sk.global_transform
+	var a: Vector3 = to_h * (d.rest["index-finger-phalanx-proximal"] as Transform3D).origin
+	var t: Vector3 = to_h * (d.rest["thumb-phalanx-proximal"] as Transform3D).origin
+	var c := a.lerp(t, 0.45)
+	h.set_meta("crotch", c)
+	return c
+
 ## How far the drawing is up, eased (0 down, 1 held up in front).
 func _plan_e() -> float:
 	return _plan_w * _plan_w * (3.0 - 2.0 * _plan_w)
@@ -525,9 +563,10 @@ func _process(dt: float) -> void:
 			_mist.emitting = _spray_t >= 0.32 and _spray_t < 0.9
 		"":
 			if _plan_w > 0.01 and plan_hand == "R" and torch_hand != "R":
-				# the drawing by its lower right corner, clear of what is drawn
-				rp = REST_R.lerp(sheet.transform * Vector3(0.165, -0.16, 0.03), _plan_e())
-				rr = Vector3(0.55, 0.3, -0.25) * _plan_e()
+				# the drawing pinched at its right edge, low down, clear of what is drawn
+				var g: Array = _sheet_grip(right)
+				rp = REST_R.lerp(g[0], _plan_e())
+				rr = Vector3.ZERO.lerp(g[1], _plan_e())
 			elif torch_hand == "R":
 				# the torch held low on the right, pointing where you look
 				rp = Vector3(0.13, -0.17, -0.33)
@@ -537,7 +576,9 @@ func _process(dt: float) -> void:
 	rangefinder.visible = _item == "range"
 	can.visible = _item == "spray"
 	var r_grip := _item != "" or torch_hand == "R"
-	_curl(right, 0.95 if r_grip else (0.45 if plan else 0.2), 0.8 if r_grip else (0.6 if plan else 0.3))
+	var r_plan := plan and plan_hand == "R" and not r_grip
+	# on the paper: the fingers lightly bent behind it, the thumb nearly straight on the front
+	_curl(right, 0.95 if r_grip else (float(grip.fingers) if r_plan else 0.2), 0.8 if r_grip else (float(grip.thumb) if r_plan else 0.3))
 	if _item == "range" and player.range_info.get("ok", false):
 		_screen.text = "%.2f" % float(player.range_info.get("measured", 0.0))
 	elif _item == "range":
@@ -547,12 +588,18 @@ func _process(dt: float) -> void:
 	_plan_w = move_toward(_plan_w, 1.0 if plan else 0.0, dt * 3.5)
 	var e := _plan_w * _plan_w * (3.0 - 2.0 * _plan_w)
 	sheet.visible = _plan_w > 0.01
-	# held up and nearly square to the eye, far enough that the whole sheet is in view
+	# held low like a clipboard and tilted back a little: the whole sheet fills the lower half of
+	# the screen (its top edge just below the middle, PLAN_TOP), and the way ahead, the crosshair
+	# and the torch's beam stay in view above it. Solved for this field of view: the top and bottom edges land on PLAN_TOP / PLAN_BOT.
 	var cam_n: Camera3D = get_parent() as Camera3D
 	var half := tan(deg_to_rad((cam_n.fov if cam_n else 75.0) * 0.5))
-	var dist := clampf(0.23 / (0.82 * half), 0.3, 0.6)
-	sheet.position = Vector3(-0.03 * dist / 0.42, lerpf(-0.75, -0.035 * dist / 0.42, e), lerpf(-0.36, -dist, e)) + sway * 0.4
-	sheet.rotation = Vector3(lerpf(-1.2, -0.18, e), lerpf(0.0, 0.04, e), 0.015)
+	var hh := 0.21                      # half the sheet's height
+	var ca := cos(PLAN_TILT)
+	var sa := sin(PLAN_TILT)
+	var zc := (2.0 * hh * ca - (PLAN_TOP + PLAN_BOT) * half * hh * sa) / ((PLAN_TOP - PLAN_BOT) * half)
+	var yc := PLAN_TOP * half * (zc + hh * sa) - hh * ca
+	sheet.position = Vector3(-0.004, lerpf(-0.75, yc, e), lerpf(-0.36, -zc, e)) + sway * 0.4
+	sheet.rotation = Vector3(lerpf(-1.2, -PLAN_TILT, e), lerpf(0.0, 0.03, e), 0.015)
 	var lp := REST_L
 	var lr := Vector3.ZERO
 	if torch_hand == "L":
@@ -560,13 +607,14 @@ func _process(dt: float) -> void:
 		lp = Vector3(-0.13, -0.17, -0.33)
 		lr = Vector3(0.08, -0.05, 0.0)
 	elif _plan_w > 0.01 and plan_hand == "L":
-		var edge: Vector3 = sheet.transform * Vector3(-0.16, -0.16, 0.025)   # the lower corner, clear of the drawing
-		lp = REST_L.lerp(edge + Vector3(-0.01, 0, 0.02), e)
-		lr = Vector3(0.55, -0.3, 0.25) * e
+		# pinched at its left edge, low down, clear of the drawing
+		var g: Array = _sheet_grip(left)
+		lp = REST_L.lerp(g[0], e)
+		lr = Vector3.ZERO.lerp(g[1], e)
 	if not busy_l:
 		_approach(left, lp + sway * 0.8, lr, dt, 14.0)
 	var l_plan := plan and plan_hand == "L"
-	_curl(left, 0.95 if torch_hand == "L" else (0.5 if l_plan else 0.2), 0.8 if torch_hand == "L" else (0.6 if l_plan else 0.2))
+	_curl(left, 0.95 if torch_hand == "L" else (float(grip.fingers) if l_plan else 0.2), 0.8 if torch_hand == "L" else (float(grip.thumb) if l_plan else 0.2))
 	# the beam comes from the torch, wherever it is now
 	if player.flash:
 		var cam2: Node3D = get_parent()

@@ -6,7 +6,9 @@ key, and tools/make_voices.py copies these as they are (they take the place of t
 Each speaker that has a "fish" entry in dialogue/lines.json is spoken by that Fish Audio voice:
   "fish": {"ref": "<model id from fish.audio/m/...>"}            a voice from the public library
   "fish": {"wav": "voice_prompts/x.wav", "text": "what it says"}   a clip of our own as the voice
-Taiwanese (台語) lines are left to make_voices.py.
+A line can name a voice of its own ("fish" on the line, with "shift": semitones to move it off
+the library voice): that is how the 台語 lines of the residents and the bride are spoken, each
+resident by a different Taiwanese voice. Other 台語 lines are left to make_voices.py.
 
 The text sent to the voice is the subtitle with a few words rewritten so they are read the Taiwan
 way (SAY). Three takes of every line are made; a speech recogniser (Paraformer) listens and the
@@ -34,7 +36,9 @@ MODEL = os.environ.get("FISH_MODEL", "s2.1-pro-free")
 KEY = os.environ.get("FISH_API_KEY", "placeholder")
 # read the Taiwan way: 都更 is ㄉㄨ更 (督 has only that reading), and 街 is ㄐㄧㄝ, not the
 # Cantonese-sounding gāi the voice falls into after 永泰
-SAY = {"都更": "督更", "永泰街": "永泰接"}
+SAY = {"都更": "督更", "永泰街": "永泰接",
+       # 量 as a verb (and in 測量) is ㄌㄧㄤˊ; the voice reads 量 as liàng, so it is sent as 良
+       "測量": "測良", "量完": "良完", "量到": "良到", "量一下": "良一下"}
 
 
 def say(text):
@@ -83,25 +87,42 @@ def main():
     made = 0
     for line in data["lines"]:
         sp = data["speakers"].get(line["speaker"], {})
-        voice = sp.get("fish")
-        if not voice or line.get("lang") == "nan":
+        # a line can have a voice of its own (each resident, the bride): those are how the 台語
+        # lines get spoken; a speaker's voice is for its Mandarin lines only
+        voice = line.get("fish") or (sp.get("fish") if line.get("lang") != "nan" else None)
+        if not voice:
             continue
         if pick and line["id"] not in pick and line["speaker"] not in pick:
             continue
-        text = say(line["text"])
+        nan = line.get("lang") == "nan"
+        text = line["text"].replace("\n", "") if nan else say(line["text"])
         best, best_err = None, 1 << 30
+        takes = []
         for take in range(3):
             x = mv.trim(tts(text, voice), mv.RATE, 0.12)
             if x.size < mv.RATE * 0.3:
+                continue
+            if nan:
+                takes.append(x)     # the recogniser knows only Mandarin: it cannot judge these
                 continue
             err = mv.heard(asr, x, mv.RATE, text)
             if err < best_err:
                 best, best_err = x, err
             if err == 0 or asr is None:
                 break
+        if nan and takes:
+            # of the takes, the one of middling length: a take much shorter or longer than the
+            # others has dropped or repeated words
+            takes.sort(key=lambda t: t.size)
+            best, best_err = takes[len(takes) // 2], 0
         if best is None:
             print("  %s: no audio" % line["id"])
             continue
+        shift = float(voice.get("shift", 0.0))
+        if abs(shift) > 0.01:
+            # moved a little off the library voice: residents a shade lower, the bride younger
+            import librosa
+            best = librosa.effects.pitch_shift(best, sr=mv.RATE, n_steps=shift, res_type="soxr_vhq").astype(np.float32)
         sf.write(os.path.join(OUT, line["id"] + ".wav"), mv.finish(best), mv.RATE, subtype="PCM_16")
         made += 1
         print("  %s  %.1fs  %d misheard  %s" % (line["id"], best.size / mv.RATE, best_err, text))

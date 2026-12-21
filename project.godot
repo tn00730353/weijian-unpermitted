@@ -22,6 +22,9 @@ boot_splash/image="res://splash.png"
 ; the web build mixes in the engine like the APK does: the browser's sample playback (the web
 ; default) played none of the sounds made at run time, the voice buses or the 3D sounds
 general/default_playback_type.web=0
+; with no threads in the browser the mix runs between frames on the main thread: a longer
+; buffer so a slow frame does not leave a gap in the sound
+driver/output_latency.web=160
 
 [display]
 

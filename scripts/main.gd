@@ -49,6 +49,11 @@ var saver: Node
 
 func _ready() -> void:
 	mobile = OS.has_feature("mobile") or RenderingServer.get_current_rendering_method() != "forward_plus"
+	if OS.has_feature("web"):
+		# a browser runs everything on one thread: half the physics steps (the motion is
+		# interpolated, so it looks the same), and a slow frame never piles up more catch-up steps
+		Engine.physics_ticks_per_second = 30
+		Engine.max_physics_steps_per_frame = 2
 	# a phone's browser runs the web build: it gets the same on-screen sticks as the APK
 	var web_phone := OS.has_feature("web_android") or OS.has_feature("web_ios")
 	var touch_ui := OS.has_feature("mobile") or web_phone or DisplayServer.is_touchscreen_available() and OS.has_feature("android")
