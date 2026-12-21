@@ -84,7 +84,7 @@ jobs:
           sed -i 's/^          //' ~/.config/godot/editor_settings-4.6.tres
           cat ~/.config/godot/editor_settings-4.6.tres
 
-      - name: Make the voices (ZipVoice in Taiwan Mandarin voices and readings, MMS Min Nan for the 台語 lines)
+      - name: Make the voices (Fish Audio lines from voice_fish/, ZipVoice for any Mandarin line without one)
         continue-on-error: true
         run: |
           set -e
@@ -92,8 +92,6 @@ jobs:
           R=https://github.com/k2-fsa/sherpa-onnx/releases/download
           curl -sSfL --retry 3 -o "$RUNNER_TEMP/kokoro.tar.bz2" "$R/tts-models/kokoro-int8-multi-lang-v1_1.tar.bz2"
           tar xjf "$RUNNER_TEMP/kokoro.tar.bz2" -C "$RUNNER_TEMP"
-          curl -sSfL --retry 3 -o "$RUNNER_TEMP/nan.tar.bz2" "$R/tts-models/vits-mms-nan.tar.bz2" \
-            && tar xjf "$RUNNER_TEMP/nan.tar.bz2" -C "$RUNNER_TEMP" || echo "::warning::no Taiwanese voice model, 台語 lines are spoken in Mandarin"
           Z=sherpa-onnx-zipvoice-distill-int8-zh-en-emilia
           { curl -sSfL --retry 3 -o "$RUNNER_TEMP/zv.tar.bz2" "$R/tts-models/$Z.tar.bz2" \
             && tar xjf "$RUNNER_TEMP/zv.tar.bz2" -C "$RUNNER_TEMP" \
@@ -103,8 +101,8 @@ jobs:
           A=sherpa-onnx-paraformer-zh-small-2024-03-09
           { curl -sSfL --retry 3 -o "$RUNNER_TEMP/asr.tar.bz2" "$R/asr-models/$A.tar.bz2" \
             && tar xjf "$RUNNER_TEMP/asr.tar.bz2" -C "$RUNNER_TEMP"; } || echo "::warning::no recogniser, the first take of every line is kept"
-          python3 tools/make_voices.py "$RUNNER_TEMP/kokoro-int8-multi-lang-v1_1" "$RUNNER_TEMP/vits-mms-nan" "$RUNNER_TEMP/$Z" "$RUNNER_TEMP/$A"
-          rm -rf "$RUNNER_TEMP"/kokoro* "$RUNNER_TEMP"/vits-mms-nan "$RUNNER_TEMP"/nan.tar.bz2 "$RUNNER_TEMP/$Z" "$RUNNER_TEMP"/zv.tar.bz2 "$RUNNER_TEMP/$A" "$RUNNER_TEMP"/asr.tar.bz2
+          python3 tools/make_voices.py "$RUNNER_TEMP/kokoro-int8-multi-lang-v1_1" "" "$RUNNER_TEMP/$Z" "$RUNNER_TEMP/$A"
+          rm -rf "$RUNNER_TEMP"/kokoro* "$RUNNER_TEMP/$Z" "$RUNNER_TEMP"/zv.tar.bz2 "$RUNNER_TEMP/$A" "$RUNNER_TEMP"/asr.tar.bz2
           ls -la voice
 
       - name: Fetch the textures and models (Poly Haven, CC0), the same for the phone and the Mac
@@ -214,7 +212,7 @@ jobs:
           [ -f audio/real/credits.txt ] && cp audio/real/credits.txt build/sound-credits.txt && ASSETS="$ASSETS build/sound-credits.txt"
           gh release create "$TAG" $ASSETS \
             --title "違建 第 ${GITHUB_RUN_NUMBER} 版" \
-            --notes "自動打包：Android APK（arm64）和 Mac 版（Apple Silicon 與 Intel）。主任、旁白、無線電的華語語音由 Fish Audio 公開庫的台灣腔聲音念出，並用 Paraformer 語音辨識挑出最清楚的一次、台語由 Meta MMS（CC BY-NC 4.0）產生；場景材質與家具模型來自 Poly Haven（CC0）；手部模型來自 WebXR Input Profiles（MIT）；鏡中主角和大部分遺照人物是 Microsoft Rocketbox 角色庫的真人模型（MIT），另一位遺照人物以 MakeHuman 真人人體模型（CC0）製作；紅衣女是 Rocketbox 的 Female_Adult_11（MIT）重新上色；真實錄音音效來自 Kenney（CC0）與維基共享資源，作者與授權見 sound-credits.txt。安裝方式見 README。" \
+            --notes "自動打包：Android APK（arm64）和 Mac 版（Apple Silicon 與 Intel）。主任、旁白、無線電的華語語音由 Fish Audio 公開庫的台灣腔聲音念出，並用 Paraformer 語音辨識挑出最清楚的一次；住戶、新娘的台語台詞也由 Fish Audio 會講台語的聲音念出；場景材質與家具模型來自 Poly Haven（CC0）；手部模型來自 WebXR Input Profiles（MIT）；鏡中主角和大部分遺照人物是 Microsoft Rocketbox 角色庫的真人模型（MIT），另一位遺照人物以 MakeHuman 真人人體模型（CC0）製作；紅衣女是 Rocketbox 的 Female_Adult_11（MIT）重新上色；真實錄音音效來自 Kenney（CC0）與維基共享資源，作者與授權見 sound-credits.txt。安裝方式見 README。" \
             --latest
 
       # --- the same game in a browser: lighter textures, then the Web export, cut into parts ---

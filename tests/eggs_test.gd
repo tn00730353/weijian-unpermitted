@@ -126,7 +126,7 @@ func _route_te() -> void:
 	await secs(9.0)
 	# 3F mid landing: the meters and the footprints
 	var z0: float = 2 * FH + 155.0
-	stand(G(735, -20, z0 + 2), G(790, 20, z0 + 46))
+	stand(G(745, -40, z0 + 2), G(750, -140, z0 + 100))
 	await secs(14.0)
 	check(e._meter_on and e._feet.size() >= 7, "the bricked-up flat's meter spins, %d wet footprints" % e._feet.size())
 	check(e.flags.meter, "fragment: the meter")

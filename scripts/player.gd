@@ -41,6 +41,14 @@ var fear := 0.0
 ## The heartbeat is quiet while you walk the building; it comes in hard only when something has
 ## just shown itself (spike()), holds a few seconds with your breathing, then lets go.
 var breath: AudioStreamPlayer
+const BodySounds := preload("res://scripts/body_sounds.gd")
+var _beats: Array = []
+var _inhales: Array = []
+var _exhales: Array = []
+var _beat_t := 0.0          # seconds to the next heartbeat
+var _breath_t := 0.0        # seconds to the next half of a breath
+var _breath_in := true
+var _body_rng := RandomNumberGenerator.new()
 var _spike_hold := 0.0      # seconds of pounding heart left
 var _spike_level := 0.0     # 0..1, how loud it is right now
 var _spike_rate := 1.0      # playback rate: the nearer the thing, the faster (about 110 to 148 bpm)
@@ -143,18 +151,21 @@ func _ready() -> void:
 	dl.omni_range = 0.6
 	laser_dot.add_child(dl)
 
-	if building and building.sounds.has("Heartbeat"):
-		heart = AudioStreamPlayer.new()
-		heart.bus = "SFX"
-		heart.stream = building.sounds["Heartbeat"]
-		heart.volume_db = -60.0
-		add_child(heart)
+	# the heart and the breathing are made here, beat by beat and breath by breath, each one a
+	# little different (a looped recording repeated itself and started over at every scare)
+	heart = AudioStreamPlayer.new()
+	heart.bus = "SFX"
+	heart.max_polyphony = 2
+	add_child(heart)
 	breath = AudioStreamPlayer.new()
 	breath.bus = "SFX"
-	breath.volume_db = -60.0
-	if building and building.sounds.has("Breath"):
-		breath.stream = building.sounds["Breath"]
 	add_child(breath)
+	var br := RandomNumberGenerator.new()
+	br.seed = 1977
+	for k in 4:
+		_beats.append(BodySounds.beat(br))
+		_inhales.append(BodySounds.breath(br, true))
+		_exhales.append(BodySounds.breath(br, false))
 
 func place(t: Transform3D) -> void:
 	seated = false
@@ -631,20 +642,34 @@ func _update_fear(dt: float) -> void:
 	else:
 		_spike_level = move_toward(_spike_level, 0.0, dt / 1.5)
 	var lv := _spike_level
-	for pl in [heart, breath]:
-		if pl == null or pl.stream == null:
-			continue
-		var on := lv > 0.01
-		if on and not pl.playing:
-			pl.play()
-		elif not on and pl.playing:
-			pl.stop()
-		var top := 0.0 if pl == heart else -7.0
-		pl.volume_db = lerpf(-40.0, top, lv) if on else -60.0
-	if heart:
-		heart.pitch_scale = _spike_rate
-	if breath:
-		breath.pitch_scale = lerpf(0.95, 1.12, (_spike_rate - 0.94) / 0.32)
+	if lv > 0.01 and not _beats.is_empty():
+		# about 110 to 148 beats a minute, never quite even
+		_beat_t -= dt
+		if _beat_t <= 0.0:
+			var bpm := 117.0 * _spike_rate
+			_beat_t = 60.0 / bpm * _body_rng.randf_range(0.95, 1.05)
+			heart.stream = _beats[_body_rng.randi() % _beats.size()]
+			heart.pitch_scale = _body_rng.randf_range(0.95, 1.05)
+			heart.volume_db = lerpf(-40.0, 0.0, lv) + _body_rng.randf_range(-1.5, 1.0)
+			heart.play()
+		# breathing through the mouth, quicker the worse it is: in, a catch, out, a pause
+		_breath_t -= dt
+		if _breath_t <= 0.0:
+			var fast := clampf((_spike_rate - 0.94) / 0.32, 0.0, 1.0)
+			var src: Array = _inhales if _breath_in else _exhales
+			var w: AudioStreamWAV = src[_body_rng.randi() % src.size()]
+			var pitch := _body_rng.randf_range(0.94, 1.06) * lerpf(1.0, 1.12, fast)
+			breath.stream = w
+			breath.pitch_scale = pitch
+			breath.volume_db = lerpf(-40.0, -7.0, lv) + _body_rng.randf_range(-2.0, 0.5)
+			breath.play()
+			var gap := _body_rng.randf_range(0.05, 0.2) if _breath_in else _body_rng.randf_range(0.15, 0.7) * lerpf(1.0, 0.45, fast)
+			_breath_t = w.get_length() / pitch + gap
+			_breath_in = not _breath_in
+	else:
+		_beat_t = 0.0
+		_breath_t = 0.0
+		_breath_in = true
 	if hud:
 		hud.set_fear(fear)
 
@@ -672,6 +697,17 @@ func spike(strength: float = 1.0) -> void:
 	strength = clampf(strength, 0.0, 1.0)
 	_spike_hold = maxf(_spike_hold, lerpf(4.0, 8.0, strength))
 	_spike_rate = maxf(_spike_rate if _spike_level > 0.05 else 0.0, lerpf(0.94, 1.26, strength))
+
+## The heart and the breathing are going (between two beats too).
+func heart_playing() -> bool:
+	return _spike_level > 0.01
+
+## Everything goes quiet at once (the true ending).
+func hush() -> void:
+	_spike_hold = 0.0
+	_spike_level = 0.0
+	heart.stop()
+	breath.stop()
 
 func spiking() -> bool:
 	return _spike_level > 0.05

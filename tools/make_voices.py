@@ -9,12 +9,12 @@ Each character's voice (timbre) comes from a short prompt spoken by their Kokoro
 of every line are made and a speech recogniser (Paraformer, Apache-2.0) listens to each: the take
 it understands best, with the most ordinary intonation, is kept. Without ZipVoice the line is
 spoken by Kokoro alone, as before.
-台語 lines: Meta's MMS Min Nan VITS (CC BY-NC 4.0), read from their Pe̍h-ōe-jī, one whole
-sentence at a time so the tones run on naturally; sentences are joined with a short breath.
+台語 lines are spoken only by the Fish Audio voices in voice_fish/ (tools/fish_voices.py);
+one without a Fish voice keeps its subtitle and no voice.
 
 Run from the project root:
     python3 tools/make_voices.py <kokoro_dir> [taigi_dir] [zipvoice_dir] [asr_dir]
-kokoro_dir is kokoro-int8-multi-lang-v1_1 as sherpa-onnx ships it, taigi_dir vits-mms-nan,
+kokoro_dir is kokoro-int8-multi-lang-v1_1 as sherpa-onnx ships it, taigi_dir is no longer used (pass ""),
 zipvoice_dir sherpa-onnx-zipvoice-distill-int8-zh-en-emilia with vocos_24khz.onnx put inside it,
 asr_dir sherpa-onnx-paraformer-zh-small-2024-03-09.
 It writes voice/<line id>.wav for every line in dialogue/lines.json. The game shows
@@ -390,8 +390,8 @@ def main():
     asr = recogniser() if zv else None
     print("ZipVoice: %s; recogniser: %s" % ("loaded" if zv else "missing, Kokoro speaks the Mandarin", "loaded" if asr else "missing"))
     prompts = {}
-    nan = [e for e in (taigi(0.6, 0.8), taigi(0.667, 0.9), taigi(0.72, 1.0)) if e is not None]
-    print("Taiwanese (MMS nan): %s" % ("loaded" if nan else "missing, 台語 lines are spoken in Mandarin"))
+    # 台語 lines are spoken only by Fish Audio voices (voice_fish/); a 台語 line without one is
+    # left to its subtitle rather than read by another engine
     with open(os.path.join(ROOT, "dialogue", "lines.json"), encoding="utf-8") as f:
         data = json.load(f)
     speakers = data["speakers"]
@@ -438,6 +438,9 @@ def main():
             made += 1
             print("  %s  %.1fs  Fish Audio voice (voice_fish/)" % (line["id"], x.size / RATE))
             continue
+        if line.get("lang") == "nan" and not os.environ.get("VOICE_PROMPTS"):
+            print("  %s  no Fish Audio voice in voice_fish/: subtitle only" % line["id"])
+            continue
         rec = os.path.join(REC, line["id"] + ".wav")
         if not own and sp.get("recorded") and os.path.exists(rec):
             x, _ = sf.read(rec, dtype="float32")
@@ -451,16 +454,6 @@ def main():
             x, err = render_zip(zv, asr, (px, pr), zh_text(line["text"]), float(sp.get("kspeed", 1.0)))
             info = "zh, ZipVoice in the voice of %s, %d misheard" % (speakers[line["speaker"]].get("prompt", ["a recording"])[0], err)
             text = line["text"]
-        elif line.get("lang") == "nan" and line.get("poj") and nan:
-            x, spread = render_taigi(nan, line["poj"], float(sp.get("speed", 1.0)))
-            pitch = float(sp.get("pitch", 1.0))
-            # the one Min Nan voice is moved a little for each resident; only a little, since
-            # a phase vocoder is what made the old voices sound processed
-            if x.size and abs(pitch - 1.0) > 0.005:
-                import librosa
-                x = librosa.effects.pitch_shift(x, sr=RATE, n_steps=12.0 * math.log2(pitch), res_type="soxr_vhq")
-            info = "nan, pitch spread %.1f st" % spread
-            text = line["poj"]
         else:
             text = zh_text(line.get("zh", line["text"]) if line.get("lang") == "nan" else line["text"])
             sid = int(sp.get("kokoro", 60))

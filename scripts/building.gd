@@ -2022,7 +2022,7 @@ func _floor_items(f: int, s: int, t: int, z0: float, hh: int = -1) -> void:
 		["Bucket", 1272.0, 1306.0, 142.0, 176.0, 0.0, 30.0, 0.35],
 		["Tins", 1452.0, 1486.0, UW - 62.0, UW - 22.0, 86.0, 14.0, 0.6],
 		["Kettle", 1274.0, 1298.0, UW - 60.0, UW - 26.0, 86.0, 26.0, 0.5],
-		["SprayCans", 22.0, 48.0, 18.0, 44.0, 0.0, 22.0, 0.15],
+		["SprayCans", 22.0, 48.0, 100.0, 126.0, 0.0, 22.0, 0.15],
 	]
 	for q in spots:
 		if r.randf() > float(q[7]):
@@ -2032,7 +2032,41 @@ func _floor_items(f: int, s: int, t: int, z0: float, hh: int = -1) -> void:
 		var x0: float = q[1]; var x1: float = q[2]
 		var dx := r.randf_range(-6, 6)
 		var a := r.randf_range(-PI, PI)
-		uprop(q[0], s, x0 + dx, x1 + dx, q[3], q[4], z0 + float(q[5]), cos(a), sin(a), q[6], false, 1.2)
+		var it := uprop(q[0], s, x0 + dx, x1 + dx, q[3], q[4], z0 + float(q[5]), cos(a), sin(a), q[6], false, 1.2)
+		if q[0] == "Basket" and it:
+			_caipo(s, it, r)
+
+## 菜脯 drying in a shallow bamboo basket: strips of salted radish, amber and wrinkled, lying
+## every which way inside its rim.
+func _caipo(s: int, bk: Node3D, r: RandomNumberGenerator) -> void:
+	var bb := _placed_bb(bk)
+	if bb.size == Vector3.ZERO:
+		return
+	var px0 := -bb.end.z * 100.0
+	var px1 := -bb.position.z * 100.0
+	var oa := s * bb.position.x * 100.0 - SH
+	var ob := s * bb.end.x * 100.0 - SH
+	var po0 := minf(oa, ob)
+	var po1 := maxf(oa, ob)
+	var cx := (px0 + px1) * 0.5
+	var co := (po0 + po1) * 0.5
+	var rx := (px1 - px0) * 0.28
+	var ro := (po1 - po0) * 0.28
+	var z := bb.end.y * 100.0 - minf(4.0, bb.size.y * 100.0 * 0.35)
+	# each strip a shrivelled, slightly bent piece: three short thin segments in a wandering line
+	for k in 22:
+		var x := cx + r.randf_range(-rx, rx)
+		var o := co + r.randf_range(-ro, ro)
+		var a := r.randf_range(-PI, PI)
+		var seg := r.randf_range(2.2, 3.4)
+		var rad := r.randf_range(0.55, 0.85)
+		var zk := z + (k % 4) * 0.45
+		var p := Vector3(x, UY(s, o), zk)
+		for n in 3:
+			a += r.randf_range(-0.6, 0.6)
+			var q := p + Vector3(cos(a) * seg, sin(a) * seg, r.randf_range(-0.3, 0.3))
+			cy("Caipo", p.x, p.y, p.z, q.x, q.y, q.z, rad, 0, null, 5)
+			p = q
 
 ## The kitchen: a counter with cupboard doors and an inset steel sink, a two-ring table-top gas stove
 ## on a hose to its cylinder, a rounded fridge, a shelf. What stands on it is the household's.
@@ -2268,11 +2302,20 @@ func _work_table(s: int, x0: float, x1: float, o0: float, o1: float, z0: float, 
 			cy("PlasticRed", sx, UY(s, o0 - 30), z0, sx, UY(s, o0 - 30), z0 + 45, 15, L_WORLD, null, 10)
 	for k in 3:
 		var bxp := x0 + 8 + k * 48.0
-		if not uprop("Basket", s, bxp, bxp + 40, o1 + 10, o1 + 50, z0, 0, -1, 30, true, 1.3):
+		var bk := uprop("Basket", s, bxp, bxp + 40, o1 + 10, o1 + 50, z0, 0, -1, 30, true, 1.3)
+		if not bk:
 			urbox("PlasticBlue", s, bxp, bxp + 40, o1 + 10, o1 + 46, z0, z0 + 28, 3, L_WORLD)
-		# the pieces in it: little scraps of cloth
-		for q in 5:
-			sp(["PlasticRed", "PaintWhite", "PlasticBlue", "PaintYellow"][q % 4], bxp + 8 + r.randf() * 24, UY(s, o1 + 18 + r.randf() * 22), z0 + 26, 4)
+		elif things:
+			things.relabel(bk, "BasketCloth")
+		# what is in it: cut pieces of cloth, folded flat and stacked, lying in the basket
+		var ztop := top_of(bk, z0 + 28) - 3.0
+		for q in 6:
+			var px := bxp + 7 + r.randf() * 14
+			var po := o1 + 17 + r.randf() * 12
+			var w := r.randf_range(10, 15)
+			var d := r.randf_range(7, 11)
+			var zq := ztop - 2.0 + q * 0.9
+			ubx(["PlasticRed", "PaintWhite", "PlasticBlue", "PaintYellow", "Fabric", "CurtainGreen"][q % 6], s, px, px + w, po, po + d, zq, zq + 0.8, 0)
 	# sacks of finished pieces waiting for the boss's scooter: in the corner past the altar,
 	# off the path from the front door
 	for k in 2:

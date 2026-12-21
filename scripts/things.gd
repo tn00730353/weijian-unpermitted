@@ -9,21 +9,22 @@ var building: Node
 
 ## model or thing name -> [what it is called, what you do, the sound, lines]
 const KINDS := {
-	"Wardrobe": ["衣櫃", "open", "Creak", ["拉開衣櫃。樟腦丸的味道衝出來，一排西裝都是同一個尺寸。", "衣架輕輕晃了一下，像剛有人從裡面拿走一件。", "最下層壓著一雙小孩的布鞋，鞋帶綁得很緊。", "衣櫃門內側用原子筆寫著身高，最後一條是民國六十八年。"]],
+	"Wardrobe": ["衣櫃", "open", "Creak", ["拉開衣櫃。樟腦丸的味道衝出來，一排西裝都是同一個尺寸。", "衣架輕輕晃了一下，像剛有人從裡面拿走一件。", "最下層壓著一雙小孩的布鞋，鞋帶綁得很緊。", "衣櫃門內側用原子筆寫著身高，最後一條是民國六十八年。", "兩扇門的內側各貼著一張黃色的符，紅色的字畫得很用力。衣桿上還掛著一個平安符。"]],
 	"Drawers": ["五斗櫃", "open", "WoodDrop", ["抽屜裡是一疊繳費單，台電、自來水，都蓋了「催繳」。", "一抽屜的鈕扣，大大小小，按顏色排好了。", "最上層放著一把鑰匙，綁著紅線，不知道開哪一扇門。", "抽屜卡住了。用力一拉，裡面滾出一顆乳牙。"]],
 	"Cabinet": ["櫃子", "open", "Creak", ["櫃子裡是過年才拿出來的碗，用報紙一個一個包著。", "一排米酒瓶，都是空的，洗得很乾淨。", "櫃門一開，裡面的東西都轉過來面向你。你眨了一下眼，又沒有了。"]],
 	"Nightstand": ["床頭櫃", "open", "WoodDrop", ["抽屜裡有一罐綠油精，還有一張摺好的藥單。", "一本農民曆，翻開的那一頁寫著「忌：動土、修造」。", "床頭櫃裡放著一副老花眼鏡，鏡片上有指紋。"]],
 	"Desk": ["書桌", "open", "WoodDrop", ["抽屜裡是一本作業簿，名字的地方被橡皮擦擦破了。", "桌墊玻璃下面壓著一張全家福，有一個人的臉被剪掉。", "一盒用剩的蠟筆。黑色的那支用得最短。"]],
 	"Console": ["矮櫃", "open", "WoodDrop", ["矮櫃裡是錄音帶，標籤寫著「鄧麗君」，有一卷什麼都沒寫。", "一疊黃色的保證書，電扇、電鍋、黑白電視。", "裡面空空的，只有灰塵上一個手掌印。"]],
 	"Cabinet2": ["櫃子", "open", "Creak", ["裡面堆著舊月曆，每一本的十二月都被撕掉了。", "一包一包的冥紙，用橡皮筋綁好，好像還要用。"]],
-	"Wardrobe2": ["衣櫃", "open", "Creak", ["衣櫃裡掛著一件新娘的紅禮服，袖口沾著泥。", "空的。衣架上還掛著一張乾洗店的收據：民國六十六年。"]],
+	"Wardrobe2": ["衣櫃", "open", "Creak", ["衣櫃裡掛著一件新娘的紅禮服，袖口沾著泥。", "衣架上還夾著一張乾洗店的收據：民國六十六年。", "門板內側貼著符，邊角捲起來了，底下還有一張更舊的。"]],
 	"Bookshelf": ["書架", "look", "Paper", ["書架上是《國語日報》合訂本和幾本武俠小說。", "一本《戶口名簿》夾在書中間，有一頁被撕掉了。", "書背都朝裡面放。好像不想讓人看到書名。"]],
 	"Shelves": ["層架", "look", "Click", ["層架上排著醬油、味全的罐子，還有一罐沒開過的奶粉。", "一排玻璃罐，泡著東西。你決定不要看清楚。"]],
 	"Box": ["紙箱", "open", "Paper", ["紙箱裡是過季的衣服，用塑膠袋包好，袋口打了死結。", "一箱舊報紙，最上面那份的日期，就是今天。", "紙箱很輕。打開，裡面是另一個紙箱。"]],
 	"Crate": ["木箱", "open", "WoodDrop", ["木箱裡是空的汽水玻璃瓶，黑松、榮冠，一瓶一塊錢可以退。", "工具、鐵釘、一把生鏽的鐵鎚。鐵鎚柄上纏著紅布。"]],
 	"Suitcase": ["皮箱", "open", "Click", ["皮箱沒鎖。裡面摺著一套嫁妝的被單，還是新的。", "裡面是一張船票，基隆到那霸，沒有用過。"]],
 	"MedBox": ["醫藥箱", "open", "Click", ["紅藥水、面速力達母、一包「斯斯」。都過期很久了。", "醫藥箱裡有一張紙條：「三餐飯後，不要讓阿嬤知道」。"]],
-	"Basket": ["竹籃", "look", "Paper", ["竹籃裡是曬乾的菜脯，聞起來還很香。", "竹籃裡墊著報紙，上面放著一顆紅蛋。"]],
+	"Basket": ["竹籃", "look", "Paper", ["竹籃裡曬著菜脯，一條一條乾乾皺皺的，聞起來還很香。", "菜脯曬到一半，像是有人明天還要回來收。"]],
+	"BasketCloth": ["竹籃", "look", "Paper", ["竹籃裡是車好的布片，一片一片疊整齊，還沒交貨。", "布片底下壓著一張工錢單，最後一筆沒有簽名。"]],
 	"Sofa": ["沙發", "sit", "Creak", ["你坐下來。沙發的彈簧響了一聲，旁邊的位子也陷了下去。", "沙發縫裡摸到一個一塊錢銅板，還有一根長頭髮。", "椅墊是溫的。"]],
 	"Sofa2": ["沙發", "sit", "Creak", ["木頭沙發很硬，坐上去才知道為什麼每家都鋪著涼蓆。", "扶手上有菸頭燙的洞，排成一直線。"]],
 	"Sofa3": ["沙發", "sit", "Creak", ["你坐了一下。從這裡剛好看得到門口。他們以前一定也是這樣等人回家。"]],
@@ -108,6 +109,12 @@ const HELD_UP := 0.55       # it comes up into the hand...
 const HELD_LOOK := 2.6      # ...is turned over in front of you until then...
 const HELD_END := 3.15      # ...and is put back where it was
 
+## Call what was placed as node by another name (the same model, something else in it).
+func relabel(node: Node3D, name: String) -> void:
+	for it: Dictionary in items:
+		if it.node == node:
+			it.name = name
+
 func add(name: String, bb: AABB, node: Node3D = null) -> void:
 	if not KINDS.has(name):
 		return
@@ -179,7 +186,12 @@ func use(it: Dictionary) -> String:
 				set_process(true)
 				return "吊扇慢慢轉起來，咿呀咿呀。" if on else "吊扇停了，又多轉了好幾圈才停。"
 		"open":
-			if n:
+			if n and n.find_child("DoorL", true, false):
+				var was: bool = _doors_open.get(n, false)
+				_open_doors(n, not was)
+				if was:
+					return "你把衣櫃門關上。"
+			elif n:
 				_rattle(n, 0.012)
 		"sit":
 			var p = building.player if "player" in building else null
@@ -206,6 +218,23 @@ func use(it: Dictionary) -> String:
 	if i >= 2 and randf() < 0.15 and building.has_method("play_at"):
 		building.play_at("Whisper", at, -14.0, 0.9)
 	return str(lines[i % lines.size()])
+
+var _doors_open := {}
+
+## The wardrobe's two doors swing open on their hinges (furniture.gd builds them as DoorL /
+## DoorR); asked again, they swing shut.
+func _open_doors(n: Node3D, open: bool) -> void:
+	if _busy.get(n, false):
+		return
+	_busy[n] = true
+	_doors_open[n] = open
+	var tw := create_tween().set_parallel(true)
+	var l := n.find_child("DoorL", true, false) as Node3D
+	var r := n.find_child("DoorR", true, false) as Node3D
+	var a := deg_to_rad(95.0) if open else 0.0
+	tw.tween_property(l, "rotation:y", -a, 0.7 if open else 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(r, "rotation:y", a * 0.93, 0.8 if open else 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_callback(func() -> void: _busy.erase(n))
 
 func _rattle(n: Node3D, amp: float) -> void:
 	if _busy.get(n, false):
@@ -342,7 +371,7 @@ func _update_held(dt: float) -> void:
 	var hs := _hands()
 	var held := Transform3D()
 	if hs and hs._item == "thing" and _held.grip != "palm" and hs.has_method("grip_point"):
-		# hanging from the fist by its handle, upright, turned slowly to see it, swinging a little
+		# hanging from the fist by its handle, upright and still, swaying a little
 		var g: Array = hs.grip_point()
 		var sc := t0.basis.get_scale()
 		var ax: Vector3 = g[1]
@@ -355,22 +384,34 @@ func _update_held(dt: float) -> void:
 			f = f.normalized()
 			var la: Vector3 = _held.ax
 			yaw = atan2(f.x, f.z) - atan2(la.x, la.z)
-			var swing := sin(t * 2.3) * 0.05 * e + sin(look * PI) * 0.1
-			hb = Basis(f, swing) * Basis(Vector3.UP, yaw + sin(look * PI) * 0.5)
+			var swing := sin(t * 2.3) * 0.04 * e   # it hangs, so it sways a little as you lift it
+			hb = Basis(f, swing) * Basis(Vector3.UP, yaw)
 		else:
 			# the jug's body out to the left of the hand and a little forward, upright
 			var d := -cam.global_basis.x * 0.8 - cam.global_basis.z * 0.6
 			d.y = 0.0
 			d = d.normalized()
 			yaw = atan2(d.x, d.z) - atan2(1.0, 0.0)
-			hb = Basis(Vector3.UP, yaw + sin(look * PI) * 0.35) * Basis(Vector3.BACK, sin(look * PI) * 0.12)
+			hb = Basis(Vector3.UP, yaw)
 		hb = hb * Basis.from_scale(sc)
 		held = Transform3D(hb, (g[0] as Vector3) - hb * (_held.gl as Vector3))
 	else:
 		if hs and hs._item == "thing":
+			# resting on the palm: its bottom flat on the hand, still, moving only as the hand
+			# moves. Turned once so the side you were looking at faces you, then it stays so.
 			var pt: Array = hs.palm_top()
-			at = (pt[0] as Vector3) + (pt[1] as Vector3) * (float(_held.h) * 0.5 + 0.006)
-		held = Transform3D(basis, at - basis * (_held.c as Vector3))
+			var up: Vector3 = (pt[1] as Vector3).normalized()
+			var fwd: Vector3 = -(hs.right.global_basis * Vector3.FORWARD)   # toward the wrist
+			fwd = (fwd - up * fwd.dot(up)).normalized()
+			if fwd.length() < 0.5:
+				fwd = (cam.global_basis.z - up * cam.global_basis.z.dot(up)).normalized()
+			var frame := Basis(up.cross(fwd).normalized(), up, fwd)
+			var own := Basis(Vector3.UP, t0.basis.get_euler().y - float(_held.yaw))
+			var hb := (frame * own).orthonormalized() * Basis.from_scale(t0.basis.get_scale())
+			at = (pt[0] as Vector3) + up * (float(_held.h) * 0.5 + 0.004)
+			held = Transform3D(hb, at - hb * (_held.c as Vector3))
+		else:
+			held = Transform3D(basis, at - basis * (_held.c as Vector3))
 	n.global_transform = t0.interpolate_with(held, e)
 	if _held_light == null:
 		_held_light = OmniLight3D.new()

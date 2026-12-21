@@ -85,10 +85,38 @@ func _ready() -> void:
 	_cam.current = true
 	_sub.add_child(_cam)
 
+## A window at night: you see through it, and on it, faint, whatever is lit on your side of it
+## (you, your torch, the room). Added over the glass, the dark parts give nothing back.
+const GLASS_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_back, shadows_disabled, fog_disabled;
+uniform sampler2D refl : source_color, filter_linear, repeat_disable;
+uniform float live = 0.0;
+uniform float flip = 1.0;
+uniform float fog = 0.0;
+uniform float strength = 0.4;
+void fragment() {
+	vec2 uv = vec2(flip > 0.5 ? 1.0 - UV.x : UV.x, UV.y);
+	vec3 r = live > 0.5 ? texture(refl, uv).rgb : vec3(0.0);
+	// a reflection off plain glass is stronger at a slant than straight on
+	float slant = 1.0 - abs(dot(normalize(NORMAL), normalize(VIEW)));
+	ALBEDO = r * strength * (0.75 + 0.6 * slant);
+}
+"""
+var _glass_shader: Shader
+
 ## Turn a quad (MeshInstance3D facing n) into a mirror. c: its centre, w, h: its size in metres.
-func add(mi: MeshInstance3D, c: Vector3, n: Vector3, w: float, h: float, fog: float = 0.0) -> void:
+## glass: a window, not a mirror (it adds a faint reflection over what is behind it).
+func add(mi: MeshInstance3D, c: Vector3, n: Vector3, w: float, h: float, fog: float = 0.0, glass: bool = false) -> void:
 	var m := ShaderMaterial.new()
-	m.shader = _shader
+	if glass:
+		if _glass_shader == null:
+			_glass_shader = Shader.new()
+			_glass_shader.code = GLASS_SHADER
+		m.shader = _glass_shader
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	else:
+		m.shader = _shader
 	m.set_shader_parameter("fog", fog)
 	mi.material_override = m
 	mi.layers = L_MIRROR

@@ -56,6 +56,7 @@ const FLATS := {
 	"PlasticPink": [Color(0.86, 0.45, 0.55), 0.5, 0.0],
 	"PlasticGreen": [Color(0.3, 0.62, 0.36), 0.5, 0.0],
 	"PlasticYellow": [Color(0.9, 0.75, 0.2), 0.5, 0.0],
+	"Caipo": [Color(0.36, 0.21, 0.08), 0.5, 0.0],        # salted dried radish: amber brown, a little shiny
 	"Enamel": [Color(0.82, 0.84, 0.8), 0.3, 0.0],
 	"Chrome": [Color(0.8, 0.8, 0.82), 0.18, 1.0],
 	"Linen": [Color(0.68, 0.66, 0.6), 0.95, 0.0],

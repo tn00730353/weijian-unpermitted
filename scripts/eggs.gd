@@ -362,7 +362,11 @@ func _build_bath_mirrors() -> void:
 func _build_unit_glass() -> void:
 	for f in range(1, building.floors):
 		for s in [-1, 1]:
-			surfaces.append({"c": G(7.3, UY(s, 155), f * building.FH + 160), "n": N(1, 0, 0), "w": 1.46, "h": 1.32, "fog": false, "node": null})
+			# the front window's glass reflects for real (mirrors.gd): a faint live picture of you
+			var c := G(7.4, UY(s, 155), f * building.FH + 160)
+			var gq := _quad(self, _mat(Color(0, 0, 0), 1.0, 0.0), c, 1.48, 1.34, N(1, 0, 0))
+			mirrors.add(gq, c, N(1, 0, 0), 1.48, 1.34, 0.0, true)
+			surfaces.append({"c": c, "n": N(1, 0, 0), "w": 1.46, "h": 1.32, "fog": false, "node": gq})
 
 # ---------------- the reflection itself ----------------
 
@@ -444,53 +448,10 @@ func _update_reflection() -> void:
 		mirrors.torch = p.get("flash")
 	mirrors.update(p.cam)
 	_me_mark.visible = cursed
-	if mirrors.live_one() != null:
-		# a real mirror shows your own body (L_ME), with the 拆 on your forehead once you're cursed
-		_refl.visible = false
-		_refl_mark.visible = false
-		return
-	var eye: Vector3 = p.cam.global_position
-	var fwd: Vector3 = -p.cam.global_transform.basis.z
-	var best = null
-	var best_d := 4.0
-	for s in surfaces:
-		if s.node != null and (not is_instance_valid(s.node) or not (s.node as Node3D).is_visible_in_tree()):
-			continue
-		var n: Vector3 = s.n
-		var d: float = (eye - s.c).dot(n)
-		if d < 0.2 or d > best_d:
-			continue
-		if fwd.dot(-n) < 0.2:
-			continue
-		var q: Vector3 = eye - n * d
-		var u := Vector3(-n.z, 0, n.x).normalized()
-		var lu: float = (q - s.c).dot(u)
-		var lv: float = q.y - s.c.y
-		if absf(lu) > s.w * 0.5 - 0.06 or lv > s.h * 0.5 - 0.02 or lv < -s.h * 0.5 + 0.08:
-			continue
-		best = [s, q, u]
-		best_d = d
-	if best == null:
-		_refl.visible = false
-		return
-	var s: Dictionary = best[0]
-	var q2: Vector3 = best[1]
-	var u2: Vector3 = best[2]
-	var n2: Vector3 = s.n
-	_refl.visible = true
-	_refl.global_position = q2 + n2 * 0.006 - Vector3.UP * 0.057
-	_refl.global_basis = _face_basis(n2)
-	for m in [_refl_mat, _mark_mat]:
-		m.set_shader_parameter("m_c", s.c)
-		m.set_shader_parameter("m_u", u2)
-		m.set_shader_parameter("m_v", Vector3.UP)
-		m.set_shader_parameter("m_half", Vector2(s.w * 0.5, s.h * 0.5))
-	_refl_mat.set_shader_parameter("tex", _sil_fog if s.fog else _sil_tex)
-	_refl_mat.set_shader_parameter("tint", Color(0.9, 0.95, 1.0, 0.5) if s.fog else Color(1, 1, 1, 0.85))
-	_refl_mark.visible = cursed
-	if cursed:
-		# the drip runs a little further every time you look
-		_refl_mark.scale = Vector3(1, 1.0 + 0.15 * sin(_t * 0.7), 1)
+	# every mirror and window reflects for real (mirrors.gd): your own body (L_ME), with the 拆 on
+	# your forehead once you're cursed. The flat drawn silhouette is no longer shown anywhere.
+	_refl.visible = false
+	_refl_mark.visible = false
 
 # ---------------- your own body, for the peephole ----------------
 
@@ -788,28 +749,35 @@ func _build_meters() -> void:
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glass.albedo_color.a = 0.18
 	var red := _mat(Color(0.75, 0.05, 0.03), 0.5)
-	# the manifold along the wall, a riser for each flat
-	_box(_meters, iron, 791, 796, -96, 96, z0 + 72, z0 + 77)
+	# on the bare side wall of the landing at chest height (the back wall is the window): the
+	# manifold along the wall, a riser down to each meter, the flat's name painted under it
+	var wy: float = -150.0   # -building.SH
+	_box(_meters, iron, 708, 792, wy, wy + 5, z0 + 132, z0 + 137)
 	var names := ["三　樓", "三樓之一", "四　樓", "四樓之一"]
 	for k in 4:
-		var ly := -66.0 + k * 44.0
-		_box(_meters, iron, 792, 795, ly - 1.5, ly + 1.5, z0 + 58, z0 + 74)
+		var lx := 717.0 + k * 22.0
+		_box(_meters, iron, lx - 1.5, lx + 1.5, wy + 1, wy + 4, z0 + 112, z0 + 134)
 		var body := CylinderMesh.new()
-		body.top_radius = 0.065; body.bottom_radius = 0.065; body.height = 0.12; body.radial_segments = 16
-		var bmi := _mi(body, brass, G(792, ly, z0 + 46), _meters)
-		bmi.rotation.x = PI * 0.5
-		_quad(_meters, dial, G(785.9, ly, z0 + 46), 0.11, 0.11, N(-1, 0, 0))
-		_quad(_meters, glass, G(785.6, ly, z0 + 46), 0.115, 0.115, N(-1, 0, 0))
+		body.top_radius = 0.08; body.bottom_radius = 0.08; body.height = 0.1; body.radial_segments = 16
+		var bmi := _mi(body, brass, G(lx, wy + 5, z0 + 100), _meters)
+		bmi.rotation.z = PI * 0.5
+		_quad(_meters, dial, G(lx, wy + 10.1, z0 + 100), 0.14, 0.14, N(0, 1, 0))
+		_quad(_meters, glass, G(lx, wy + 10.4, z0 + 100), 0.145, 0.145, N(0, 1, 0))
 		var pivot := Node3D.new()
 		_meters.add_child(pivot)
-		pivot.position = G(785.75, ly, z0 + 46)
+		pivot.position = G(lx, wy + 10.25, z0 + 100)
+		pivot.basis = _face_basis(N(0, 1, 0))
+		var spin := Node3D.new()     # turns about the dial's face
+		pivot.add_child(spin)
 		var nb := BoxMesh.new()
-		nb.size = Vector3(0.004, 0.042, 0.002)
-		_mi(nb, red, Vector3(0, 0.018, 0), pivot)
-		pivot.rotation.z = randf_range(-PI, PI)
-		_needles.append(pivot)
-		_label(_meters, names[k], G(799.3, ly, z0 + 22), N(-1, 0, 0), 26, 0.0009, Color(0.9, 0.88, 0.8))
-	_body(_meters, 1, 782, 800, -98, 98, z0 + 30, z0 + 80, "meter")
+		nb.size = Vector3(0.005, 0.055, 0.002)
+		_mi(nb, red, Vector3(0, 0.018, 0), spin)
+		spin.rotation.z = randf_range(-PI, PI)
+		_needles.append(spin)
+		_label(_meters, names[k], G(lx, wy + 0.7, z0 + 80), N(0, 1, 0), 26, 0.0009, Color(0.9, 0.88, 0.8))
+	# painted on the wall above them, so you can tell what they are from the stairs
+	_label(_meters, "自來水表", G(750, wy + 0.7, z0 + 160), N(0, 1, 0), 64, 0.0011, Color(0.75, 0.12, 0.08))
+	_body(_meters, 1, 706, 794, wy, wy + 14, z0 + 84, z0 + 140, "meter")
 	_f35_normal.append(_meters)
 	_foot_mat = _tex_mat(_footprint_tex(), true, 0.15)
 	_foot_mat.albedo_color = Color(1, 1, 1, 0.9)
@@ -875,11 +843,11 @@ func _footprint_tex() -> ImageTexture:
 				img.set_pixel(x, y, Color(0.2 * nz, 0.11 * nz, 0.07 * nz, 0.82))
 	return ImageTexture.create_from_image(img)
 
-const FOOT_PATH := [[752.0, 128.0], [738.0, 98.0], [756.0, 66.0], [741.0, 34.0], [758.0, 2.0], [743.0, -30.0], [760.0, -62.0]]
+const FOOT_PATH := [[752.0, 128.0], [738.0, 98.0], [756.0, 66.0], [741.0, 34.0], [758.0, 2.0], [743.0, -30.0], [760.0, -62.0], [748.0, -96.0]]
 
 func _update_meters(p: Node3D, dt: float) -> void:
 	var z0: float = 2 * building.FH + 155.0
-	var board := G(790, 0, z0 + 46)
+	var board := G(750, -140.0, z0 + 100)   # the third flat's meter, on the landing's side wall
 	if not _meter_on and not _f35_on and p.global_position.distance_to(board) < 2.4 and _seen_pt(p, board, 0.8):
 		_meter_on = true
 		_next_drop = 1.5
@@ -1177,37 +1145,6 @@ func _update_f35(p: Node3D) -> void:
 
 # ---------------- family photos in the living rooms ----------------
 
-func _photo_tex(seed_: int) -> ImageTexture:
-	var w := 96
-	var h := 64
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_
-	for y in h:
-		for x in w:
-			var v := 0.55 + 0.15 * (1.0 - float(y) / h) + rng.randf_range(-0.03, 0.03)
-			img.set_pixel(x, y, Color(v * 0.95, v * 0.82, v * 0.6))
-	var count := 5
-	var scratched := rng.randi_range(0, count - 1)
-	for i in count:
-		var cx := 12 + i * 18
-		var tall := rng.randi_range(0, 10)
-		var top := 18 + tall
-		for y in range(top, h):
-			for x in range(cx - 6, cx + 6):
-				if x >= 0 and x < w:
-					img.set_pixel(x, y, Color(0.18, 0.14, 0.1))
-		for y in range(top - 11, top):
-			for x in range(cx - 4, cx + 4):
-				if Vector2(x - cx + 0.5, y - top + 5.5).length() < 4.6:
-					img.set_pixel(x, y, Color(0.72, 0.6, 0.45) if i != scratched else Color(0.95, 0.93, 0.88))
-	for y in h:
-		for x in w:
-			var d := Vector2((x - w * 0.5) / (w * 0.5), (y - h * 0.5) / (h * 0.5)).length()
-			if d > 0.75:
-				img.set_pixel(x, y, img.get_pixel(x, y) * clampf(1.6 - d, 0.4, 1.0))
-	return ImageTexture.create_from_image(img)
-
 func _build_photos() -> void:
 	var frame := _lib("RedWood")
 	for f in range(1, building.floors):
@@ -1217,7 +1154,9 @@ func _build_photos() -> void:
 			var n := Node3D.new()
 			add_child(n)
 			_box(n, frame, 333, 387, wy - s * 2.0, wy, z0 + 196, z0 + 236)
-			var pm := _tex_mat(_photo_tex(f * 10 + s + 5), false, 0.6)
+			# an old studio group photo, sepia, one face at the edge scraped off (tools: textures/T_Family*)
+			var ph: Texture2D = load("res://textures/T_Family%d_D.jpg" % ((f * 2 + (1 if s > 0 else 0)) % 3 + 1))
+			var pm := _tex_mat(ph, false, 0.6)
 			_quad(n, pm, G(360, wy - s * 2.1, z0 + 216), 0.48, 0.32, N(0, -s, 0))
 			var b := _body(n, 1, 333, 387, wy - s * 3.0, wy, z0 + 195, z0 + 237, "photo")
 			b.collision_layer = 1
@@ -2231,8 +2170,8 @@ func bad_blocks(at: Vector3) -> void:
 	for n in building.get_children():
 		if n is AudioStreamPlayer:
 			(n as AudioStreamPlayer).stop()
-	if p.heart:
-		p.heart.stop()
+	if p.has_method("hush"):
+		p.hush()
 	var back: Vector3 = p.global_transform.basis.z
 	for k in 7:
 		var d := 7.0 - k
