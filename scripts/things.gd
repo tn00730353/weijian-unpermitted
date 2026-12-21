@@ -448,9 +448,23 @@ func _update_held(dt: float) -> void:
 	var k := 0.0
 	match phase:
 		"wait":
-			if in_hand or t > 1.2 or hs == null:
+			if in_hand or hs == null:
 				_held.phase = "rise"
 				_held.p = 0.0
+			elif t > 1.2:
+				# the hand is busy (measuring, spraying): it is left where it lies, not floated up
+				_squeeze(n, false)
+				_busy.erase(n)
+				_held = {}
+				return
+		"rise", "look":
+			if hs != null and not in_hand:
+				# the hand went to something else: it goes back down with it, now
+				_held.phase = "down"
+				_held.p = 1.0 if phase == "look" else float(_held.p)
+				_held.last = n.global_transform
+				return
+	match phase:
 		"rise":
 			_held.p = minf(1.0, float(_held.p) + dt / 0.26)
 			k = _held.p
