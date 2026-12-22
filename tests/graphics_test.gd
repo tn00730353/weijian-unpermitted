@@ -61,6 +61,8 @@ func _initialize() -> void:
 	check(D.apple_chip("Apple M4") == [4, 0] and D.apple_chip("Apple M5 Pro") == [5, 1] and D.apple_chip("Apple M6 Max") == [6, 2] and D.apple_chip("Apple M10 Ultra") == [10, 3] and D.apple_chip("Intel(R) Core(TM) i7")[0] == 0, "Apple chips told apart")
 	check(st.fx_share(4, 0, 1964) < 0.7 and st.fx_share(4, 0, 1964) >= 0.55 and st.fx_share(6, 0, 1964) > st.fx_share(4, 0, 1964) and st.fx_share(6, 2, 1964) == 1.0 and st.fx_share(4, 0, 1080) == 1.0 and st.fx_share(0, 0, 2160) == 1.0, "a plain M4 draws two thirds of a Retina screen, a 1080 screen in full")
 	check(D.tier_of_gpu("Apple M4", false) == 5 and D.tier_of_gpu("Apple M1", false) == 4 and st.metalfx() == 0, "and none of it anywhere else")
+	var vest = main.building.eggs._me.find_child("Vest", true, false)
+	check(vest != null and (vest as MeshInstance3D).mesh.surface_get_array_index_len(0) > 600 and not (vest as MeshInstance3D).skeleton.is_empty(), "you wear the inspector's vest in the mirror")
 	st.v = keep
 	st.apply(main)
 

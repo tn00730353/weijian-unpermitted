@@ -143,7 +143,7 @@ static func lap_only(root: Node3D, layer: int) -> void:
 	for c in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := c as MeshInstance3D
 		var sk := mi.get_node_or_null(mi.skeleton) as Skeleton3D
-		if sk == null or mi.mesh == null or mi.skin == null:
+		if sk == null or mi.mesh == null or mi.skin == null or mi.name == "Vest":      # (the belly below has its colour)
 			mi.visible = false
 			continue
 		var keep := {}
@@ -201,7 +201,7 @@ static func lap_only(root: Node3D, layer: int) -> void:
 		sm.radial_segments = 40
 		sm.rings = 20
 		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.34, 0.37, 0.43)
+		m.albedo_color = Color(0.42, 0.59, 0.03)        # the vest, as in the mirror
 		m.roughness = 0.95
 		m.metallic_specular = 0.2
 		m.normal_enabled = true
@@ -216,26 +216,18 @@ static func lap_only(root: Node3D, layer: int) -> void:
 		bm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		bm.top_level = true
 		at.add_child(bm)
-		# the strip the buttons sit on, and the buttons
+		# the zip down the front
 		var strip := MeshInstance3D.new()
 		strip.mesh = sm
-		strip.material_override = m
-		strip.scale = Vector3(0.085, 1.012, 1.018)
+		var zip := StandardMaterial3D.new()
+		zip.albedo_color = Color(0.05, 0.05, 0.05)
+		zip.roughness = 0.9
+		zip.metallic_specular = 0.1
+		strip.material_override = zip
+		strip.scale = Vector3(0.03, 1.012, 1.018)
 		strip.layers = layer
 		strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		bm.add_child(strip)
-		var horn := StandardMaterial3D.new()
-		horn.albedo_color = Color(0.78, 0.76, 0.7)
-		horn.roughness = 0.35
-		for a: float in [0.12, 0.52, 0.92, 1.32]:
-			var bt := MeshInstance3D.new()
-			bt.mesh = sm
-			bt.material_override = horn
-			bt.position = Vector3(0, sin(a), -cos(a)) * 1.02
-			bt.scale = Vector3(0.034, 0.034, 0.04)
-			bt.layers = layer
-			bt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			bm.add_child(bt)
 
 static func _build_rocketbox(parent: Node3D, layer: int) -> Node3D:
 	var sc: PackedScene = load(RB + "inspector.fbx")
@@ -264,6 +256,8 @@ static func _build_rocketbox(parent: Node3D, layer: int) -> Node3D:
 				var nm: String = mi.mesh.surface_get_name(i)
 				if mats.has(nm):
 					mi.set_surface_override_material(i, mats[nm])
+	if sk:
+		_rb_vest(sk, layer)
 	for c in who.find_children("*", "AnimationPlayer", true, false):
 		c.queue_free()
 	var head := Node3D.new()
@@ -284,6 +278,132 @@ static func _build_rocketbox(parent: Node3D, layer: int) -> Node3D:
 		var mid: Vector3 = g[sk.find_bone("Bip01 R Finger2")].origin
 		_rb_pts["grip"] = to_parent * (hand.origin.lerp(mid, 0.75) + Vector3(0.015, -0.01, 0.0))
 	return head
+
+const VEST_SHADER := """
+shader_type spatial;
+render_mode cull_disabled;
+uniform sampler2D words : filter_linear_mipmap_anisotropic, repeat_disable;
+varying vec3 at;      // where this bit of cloth is on the standing figure, metres
+varying float arm;    // how much of it belongs to the arm
+void vertex() { at = vec3(UV, UV2.x); arm = UV2.y; }
+void fragment() {
+	float ax = abs(at.x);
+	bool front = at.z > 0.0;
+	if (at.y < 0.93 || at.y > 1.505 || arm > 0.30) discard;
+	float neck = (at.y - 1.27) * 0.52;                       // the open V at the neck
+	if (front && neck > 0.0 && ax < neck) discard;
+	vec3 c = vec3(0.50, 0.70, 0.03);
+	float rough = 0.78;
+	float glow = 0.05;
+	bool band = abs(at.y - 1.005) < 0.024 || abs(at.y - 1.125) < 0.024 || (at.y > 1.12 && abs(ax - 0.112) < 0.022);
+	if (band) { c = vec3(0.60, 0.62, 0.64) * (0.94 + 0.06 * sin(at.x * 900.0) * sin(at.y * 900.0)); rough = 0.32; glow = 0.0; }
+	else c *= 0.95 + 0.05 * sin(at.x * 1500.0) * sin(at.y * 1500.0);
+	if (at.y < 0.942 || arm > 0.24 || (front && neck > 0.0 && ax < neck + 0.009)) c = vec3(0.34, 0.47, 0.03);     // the hem
+	if (front && ax < 0.004) c = vec3(0.06);                    // the zip
+	float w = 0.0;
+	if (!front) {
+		vec2 u = vec2(0.5 - at.x / 0.20, (1.335 - at.y) / 0.0875);
+		if (u.x > 0.0 && u.x < 1.0 && u.y > 0.0 && u.y < 1.0) w = texture(words, vec2(u.x, u.y * 0.7)).r;
+	} else {
+		vec2 u = vec2(0.5 + (at.x - 0.052) / 0.088, (1.225 - at.y) / 0.0165);
+		if (u.x > 0.0 && u.x < 1.0 && u.y > 0.0 && u.y < 1.0) w = texture(words, vec2(u.x, 0.775 + u.y * 0.2)).r;
+	}
+	ALBEDO = mix(c, vec3(0.03), w);
+	EMISSION = c * glow * (1.0 - w);
+	ROUGHNESS = rough;
+	SPECULAR = band ? 0.8 : 0.3;
+	if (!FRONT_FACING) ALBEDO *= 0.5;
+}
+"""
+
+## The inspector's vest over the jacket: the cloth of the body's own chest and back, let out a
+## finger's breadth, so it bends with every pose; the shader cuts it to shape (hem, armholes, neck).
+static func _rb_vest(sk: Skeleton3D, layer: int) -> void:
+	var src: MeshInstance3D = null
+	var si := -1
+	for c in sk.find_children("*", "MeshInstance3D", true, false):
+		for i in (c as MeshInstance3D).mesh.get_surface_count():
+			if (c as MeshInstance3D).mesh.surface_get_name(i) == "m008_body":
+				src = c
+				si = i
+	if src == null or src.skin == null:
+		return
+	if not _cache.has("rb_vest"):
+		var a := src.mesh.surface_get_arrays(si)
+		var vs: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var ns: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
+		var wts: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+		var per := bones.size() / vs.size()
+		var to: Array = []
+		var arm := {}
+		for b in src.skin.get_bind_count():
+			var bi := src.skin.get_bind_bone(b)
+			if bi < 0:
+				bi = sk.find_bone(src.skin.get_bind_name(b))
+			to.append(sk.get_bone_global_rest(bi) * src.skin.get_bind_pose(b))
+			var nm := sk.get_bone_name(bi)
+			if nm.contains("UpperArm") or nm.contains("Forearm") or nm.contains("Hand") or nm.contains("Finger"):
+				arm[b] = true
+		# one normal for every vertex at the same place, or the cloth comes apart at the seams
+		var sum := {}
+		for v in vs.size():
+			var key := Vector3i((vs[v] * 2000.0).round())
+			sum[key] = (sum.get(key, Vector3.ZERO) as Vector3) + ns[v]
+		var uv := PackedVector2Array()
+		var uv2 := PackedVector2Array()
+		var out_v := PackedVector3Array()
+		var out_n := PackedVector3Array()
+		for v in vs.size():
+			var p := Vector3.ZERO
+			var aw := 0.0
+			for k in per:
+				var w := wts[v * per + k]
+				if w > 0.0:
+					p += (to[bones[v * per + k]] as Transform3D) * vs[v] * w
+					if arm.has(bones[v * per + k]):
+						aw += w
+			var n: Vector3 = (sum[Vector3i((vs[v] * 2000.0).round())] as Vector3).normalized()
+			out_v.append(vs[v] + n * 0.016)
+			out_n.append(n)
+			uv.append(Vector2(p.x, p.y))
+			uv2.append(Vector2(p.z, aw))
+		var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var keep := PackedInt32Array()
+		for t in range(0, ix.size(), 3):
+			var on := false
+			for k in 3:
+				var q := ix[t + k]
+				on = on or (uv[q].y > 0.93 and uv[q].y < 1.51 and uv2[q].y < 0.42)
+			if on:
+				keep.append_array([ix[t], ix[t + 1], ix[t + 2]])
+		var arr: Array = []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = out_v
+		arr[Mesh.ARRAY_NORMAL] = out_n
+		arr[Mesh.ARRAY_TEX_UV] = uv
+		arr[Mesh.ARRAY_TEX_UV2] = uv2
+		arr[Mesh.ARRAY_BONES] = bones
+		arr[Mesh.ARRAY_WEIGHTS] = wts
+		arr[Mesh.ARRAY_INDEX] = keep
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if per == 8 else 0)
+		var sh := Shader.new()
+		sh.code = VEST_SHADER
+		var mat := ShaderMaterial.new()
+		mat.shader = sh
+		mat.set_shader_parameter("words", load("res://textures/T_VestText.png"))
+		am.surface_set_material(0, mat)
+		_cache["rb_vest"] = am
+	var vest := MeshInstance3D.new()
+	vest.name = "Vest"
+	vest.mesh = _cache["rb_vest"]
+	vest.skin = src.skin
+	vest.layers = layer
+	vest.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	src.get_parent().add_child(vest)
+	vest.transform = src.transform
+	vest.skeleton = vest.get_path_to(sk)
 
 ## Poses the Rocketbox skeleton (it comes in a T-pose): the left arm hangs, the right holds the
 ## torch ahead at the chest, its fingers round the grip. Returns each bone's posed transform in
