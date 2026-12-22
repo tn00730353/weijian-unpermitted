@@ -58,6 +58,8 @@ var _step_t := 0.0
 var _bob := 0.0
 var _grace := 0.0
 var _flash_flicker := 0.0
+var _flash_dim := 1.0             # where the sagging cells are heading, and where they are
+var _flash_k := 1.0
 var _flash_out := 0.0             # the torch dies for a moment (scares.gd)
 var _last_floor := 0
 ## 坐: sitting on a chair, a stool, the sofa. The body goes onto the seat and the eye down to a
@@ -202,7 +204,7 @@ func _process(_dt: float) -> void:
 	# touch look every rendered frame, not every physics tick
 	if touch_look != Vector2.ZERO and not frozen:
 		yaw -= touch_look.x * 0.005 * sens_mult
-		pitch = clampf(pitch - touch_look.y * 0.005 * sens_mult * (-1.0 if invert_y else 1.0), -1.45, 1.45)
+		pitch = clampf(pitch - touch_look.y * 0.005 * sens_mult * (-1.0 if invert_y else 1.0), -1.2 if seated else -1.45, 1.45)
 		touch_look = Vector2.ZERO
 		_apply_look()
 	_sync_cam()
@@ -217,7 +219,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		yaw -= e.relative.x * mouse_sens * sens_mult
-		pitch = clampf(pitch - e.relative.y * mouse_sens * sens_mult * (-1.0 if invert_y else 1.0), -1.45, 1.45)
+		pitch = clampf(pitch - e.relative.y * mouse_sens * sens_mult * (-1.0 if invert_y else 1.0), -1.2 if seated else -1.45, 1.45)
 		_apply_look()
 	elif e.is_action_pressed("flashlight"):
 		toggle_flashlight()
@@ -419,11 +421,7 @@ func _update_lap(e: float) -> void:
 		if sks.is_empty():
 			return
 		_lap_sk = sks[0]
-		# no head in front of your own eyes, and the arms are the ones in hands.gd
-		for nm: String in ["Bip01 Neck", "Bip01 L UpperArm", "Bip01 R UpperArm"]:
-			var b := _lap_sk.find_bone(nm)
-			if b >= 0:
-				_lap_sk.set_bone_pose_scale(b, Vector3.ONE * 0.001)
+		Person.lap_only(_lap, L_VIEW)
 	_lap.visible = _lap_sk != null
 	_lap.global_transform = seat_root()
 	if _lap_sk and _lap_sk.is_inside_tree() and absf(_lap_pose - e) > 0.0005:
@@ -431,6 +429,11 @@ func _update_lap(e: float) -> void:
 		var live := seat_pose()
 		live["r_down"] = true
 		Person.pose_live(_lap_sk, live)
+	var belly := _lap.find_child("Belly", true, false) as Node3D
+	if belly:
+		var hip := (belly.get_parent() as Node3D).global_position
+		var rt := seat_root()
+		belly.global_transform = Transform3D(rt.basis * Basis.from_scale(Vector3(0.17, 0.15, 0.115)), hip + rt.basis * Vector3(0, 0.03, -0.005))
 
 ## 蹲 on phones: one tap down, one tap up.
 func toggle_crouch() -> void:
@@ -604,16 +607,19 @@ func _update_tools(dt: float) -> void:
 	# flashlight: brown-outs when the resident is close
 	var e := _flash_e if flashlight_on else 0.0
 	if flashlight_on and fear > 0.35:
+		# the cells sag and pick up again, slowly: a torch that blinked every frame looked broken
 		_flash_flicker -= dt
 		if _flash_flicker <= 0.0:
-			_flash_flicker = randf_range(0.03, lerpf(1.2, 0.12, fear))
-			flash.set_meta("dim", randf() < fear * 0.6)
-		if flash.get_meta("dim", false):
-			e *= randf_range(0.0, 0.25)
+			_flash_dim = randf_range(0.5, 0.75) if _flash_dim == 1.0 else 1.0
+			_flash_flicker = randf_range(0.35, 0.8) if _flash_dim < 1.0 else randf_range(1.2, lerpf(7.0, 2.5, fear))
+	elif _flash_dim < 1.0:
+		_flash_dim = 1.0
+	_flash_k = move_toward(_flash_k, _flash_dim, dt * 1.8)
+	e *= _flash_k
 	if _flash_out > 0.0:
 		_flash_out -= dt
-		e *= randf_range(0.0, 0.08) if _flash_out > 0.15 else 0.5
-	flash.light_energy = lerpf(flash.light_energy, e, minf(1.0, dt * 30.0))
+		e *= 0.03 if _flash_out > 0.15 else 0.5
+	flash.light_energy = lerpf(flash.light_energy, e, minf(1.0, dt * 14.0))
 	flash.visible = flash.light_energy > 0.02
 
 	ranging = Input.is_action_pressed("range") or (hud != null and hud.touch_range)

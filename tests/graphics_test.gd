@@ -38,8 +38,48 @@ func _initialize() -> void:
 		for line: String in C.wrap("打開建照圖（「建照圖」）。圖上畫的是合法的牆，圖上沒有的就是違建。", f, 18, w).split("\n"):
 			ok = ok and line != "" and not "。，」）".contains(line[0]) and not "「（".contains(line[line.length() - 1])
 	check(ok, "no line starts with 。 or ends with 「")
+	check(not C.wrap("圖上沒有的就是違建。", f, 18, 18.0 * 9.4).split("\n")[-1] in ["建。", "違建。"], "no word is left alone on the last line")
+
+	# 穩定幀率: a step down when frames drop, back when that did not help, never under 80 %
+	var vp: Viewport = root
+	st.v.scale = 1.0
+	st._dyn_now = 1.0; st._dyn_wait = 0.0; st._dyn_base = -1.0
+	for i in 60: st.hold_rate(vp, 1.0 / 30.0, 60.0)
+	check(st._dyn_now < 0.95, "the picture gets a step smaller when frames drop")
+	for i in 60: st.hold_rate(vp, 1.0 / 30.0, 60.0)
+	check(st._dyn_now > 0.95, "and comes back when that made nothing faster")
+	st._dyn_wait = 0.0; st._dyn_base = -1.0
+	var rate := 30.0
+	for i in 600:
+		st.hold_rate(vp, 1.0 / rate, 60.0)
+		rate = 30.0 / (st._dyn_now * st._dyn_now)
+	check(st._dyn_now >= 0.79 and st._dyn_now <= 0.81, "never under four fifths")
+	for i in 3000: st.hold_rate(vp, 1.0 / 60.0, 60.0)
+	check(st._dyn_now > 0.99, "sharp again once there is room")
+	check(st.aa_for(2, 0, 1440) == Viewport.MSAA_2X and st.aa_for(2, 0, 1080) == Viewport.MSAA_4X and st.aa_for(3, 0, 1440) == Viewport.MSAA_4X and st.aa_for(2, 4, 1440) == Viewport.MSAA_4X, "edge smoothing by the screen, or as chosen")
 	st.v = keep
 	st.apply(main)
+
+	# no strobing: a tired tube never jumps from one frame to the next, even in a scare
+	var b0 = main.building
+	b0.light_budget_on = false
+	b0.disturb(main.player.global_position, 60.0, 1.0)
+	var worst := 0.0
+	var last := {}
+	for i in 400:
+		b0._process(1.0 / 60.0)
+		for fl in b0.flickers:
+			var l: Light3D = fl.light
+			if is_instance_valid(l) and fl.base > 0.0:
+				if last.has(l):
+					worst = maxf(worst, absf(l.light_energy - last[l]) / fl.base)
+				last[l] = l.light_energy
+	check(worst < 0.06 and not last.is_empty(), "lamps change smoothly (worst step %.3f)" % worst)
+	b0.light_budget_on = true
+	var fr := 0
+	for it: Dictionary in b0.things.items:
+		fr += int(it.name == "Fridge")
+	check(fr >= 6, "every kitchen has a fridge to look at (%d)" % fr)
 
 	# sitting down: facing the way the chair does, your own lap under you, gone when you stand
 	var p = main.player
@@ -54,6 +94,14 @@ func _initialize() -> void:
 			var look := Vector3(-sin(p.yaw), 0, -cos(p.yaw))
 			check(look.dot((it.node as Node3D).global_basis.z.normalized()) > 0.95, "on a chair with a back you face out from it")
 			check(p._lap != null and p._lap.visible, "your own legs are on the chair")
+			var top := -9.0
+			for mi in p._lap.find_children("*", "MeshInstance3D", true, false):
+				if mi.name != "Belly" and mi.visible and mi.mesh:
+					for si in mi.mesh.get_surface_count():
+						var ar: Array = mi.mesh.surface_get_arrays(si)
+						for ix: int in ar[Mesh.ARRAY_INDEX]:
+							top = maxf(top, (ar[Mesh.ARRAY_VERTEX] as PackedVector3Array)[ix].y)
+			check(top > 0.0 and p._lap.find_child("Belly", true, false) != null, "only hips and legs are drawn, closed by the shirt front")
 			var sk: Skeleton3D = p._lap_sk
 			var foot: Vector3 = sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Bip01 R Foot")).origin
 			check(absf(foot.y - bb.position.y - 0.08) < 0.07, "your soles are on the floor (%.2f)" % (foot.y - bb.position.y))

@@ -33,7 +33,7 @@ func _init(is_mobile: bool) -> void:
 			v.shadow_q = 0 if not bool(v.shadows) else (3 if q == 3 or (q == 2 and not mobile) else maxi(1, q))
 			v.lights = [0, 1, 1 if mobile else 2, 2][clampi(q, 0, 3)]
 			v.mirror = 0 if web or q == 0 else (1 if q < 3 else 2)
-	v.ver = 11
+	v.ver = 12
 
 ## 一鍵模式: from the best picture at a calm frame rate to a plain picture as fast as it goes.
 ## The player can still change every line afterwards (then none of the four is lit).
@@ -85,6 +85,8 @@ func _base() -> Dictionary:
 	var d := {
 		"quality": 2,                      # 0 low, 1 medium, 2 high: phones start on high as well
 		"scale": 1.0,                      # 3D render scale
+		"dyn": true,                       # hold the frame rate: a slightly smaller 3D picture while frames drop
+		"aa": 0,                           # phone: 0 by the quality and the screen, 2 or 4 samples when chosen
 		"brightness": 0.0,                 # -1 .. 1
 		"shadows": true,                   # follows shadow_q (0 = none)
 		"shadow_q": 2 if mobile else 3,    # 0 off, 1 the torch only, 2 and the lamps near you, 3 and every object's
@@ -96,7 +98,7 @@ func _base() -> Dictionary:
 		"reflections": true,               # desktop only: SSR
 		"fps": 0,                          # 0 = as fast as the screen refreshes, -1 = no limit at all
 		"vsync": true,
-		"ver": 11,
+		"ver": 12,
 		"fov": 72.0,
 		"sens": 1.0,
 		"invert_y": false,
@@ -200,6 +202,8 @@ func apply(main: Node) -> void:
 		vp.positional_shadow_atlas_size = [1024, 2048, 4096, 4096 if mobile else 8192][sq]
 		RenderingServer.positional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW,
 			RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][sq])
+	_dyn_now = 1.0
+	_dyn_base = -1.0
 	vp.scaling_3d_scale = clampf(float(v.scale), 0.5, 1.0)
 	var env: Environment = main.env
 	if env:
@@ -216,7 +220,7 @@ func apply(main: Node) -> void:
 			env.ssr_enabled = bool(v.reflections)
 			env.glow_enabled = li > 0
 	if mobile:
-		vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_4X][int(v.quality)]
+		vp.msaa_3d = aa_for(int(v.quality), int(v.aa), _short_side())
 	else:
 		vp.use_taa = int(v.quality) > 0
 		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if int(v.quality) == 0 else Viewport.SCREEN_SPACE_AA_DISABLED
@@ -256,3 +260,76 @@ func apply(main: Node) -> void:
 	if main.hud:
 		main.hud.subtitles_on = bool(v.subtitles)
 		main.hud.show_fps = bool(v.show_fps)
+
+func _short_side() -> int:
+	if DisplayServer.get_name() == "headless":
+		return 1080
+	var s := DisplayServer.window_get_size()
+	return int(mini(s.x, s.y) * clampf(float(v.scale), 0.5, 1.0))
+
+## Edge smoothing on a phone. On 高 four samples, but two on a screen drawn 1300 lines or finer:
+## its dots are too small to tell, and four samples no longer fit such a picture in the tile
+## memory of an Adreno or Immortalis core, which then draws everything over again in more pieces.
+static func aa_for(q: int, chosen: int, lines: int) -> Viewport.MSAA:
+	if chosen == 2:
+		return Viewport.MSAA_2X
+	if chosen == 4:
+		return Viewport.MSAA_4X
+	if q <= 0:
+		return Viewport.MSAA_DISABLED
+	return Viewport.MSAA_4X if q >= 3 or (q == 2 and lines < 1300) else Viewport.MSAA_2X
+
+# ---- 穩定幀率: the 3D picture a step smaller while the frames drop, back when there is room ----
+const DYN_LOW := 0.8               # never under four fifths of the chosen resolution
+var _dyn_now := 1.0
+var _dyn_t := 0.0
+var _dyn_n := 0
+var _dyn_good := 0.0
+var _dyn_wait := 6.0
+var _dyn_base := -1.0              # the frame rate before the last step down, until it is judged
+
+## Called every frame with the frame's real length. Returns true when the size changed.
+func hold_rate(vp: Viewport, dt: float, target: float) -> bool:
+	if not bool(v.dyn):
+		if _dyn_now < 1.0:
+			return _dyn_set(vp, 1.0)
+		return false
+	if dt > 0.4:
+		_dyn_t = 0.0; _dyn_n = 0        # a loading hitch or the app coming back, not the picture
+		return false
+	if _dyn_wait > 0.0:
+		_dyn_wait -= dt
+		return false
+	_dyn_t += dt
+	_dyn_n += 1
+	if _dyn_t < 1.5:
+		return false
+	var got := _dyn_n / _dyn_t
+	_dyn_t = 0.0
+	_dyn_n = 0
+	if _dyn_base > 0.0:
+		var gained := got / _dyn_base
+		_dyn_base = -1.0
+		if gained < 1.04:
+			# not the picture's size that holds it back: give the sharpness back and leave it so
+			_dyn_wait = 90.0
+			return _dyn_set(vp, minf(1.0, _dyn_now + 0.1))
+	if got < target * 0.88 and _dyn_now > DYN_LOW + 0.01:
+		_dyn_good = 0.0
+		_dyn_base = got
+		_dyn_wait = 0.6
+		return _dyn_set(vp, maxf(DYN_LOW, _dyn_now - 0.1))
+	if got > target * 0.96:
+		_dyn_good += 1.5
+		if _dyn_good >= 12.0 and _dyn_now < 1.0:
+			_dyn_good = 0.0
+			_dyn_wait = 1.0
+			return _dyn_set(vp, minf(1.0, _dyn_now + 0.1))
+	else:
+		_dyn_good = 0.0
+	return false
+
+func _dyn_set(vp: Viewport, k: float) -> bool:
+	_dyn_now = k
+	vp.scaling_3d_scale = clampf(float(v.scale) * k, 0.4, 1.0)
+	return true

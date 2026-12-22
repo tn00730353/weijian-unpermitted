@@ -2627,7 +2627,7 @@ func _update_tvs(p: Node3D, dt: float) -> void:
 	_tv_t += dt
 	for tv in tv_sets:
 		if tv.on:
-			(tv.light as OmniLight3D).light_energy = 0.5 + 0.12 * sin(_tv_t * 23.0 + float(tv.ch)) + (0.2 if randf() < 0.03 else 0.0)
+			(tv.light as OmniLight3D).light_energy = 0.52 + 0.06 * sin(_tv_t * 3.1 + float(tv.ch)) + 0.05 * sin(_tv_t * 7.7)
 	if _tv_story < 0.0:
 		return
 	var was := _tv_story

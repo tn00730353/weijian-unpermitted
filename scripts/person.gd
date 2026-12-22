@@ -136,6 +136,107 @@ static func _rb_mat(part: String, sss: float) -> StandardMaterial3D:
 		m.subsurf_scatter_skin_mode = true
 	return m
 
+## Only the lap: the hips and legs of a person built by build(), for looking down at yourself on a
+## chair. Seen from its own eyes the whole body is seen from inside (the chest is open at the neck
+## and its lining is not drawn), so what is above the waist is left out and a shirt front closes it.
+static func lap_only(root: Node3D, layer: int) -> void:
+	for c in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		var sk := mi.get_node_or_null(mi.skeleton) as Skeleton3D
+		if sk == null or mi.mesh == null or mi.skin == null:
+			mi.visible = false
+			continue
+		var keep := {}
+		for i in mi.skin.get_bind_count():
+			var nm := str(mi.skin.get_bind_name(i))
+			if nm == "" and mi.skin.get_bind_bone(i) >= 0:
+				nm = sk.get_bone_name(mi.skin.get_bind_bone(i))
+			for w: String in ["Pelvis", "Thigh", "Calf", "Foot", "Toe"]:
+				if nm.contains(w):
+					keep[i] = true
+			if nm.ends_with("Spine"):
+				keep[i] = true
+		var out := ArrayMesh.new()
+		var mats: Array = []
+		for si in mi.mesh.get_surface_count():
+			var a := mi.mesh.surface_get_arrays(si)
+			var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
+			var wts: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+			var vn: int = (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+			var per := bones.size() / maxi(vn, 1)
+			var ok := PackedByteArray()
+			ok.resize(vn)
+			for v in vn:
+				var s := 0.0
+				for k in per:
+					if keep.has(bones[v * per + k]):
+						s += wts[v * per + k]
+				ok[v] = 1 if s > 0.5 else 0
+			var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+			var nx := PackedInt32Array()
+			for t in range(0, ix.size(), 3):
+				if ok[ix[t]] and ok[ix[t + 1]] and ok[ix[t + 2]]:
+					nx.append_array([ix[t], ix[t + 1], ix[t + 2]])
+			if nx.is_empty():
+				continue
+			a[Mesh.ARRAY_INDEX] = nx
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if per == 8 else 0)
+			mats.append(mi.get_active_material(si))
+		mi.mesh = out
+		for i in mats.size():
+			mi.set_surface_override_material(i, mats[i])
+		mi.layers = layer
+	# the shirt front: it closes the waist and is what you see of your own belly
+	for c in root.find_children("*", "Skeleton3D", true, false):
+		var sk := c as Skeleton3D
+		if sk.find_bone("Bip01 Spine") < 0:
+			continue
+		var at := BoneAttachment3D.new()
+		at.name = "ShirtFront"
+		at.bone_name = "Bip01 Spine"
+		sk.add_child(at)
+		var sm := SphereMesh.new()
+		sm.radius = 1.0
+		sm.height = 2.0
+		sm.radial_segments = 40
+		sm.rings = 20
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.34, 0.37, 0.43)
+		m.roughness = 0.95
+		m.metallic_specular = 0.2
+		m.normal_enabled = true
+		m.normal_texture = _tex(DIR + "weave.png")
+		m.normal_scale = 0.35
+		m.uv1_scale = Vector3(26, 13, 1)
+		var bm := MeshInstance3D.new()
+		bm.name = "Belly"
+		bm.mesh = sm
+		bm.material_override = m
+		bm.layers = layer
+		bm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		bm.top_level = true
+		at.add_child(bm)
+		# the strip the buttons sit on, and the buttons
+		var strip := MeshInstance3D.new()
+		strip.mesh = sm
+		strip.material_override = m
+		strip.scale = Vector3(0.085, 1.012, 1.018)
+		strip.layers = layer
+		strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		bm.add_child(strip)
+		var horn := StandardMaterial3D.new()
+		horn.albedo_color = Color(0.78, 0.76, 0.7)
+		horn.roughness = 0.35
+		for a: float in [0.12, 0.52, 0.92, 1.32]:
+			var bt := MeshInstance3D.new()
+			bt.mesh = sm
+			bt.material_override = horn
+			bt.position = Vector3(0, sin(a), -cos(a)) * 1.02
+			bt.scale = Vector3(0.034, 0.034, 0.04)
+			bt.layers = layer
+			bt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			bm.add_child(bt)
+
 static func _build_rocketbox(parent: Node3D, layer: int) -> Node3D:
 	var sc: PackedScene = load(RB + "inspector.fbx")
 	var who: Node3D = sc.instantiate()

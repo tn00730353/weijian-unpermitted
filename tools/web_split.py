@@ -1,47 +1,110 @@
 #!/usr/bin/env python3
-"""Cut the web export's big files into parts any static host takes, and teach the page to join them.
+"""Pack the web export's big files small, cut them into parts, and teach the page to join them.
 
-    python3 tools/web_split.py build/web [MiB per part, default 30] [--share-pck ..]
+    python3 tools/web_split.py build/web [MiB per part, default 8] [--share-pck ..]
 
 With --share-pck DIR (relative to the folder), its own index.pck is dropped and the page reads
-DIR/index.pck's parts instead (the threaded and the lite build carry the same game data).
+DIR's parts instead (the threaded and the lite build carry the same game data).
 
-index.pck and index.wasm become index.pck.part0, .part1, ... and a small script goes into
-index.html ahead of Godot's own: when the engine fetches index.pck or index.wasm, it is
-handed one stream that reads the parts in order, so the engine sees the whole file.
+index.pck and index.wasm become <name>.<hash>.gz.0, .1, ... (gzip; a plain host like GitHub Pages
+does not compress them itself) and <name>.<hash>.raw.0, ... for a browser that cannot unpack. The
+script put into index.html ahead of Godot's own hands the engine one stream of the whole file:
+the parts come four at a time, a failed one is asked for again, and each is kept in the browser's
+own cache under its hash, so the next visit downloads nothing until the game really changes. How
+far the download is stands on the page in 中文.
 """
+import gzip
+import hashlib
 import json
 import os
 import sys
 
 JOIN = """<script>
 (function () {
-  var parts = %s;
-  var from = %s;
+  var files = %s;
+  var STORE = "weijian-game";
   var plain = window.fetch.bind(window);
+  var zip = typeof DecompressionStream !== "undefined";
+  var got = 0, all = 0, fresh = 0, note = null, finished = false;
+  function sum(a) { return a.reduce(function (x, y) { return x + y; }, 0); }
+  var urls = {};
+  for (var k in files) {
+    var f = files[k], kind = zip ? "gz" : "raw";
+    f.parts = f[kind].map(function (n, i) {
+      var u = new URL(f.url + "." + kind + "." + i, location.href).href;
+      urls[u] = 1;
+      return { url: u, size: n };
+    });
+    all += sum(f[kind]);
+  }
+  function mb(n) { return (n / 1048576).toFixed(0); }
+  function say() {
+    var box = document.getElementById("status");
+    if (!box) return;
+    if (!note) {
+      note = document.createElement("div");
+      note.style.cssText = "position:absolute;left:0;right:0;bottom:4%%;text-align:center;font:16px sans-serif;color:#d8cfb8;text-shadow:0 0 4px #000";
+      box.appendChild(note);
+    }
+    note.textContent = finished ? "啟動中…" : fresh ? "下載遊戲 " + mb(got) + " / " + mb(all) + " MB（只有第一次要下載）" : "讀取遊戲 " + Math.floor(got * 100 / all) + "%%";
+  }
+  var store = (window.caches ? caches.open(STORE) : Promise.reject()).catch(function () { return null; });
+  // what an older version of the game left behind goes
+  store.then(function (c) {
+    if (c) c.keys().then(function (ks) { ks.forEach(function (r) { if (!urls[r.url]) c.delete(r); }); });
+  }).catch(function () {});
+  async function part(p) {
+    var c = await store, hit = null;
+    try { hit = c && await c.match(p.url); } catch (e) {}
+    if (hit) {
+      var h = new Uint8Array(await hit.arrayBuffer());
+      if (h.length === p.size) { got += h.length; say(); return h; }
+    }
+    for (var go = 0; ; go++) {
+      var mine = 0;
+      try {
+        fresh = 1;
+        var r = await plain(p.url);
+        if (!r.ok) throw new Error(p.url + " " + r.status);
+        var out = new Uint8Array(p.size), rd = r.body.getReader();
+        for (;;) {
+          var x = await rd.read();
+          if (x.done) break;
+          out.set(x.value, mine);
+          mine += x.value.length; got += x.value.length; say();
+        }
+        if (mine !== p.size) throw new Error("short part");
+        if (c) c.put(p.url, new Response(out.slice(0), { headers: { "Content-Type": "application/octet-stream" } })).catch(function () {});
+        return out;
+      } catch (e) {
+        got -= mine;
+        if (go >= 4) throw e;
+        await new Promise(function (ok) { setTimeout(ok, 800 * (go + 1)); });
+      }
+    }
+  }
+  function whole(f) {
+    var i = 0, next = 0, ahead = [];
+    function fill() { while (ahead.length < 3 && next < f.parts.length) { var q = part(f.parts[next++]); q.catch(function () {}); ahead.push(q); } }
+    fill();
+    return new ReadableStream({
+      pull: async function (c) {
+        if (!ahead.length) { c.close(); return; }
+        try {
+          var d = await ahead.shift();
+          fill();
+          c.enqueue(d);
+          if (++i >= f.parts.length) { f.done = true; finished = Object.keys(files).every(function (k) { return files[k].done; }); say(); }
+        } catch (e) { c.error(e); }
+      }
+    });
+  }
   window.fetch = function (u, o) {
-    var s = typeof u === "string" ? u : (u && u.url) || "";
-    var base = s.split("?")[0];
-    for (var k in parts) {
-      if (base === k || base.slice(-k.length - 1) === "/" + k) {
-        var n = parts[k], i = 0, cur = null;
-        var body = new ReadableStream({
-          pull: async function (c) {
-            for (;;) {
-              if (!cur) {
-                if (i >= n) { c.close(); return; }
-                var src = from[k] ? new URL(from[k], location.href).href : base;
-                var r = await plain(src + ".part" + (i++), o);
-                if (!r.ok) { c.error(new Error("missing " + base + " part")); return; }
-                cur = r.body.getReader();
-              }
-              var x = await cur.read();
-              if (x.done) { cur = null; continue; }
-              c.enqueue(x.value);
-              return;
-            }
-          }
-        });
+    var s = (typeof u === "string" ? u : (u && u.url) || "").split("?")[0];
+    for (var k in files) {
+      if (s === k || s.slice(-k.length - 1) === "/" + k) {
+        var body = whole(files[k]);
+        if (zip) body = body.pipeThrough(new DecompressionStream("gzip"));
         var type = k.slice(-5) === ".wasm" ? "application/wasm" : "application/octet-stream";
         return Promise.resolve(new Response(body, { status: 200, headers: { "Content-Type": type } }));
       }
@@ -53,48 +116,55 @@ JOIN = """<script>
 """
 
 
+def cut(data, base, kind, size):
+    sizes = []
+    for i in range(0, max(1, len(data)), size):
+        chunk = data[i:i + size]
+        with open("%s.%s.%d" % (base, kind, len(sizes)), "wb") as w:
+            w.write(chunk)
+        sizes.append(len(chunk))
+    return sizes
+
+
 def main():
     args = sys.argv[1:]
     share = None
     if "--share-pck" in args:
         i = args.index("--share-pck")
-        share = args[i + 1]
+        share = args[i + 1].rstrip("/")
         del args[i:i + 2]
     out = args[0]
-    size = int(float(args[1]) * 1024 * 1024) if len(args) > 1 else 30 * 1024 * 1024
-    parts = {}
-    frm = {}
+    size = int(float(args[1]) * 1024 * 1024) if len(args) > 1 else 8 * 1024 * 1024
+    files = {}
     if share:
-        src = os.path.normpath(os.path.join(out, share))
-        n = len([f for f in os.listdir(src) if f.startswith("index.pck.part")])
-        if n == 0:
-            sys.exit("web_split: no index.pck parts in " + src)
+        there = json.load(open(os.path.join(out, share, "parts.json"), encoding="utf-8"))
+        files["index.pck"] = dict(there["index.pck"], url=share + "/" + there["index.pck"]["url"])
         pck = os.path.join(out, "index.pck")
         if os.path.exists(pck):
             os.remove(pck)
-        parts["index.pck"] = n
-        frm["index.pck"] = share.rstrip("/") + "/index.pck"
     for name in ("index.pck", "index.wasm"):
         p = os.path.join(out, name)
         if not os.path.exists(p):
             continue
-        n = 0
-        with open(p, "rb") as f:
-            while True:
-                chunk = f.read(size)
-                if not chunk:
-                    break
-                with open("%s.part%d" % (p, n), "wb") as w:
-                    w.write(chunk)
-                n += 1
+        data = open(p, "rb").read()
         os.remove(p)
-        parts[name] = n
+        url = "%s.%s" % (name, hashlib.sha256(data).hexdigest()[:10])
+        base = os.path.join(out, url)
+        files[name] = {"url": url, "gz": cut(gzip.compress(data, 9, mtime=0), base, "gz", size),
+                       "raw": cut(data, base, "raw", size)}
+    json.dump(files, open(os.path.join(out, "parts.json"), "w", encoding="utf-8"))
     html = os.path.join(out, "index.html")
     s = open(html, encoding="utf-8").read()
     i = s.find("<script")
-    s = s[:i] + (JOIN % (json.dumps(parts), json.dumps(frm))) + s[i:]
+    s = s[:i] + (JOIN % json.dumps(files)) + s[i:]
     open(html, "w", encoding="utf-8").write(s)
-    print("web_split:", parts, frm)
+    # a new version of the page's service worker takes over at once, not when every tab is shut
+    sw = os.path.join(out, "index.service.worker.js")
+    if os.path.exists(sw):
+        t = open(sw, encoding="utf-8").read()
+        t += "\nself.addEventListener('install', () => self.skipWaiting());\n"
+        open(sw, "w", encoding="utf-8").write(t)
+    print("web_split:", {k: "%.1f MB to download" % (sum(v["gz"]) / 1e6) for k, v in files.items()})
 
 
 if __name__ == "__main__":

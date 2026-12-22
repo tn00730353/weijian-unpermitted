@@ -3,8 +3,9 @@ extends RefCounted
 ## model number or its graphics core, a class for it, and an estimate of the load. The menu shows
 ## it (settings_menu.gd) and the game says so once when the frames really drop (hud.gd).
 
-## 晶片型號 -> [name, class]. Class 1 入門, 2 中階, 3 高階, 4 旗艦.
+## 晶片型號 -> [name, class]. Class 1 入門, 2 中階, 3 高階, 4 旗艦, 5 頂級旗艦.
 const CHIPS := {
+	"SM8975": ["Snapdragon 8 Elite Extreme Gen 6", 5], "SM8950": ["Snapdragon 8 Elite Gen 6", 5],
 	"SM8850": ["Snapdragon 8 Elite Gen 5", 4], "SM8845": ["Snapdragon 8 Gen 5", 4], "SM8750": ["Snapdragon 8 Elite", 4],
 	"SM8735": ["Snapdragon 8s Gen 4", 4], "SM8650": ["Snapdragon 8 Gen 3", 4], "SM8635": ["Snapdragon 8s Gen 3", 3],
 	"SM8550": ["Snapdragon 8 Gen 2", 4], "SM8475": ["Snapdragon 8+ Gen 1", 3], "SM8450": ["Snapdragon 8 Gen 1", 3],
@@ -12,7 +13,7 @@ const CHIPS := {
 	"SM7675": ["Snapdragon 7+ Gen 3", 3], "SM7475": ["Snapdragon 7+ Gen 2", 3], "SM7550": ["Snapdragon 7 Gen 3", 2],
 	"SM7450": ["Snapdragon 7 Gen 1", 2], "SM7435": ["Snapdragon 7s Gen 2", 2], "SM7325": ["Snapdragon 778G", 2],
 	"SM6450": ["Snapdragon 6 Gen 1", 2], "SM6375": ["Snapdragon 695", 1], "SM4450": ["Snapdragon 4 Gen 2", 1],
-	"MT6993": ["天璣 9500", 4], "MT6991": ["天璣 9400", 4], "MT6989": ["天璣 9300", 4], "MT6985": ["天璣 9200", 4],
+	"MT6993": ["天璣 9500", 4], "MT6991": ["天璣 9400／9400+", 4], "MT6989": ["天璣 9300", 4], "MT6985": ["天璣 9200", 4],
 	"MT6983": ["天璣 9000", 3], "MT6899": ["天璣 8400", 3], "MT6897": ["天璣 8300", 3], "MT6895": ["天璣 8100", 3],
 	"MT6893": ["天璣 1200", 2], "MT6886": ["天璣 7200", 2], "MT6878": ["天璣 7300", 2], "MT6877": ["天璣 1080", 2],
 	"MT6835": ["天璣 6100", 1], "MT6833": ["天璣 700", 1], "MT6789": ["Helio G99", 1], "MT6769": ["Helio G85", 1],
@@ -20,9 +21,9 @@ const CHIPS := {
 	"S5E8835": ["Exynos 1380", 2], "S5E8825": ["Exynos 1280", 1],
 	"GS101": ["Google Tensor", 3], "GS201": ["Google Tensor G2", 3], "ZUMA": ["Google Tensor G3", 3],
 }
-const CLASS_NAMES := ["未知", "入門", "中階", "高階", "旗艦"]
+const CLASS_NAMES := ["未知", "入門", "中階", "高階", "旗艦", "頂級旗艦"]
 ## About how many full-resolution pictures of ordinary cost each class draws in a second, over 60.
-const POWER := [1.2, 0.55, 1.0, 1.7, 2.9]
+const POWER := [1.2, 0.55, 1.0, 1.7, 2.9, 3.6]
 
 static var _found := {}
 
@@ -61,6 +62,8 @@ static func tier_of_gpu(gpu: String, mobile: bool) -> int:
 	if hit:
 		num = int(hit.get_string(1))
 	if g.contains("adreno"):
+		if num >= 845 and num < 900:
+			return 5
 		return 4 if num >= 740 else (3 if num >= 650 else (2 if num >= 618 else 1))
 	if g.contains("immortalis"):
 		return 4
@@ -98,7 +101,7 @@ static func load_of(v: Dictionary, tier: int, mobile: bool) -> float:
 	cost *= 1.0 + [0.0, 0.05, 0.1][clampi(int(v.mirror), 0, 2)]
 	if bool(v.fog):
 		cost *= 1.04 if mobile else 1.15
-	return cost * (target_fps(v) / 60.0) / float(POWER[clampi(tier, 0, 4)])
+	return cost * (target_fps(v) / 60.0) / float(POWER[clampi(tier, 0, 5)])
 
 ## The load in a word and a colour.
 static func load_word(l: float) -> Array:

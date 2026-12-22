@@ -443,3 +443,46 @@ static func carton(b: MeshBuilder, w: float, h: float, d: float, seed_: int) -> 
 		b.quad("Paper", Vector3(hx * 0.3, h * 0.6, hz + 0.0075), 0.13, 0.085, Vector3.BACK)
 		for k in 3:
 			b.quad("Black", Vector3(hx * 0.3 - 0.01, h * 0.6 + 0.02 - k * 0.02, hz + 0.0082), 0.085 - k * 0.018, 0.0045, Vector3.BACK)
+
+## A two-door fridge of the seventies, its front to +z: a rounded steel cabinet on a dark plinth,
+## a small freezer door over the long one, each a pressed panel standing proud of its rubber seal,
+## chrome pull handles on the left, the hinges on the right, the coil at the back.
+static func fridge(b: MeshBuilder, key: String = "Enamel") -> void:
+	var w := 0.29
+	_rb(b, "Black", Vector3(-w + 0.02, 0.0, -0.28), Vector3(w - 0.02, 0.07, 0.26), 0.01)
+	_rb(b, key, Vector3(-w, 0.06, -0.29), Vector3(w, 1.62, 0.25), 0.035)
+	for d: Array in [[0.1, 1.09], [1.115, 1.59]]:
+		var y0: float = d[0]
+		var y1: float = d[1]
+		b.box("Rubber", Vector3(-w + 0.012, y0 + 0.008, 0.245), Vector3(w - 0.012, y1 - 0.008, 0.268), 0)
+		_door_panel(b, key, Vector3(0, (y0 + y1) * 0.5, 0.266), w - 0.002, (y1 - y0) * 0.5, 0.045, 0.04)
+		# the handle: two chrome feet and a bar, near the opening edge
+		var hy := y1 - 0.1 if y0 < 0.5 else y0 + 0.08
+		var hl := -0.3 if y0 < 0.5 else 0.2
+		var hx := -w + 0.055
+		for k in 2:
+			var yy := hy + hl * k
+			b.cyl("Chrome", Vector3(hx, yy, 0.305), Vector3(hx, yy, 0.345), 0.008, 12)
+			b.sphere("Chrome", Vector3(hx, yy, 0.345), 0.011)
+		b.cyl("Chrome", Vector3(hx, hy, 0.345), Vector3(hx, hy + hl, 0.345), 0.011, 14)
+		# hinges
+		for yy: float in [y0 + 0.012, y1 - 0.012]:
+			b.cyl("Chrome", Vector3(w - 0.02, yy - 0.012, 0.29), Vector3(w - 0.02, yy + 0.012, 0.29), 0.009, 10)
+	# a chrome strip along the freezer door, and a slip of paper under a magnet
+	b.box("Chrome", Vector3(-0.09, 1.3, 0.3105), Vector3(0.17, 1.312, 0.3135), 0)
+	b.box("PaintWhite", Vector3(0.06, 0.83, 0.3105), Vector3(0.15, 0.95, 0.3125), 0)
+	b.cyl("PlasticRed", Vector3(0.105, 0.937, 0.312), Vector3(0.105, 0.937, 0.319), 0.011, 14)
+	for k in 9:
+		b.cyl("Black", Vector3(-0.22, 0.3 + k * 0.11, -0.3), Vector3(0.22, 0.3 + k * 0.11, -0.3), 0.004, 6)
+
+## A pressed door: a flat panel with round corners and a rolled edge, its front to +z.
+static func _door_panel(b: MeshBuilder, key: String, c: Vector3, hx: float, hy: float, d: float, r: float) -> void:
+	var P: Array = []
+	var roll := 0.014
+	for sec: Array in [[0.0, 0.0], [d - roll, 0.0], [d - roll * 0.62, roll * 0.08], [d - roll * 0.29, roll * 0.29], [d - roll * 0.08, roll * 0.62], [d, roll]]:
+		var ring: Array = []
+		for p: Vector3 in _ring(Vector3.ZERO, hx - sec[1], hy - sec[1], maxf(r - sec[1], 0.006), 7):
+			ring.append(c + Vector3(p.x, p.z, sec[0]))
+		P.append(ring)
+	b._grid_uv(key, P, c + Vector3(0, 0, d * 0.5), Vector3.RIGHT, Vector3.UP, 1.0 / b.lib.tile(key))
+	b.cap(key, P[-1], Vector3.BACK)

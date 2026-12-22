@@ -286,6 +286,14 @@ func update_safe_area() -> void:
 			(c as Control).offset_top = -m.y
 			(c as Control).offset_right = m.z
 			(c as Control).offset_bottom = m.w
+	# what stands on those full-screen backdrops keeps clear of the camera as well
+	if menu:
+		menu.inset(m)
+	for cp in _title_couplets:
+		var right: bool = cp[1] > 0
+		_offsets(cp[0], Vector2(-108 - m.z if right else 32 + m.x, -250), Vector2(76, 500))
+	if _title_by:
+		_offsets(_title_by, Vector2(-300, -54 - m.w), Vector2(600, 30))
 	if _intro_inner:
 		_intro_inner.offset_left = m.x
 		_intro_inner.offset_top = m.y
@@ -369,6 +377,7 @@ func _build_title() -> void:
 		cp.set_anchors_preset(Control.PRESET_CENTER_RIGHT if side > 0 else Control.PRESET_CENTER_LEFT)
 		_offsets(cp, Vector2(-132 if side > 0 else 56, -250), Vector2(76, 500))
 		cp.rotation = 0.012 * side
+		_title_couplets.append([cp, side])
 		title_layer.add_child(cp)
 	var banner := _label("百　無　禁　忌", 26, FolkUI.GOLD_INK, box)
 	banner.add_theme_stylebox_override("normal", FolkUI.red_paper(Vector4(40, 6, 40, 10)))
@@ -416,6 +425,7 @@ func _build_title() -> void:
 	by.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	by.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_offsets(by, Vector2(-300, -64), Vector2(600, 30))
+	_title_by = by
 	var tw := create_tween().set_loops()
 	tw.tween_property(go, "modulate:a", 0.25, 0.9)
 	tw.tween_property(go, "modulate:a", 1.0, 0.9)
@@ -659,6 +669,8 @@ func set_fear(f: float) -> void:
 	vig_mat.set_shader_parameter("fear", f)
 
 var _safe_poll := 0.0
+var _title_couplets: Array = []
+var _title_by: Label
 var _sub_top := false
 
 func _process(dt: float) -> void:

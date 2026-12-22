@@ -16,13 +16,15 @@ func _initialize() -> void:
 	var hud = main.hud
 	var out := OS.get_environment("SHOT_DIR")
 	var shapes := [["4x3", Vector2i(1200, 900)], ["16x9", Vector2i(1600, 900)], ["20x9", Vector2i(2000, 900)], ["21x9", Vector2i(2100, 900)]]
-	for phase in ["title", "intro", "play"]:
+	for phase in ["title", "intro", "play", "menu"]:
 		if phase == "intro":
 			hud._start_intro()
 		elif phase == "play":
 			hud._end_intro()
 			await create_timer(1.2, true).timeout
 			main.player.frozen = true
+		elif phase == "menu":
+			hud.menu.open(true) if hud.menu.has_method("open") else hud.menu.show()
 		for sh in shapes:
 			root.size = sh[1]
 			await process_frame
@@ -38,12 +40,18 @@ func _initialize() -> void:
 				var ctl := c as Control
 				if not ctl.is_visible_in_tree():
 					continue
-				var is_text: bool = (ctl is Label and (ctl as Label).text != "") or ctl is Button
+				var is_text: bool = ctl is FolkUI.Couplet or (ctl is Label and (ctl as Label).text != "") or ctl is Button
 				if not is_text:
 					continue
 				if ctl is Label and (ctl as Label).modulate.a < 0.05:
 					continue
 				var r := ctl.get_global_rect()
+				if phase == "menu" and hud.menu.is_ancestor_of(ctl):
+					# the list scrolls: only its sides can meet the camera
+					if ctl.get_parent().get_parent() is VBoxContainer:
+						r.position.y = safe.get_center().y; r.size.y = 1.0
+					elif not hud.menu.is_ancestor_of(ctl) or r.position.y > safe.end.y - 80.0:
+						r.position.y = safe.get_center().y; r.size.y = 1.0
 				# a label may be wider than its text: check the text itself
 				if ctl is Label:
 					var lab := ctl as Label

@@ -45,6 +45,19 @@ void fragment() {
 }
 """
 var _bg: ColorRect
+var _outer: MarginContainer
+
+## Room for the camera hole and the rounded corners (left, top, right, bottom): the backdrop
+## reaches the very edge, the words and buttons keep clear of it.
+func inset(m: Vector4) -> void:
+	if _outer == null:
+		return
+	var side := 20.0 if touch_ui else 120.0
+	_outer.add_theme_constant_override("margin_left", roundi(side + m.x))
+	_outer.add_theme_constant_override("margin_right", roundi(side + m.z))
+	_outer.add_theme_constant_override("margin_top", roundi(28.0 + m.y))
+	_outer.add_theme_constant_override("margin_bottom", roundi(20.0 + m.w))
+
 var _blur: ShaderMaterial
 
 func _ready() -> void:
@@ -57,6 +70,7 @@ func _ready() -> void:
 	_blur = ShaderMaterial.new()
 	_blur.shader = sh
 	var outer := MarginContainer.new()
+	_outer = outer
 	outer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right"]:
 		outer.add_theme_constant_override("margin_" + side, 48 if touch_ui else 120)
@@ -103,6 +117,7 @@ func _ready() -> void:
 	_list.add_theme_constant_override("separation", 10)
 	scroll.add_child(_list)
 	_build_rows()
+	inset(Vector4.ZERO)
 
 func _button(t: String, cb: Callable) -> Button:
 	var b := Button.new()
@@ -267,6 +282,10 @@ func _build_rows() -> void:
 	else:
 		_choice("quality", "畫質", ["低", "中", "高"], [0, 1, 2], _on_preset)
 	_slider("scale", "解析度", 0.5, 1.0, 0.05, _pct)
+	_toggle("dyn", "穩定幀率")
+	_note("幀數掉下來時，把 3D 畫面暫時縮小一點（最多到八成），順了再變回來。關掉就固定在上面的解析度。")
+	if m and not settings.web:
+		_choice("aa", "邊緣平滑", ["自動", "2x", "4x"], [0, 2, 4])
 	_slider("brightness", "亮度", -1.0, 1.0, 0.05, func(x: float) -> String: return "%+d" % roundi(x * 10.0))
 	_choice("shadow_q", "陰影", ["關", "低", "中", "高"], [0, 1, 2, 3])
 	_choice("lights", "光線效果", ["精簡", "標準", "完整"], [0, 1, 2])

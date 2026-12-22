@@ -4,7 +4,7 @@
 The APK carries the furniture models' textures and the surface textures at full size; a phone's
 browser has to hold the whole game in memory, so for the web export:
   hd/models/**  images  -> at most 256 px, imported as lossy WebP (small to download)
-  hd/tex/*, textures/*  -> at most 256 px, still GPU-compressed (normal maps stay normal maps)
+  hd/tex/*, textures/*  -> at most 256 px, lossy (normal maps stay normal maps)
   assets/** big images  -> at most 512 px, lossy
   every sound and voice -> QOA-compressed and mono (about a fifth of the size)
 Then re-import the project. The same scenes and code load them; only the pixels are fewer.
@@ -83,8 +83,16 @@ def main():
         with open(old, "w") as f:
             f.write(text)
         n += 1
-    for p in imgs("hd/tex/*") + imgs("textures/*"):
-        shrink(p, 256)        # its .import (GPU-compressed, normal map flagged) is kept
+    for p in imgs("hd/tex/*") + imgs("textures/*") + imgs("assets/clothes/tex/*"):
+        shrink(p, 256)
+        # GPU-compressed pictures go into the game twice (one kind for phones, one for computers):
+        # at this size one lossy picture is a tenth of the download
+        imp = p + ".import"
+        if os.path.exists(imp):
+            s = open(imp).read()
+            s = re.sub(r"compress/mode=\d", "compress/mode=1", s)
+            s = re.sub(r"compress/lossy_quality=[\d.]+", "compress/lossy_quality=0.8", s)
+            open(imp, "w").write(s)
         n += 1
     for p in imgs("assets/**/*"):
         if os.path.getsize(p) < 400_000:

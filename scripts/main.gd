@@ -4,6 +4,7 @@ extends Node3D
 const BuildingScript := preload("res://scripts/building.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const HudScript := preload("res://scripts/hud.gd")
+const Device := preload("res://scripts/device_info.gd")
 const DialogueScript := preload("res://scripts/dialogue.gd")
 
 const SKY := """
@@ -157,7 +158,7 @@ func _warm_shaders() -> void:
 			spots.append(Vector3(1650, s * 440.0, z))
 	var t0 := Time.get_ticks_msec()
 	for sp: Vector3 in spots:
-		if Time.get_ticks_msec() - t0 > 12000:
+		if Time.get_ticks_msec() - t0 > (4000 if OS.has_feature("web") else 12000):
 			break   # a slow phone: the rest compile as they come
 		cam.global_position = building.G(sp.x, sp.y, sp.z)
 		for k in 4:
@@ -250,7 +251,8 @@ func _amb() -> float:
 const RUN_FLAG := "user://running.flag"
 
 func _crash_check() -> void:
-	if FileAccess.file_exists(RUN_FLAG):
+	# (a browser tab is simply shut: that is no crash)
+	if FileAccess.file_exists(RUN_FLAG) and not OS.has_feature("web"):
 		settings.v.crashes = mini(int(settings.v.get("crashes", 0)) + 1, 3)
 		if mobile and int(settings.v.quality) == 3:
 			settings.set_preset(2)   # 極致 was too much for this phone: back to 高
@@ -362,6 +364,8 @@ func _setup_environment() -> void:
 func _process(dt: float) -> void:
 	if building == null:
 		return
+	if settings and hud and hud.started and DisplayServer.get_name() != "headless":
+		settings.hold_rate(get_viewport(), dt, Device.target_fps(settings.v))
 	var d: float = building.dawn
 	sky_mat.set_shader_parameter("dawn", d)
 	if d > 0.0:

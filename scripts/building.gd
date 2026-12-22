@@ -90,6 +90,36 @@ func bx(key: String, x0: float, x1: float, y0: float, y1: float, z0: float, z1: 
 	var a := G(x0, y0, z0)
 	var c := G(x1, y1, z1)
 	(b if b else world).box(key, a.min(c), a.max(c), layer)
+	# big solid pieces of the building hide what is behind them (_build_occluders). Only what
+	# never moves: a wall that can come down is built with a builder of its own.
+	if b == null and layer != 0 and (key.begins_with("Plaster") or key == "Concrete"):
+		var lo := a.min(c); var hi := a.max(c); var sz := hi - lo
+		var thin := minf(sz.x, minf(sz.y, sz.z))
+		if thin >= 0.018 and sz.x * sz.y * sz.z / thin > 0.9:
+			_occ.append(AABB(lo, sz))
+
+var _occ: Array[AABB] = []
+
+## Room by room the walls and slabs hide most of the building: with them given to the engine as
+## occluders, what stands behind them is not drawn at all (the picture is the same).
+func _build_occluders() -> void:
+	var v := PackedVector3Array()
+	var ix := PackedInt32Array()
+	for bb in _occ:
+		var g := bb.grow(-0.004)
+		var n := v.size()
+		for i in 8:
+			v.append(g.get_endpoint(i))
+		for q: Array in [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]:
+			ix.append_array([n + q[0], n + q[1], n + q[2], n + q[0], n + q[2], n + q[3]])
+	var oc := ArrayOccluder3D.new()
+	oc.set_arrays(v, ix)
+	var oi := OccluderInstance3D.new()
+	oi.name = "Occluder"
+	oi.occluder = oc
+	add_child(oi)
+	print("違建: %d walls and slabs as occluders" % _occ.size())
+	_occ.clear()
 
 func ubx(key: String, side: int, x0: float, x1: float, o0: float, o1: float, z0: float, z1: float, layer: int = L_WORLD, b: MeshBuilder = null) -> void:
 	bx(key, x0, x1, UY(side, o0), UY(side, o1), z0, z1, layer, b)
@@ -742,7 +772,7 @@ func omni(pos: Vector3, color: Color, energy: float, rng_m: float, shadows: bool
 	l.light_volumetric_fog_energy = 1.5
 	(parent if parent else self).add_child(l)
 	if chaos > 0.0 or glow_mat:
-		flickers.append({"light": l, "base": energy, "chaos": chaos, "boost": 0.0, "timer": rng.randf_range(0.0, 2.0), "on": true,
+		flickers.append({"light": l, "base": energy, "chaos": chaos, "boost": 0.0, "timer": rng.randf_range(2.0, 14.0), "on": true, "k": 1.0, "goal": 1.0,
 			"glow": glow_mat, "glow_base": glow_mat.emission_energy_multiplier if glow_mat else 1.0})
 	return l
 
@@ -1046,6 +1076,7 @@ func build(is_mobile: bool) -> void:
 		build_floor(f)
 	build_roof()
 	world.finalize(self)
+	_build_occluders()
 	sound_2d_loop("Ambience", -6.0)
 	scares = preload("res://scripts/scares.gd").new()
 	scares.building = self
@@ -2505,14 +2536,13 @@ func _kitchen(s: int, z0: float, hh: int, r: RandomNumberGenerator) -> void:
 			cy("Wok", 1316, UY(s, o0 + 19), zt + 25, 1316, UY(s, o0 + 14), zt + 26.5, 0.8, 0, null, 10)
 			cy("WoodDark", 1316, UY(s, o0 + 14), zt + 26.5, 1316, UY(s, o0), zt + 30, 1.4, 0, null, 12)
 	# the fridge: rounded corners, a chrome handle, the freezer seam
-	var fk: String = ["Enamel", "PlasticBlue", "Enamel", "Enamel", "PlasticRed", "Enamel"][hh]
-	urbox(fk, s, 1436, 1496, 140, 205, z0 + 4, z0 + 165, 6, L_WORLD)
-	ubx("Black", s, 1442, 1490, 139, 140, z0 + 4, z0 + 8, 0)
-	ubx("Black", s, 1437, 1495, 139.6, 140.2, z0 + 120, z0 + 121, 0)
-	cy("Chrome", 1442, UY(s, 138), z0 + 70, 1442, UY(s, 138), z0 + 112, 1.1)
-	cy("Chrome", 1442, UY(s, 138), z0 + 126, 1442, UY(s, 138), z0 + 150, 1.1)
+	var fk: String = ["Enamel", "FridgeBlue", "Enamel", "FridgeGreen", "FridgeRed", "Enamel"][hh]
+	# its back to the wall, its doors to the room (it used to stand the other way round)
+	_put(s, 1466, 168, z0, 0, 1, Small.fridge.bind(fk))
+	_thing("Fridge", G(1436, UY(s, 137), z0), G(1496, UY(s, 206), z0 + 165))
+	world.col_box(L_WORLD, G(1436, UY(s, 137), z0).min(G(1496, UY(s, 200), z0 + 162)), G(1436, UY(s, 137), z0).max(G(1496, UY(s, 200), z0 + 162)))
 	if hh == HH_HOARDER:
-		_put(s, 1466, 172, z0 + 165, -1, 0, func(b: MeshBuilder) -> void: Small.carton(b, 0.54, 0.33, 0.5, 5))
+		_put(s, 1466, 168, z0 + 162, -1, 0, func(b: MeshBuilder) -> void: Small.carton(b, 0.54, 0.33, 0.5, 5))
 	# wall shelf with bowls and jars
 	ubx("Wood", s, 1280, 1400, o1 - 24, o1, z0 + 168, z0 + 171)
 	for k in 2:
@@ -3748,23 +3778,33 @@ func _process(dt: float) -> void:
 			continue
 		var chaos := clampf(fl.chaos + fl.boost, 0.0, 1.0)
 		fl.boost = maxf(0.0, fl.boost - dt * 0.35)
-		if chaos <= 0.001:
-			if not fl.on:
-				fl.on = true
-				l.light_energy = fl.base
-				if fl.glow:
-					fl.glow.emission_energy_multiplier = fl.glow_base
-			continue
+		# a tired tube: it sags, stays low for a breath and comes back, eased both ways and with
+		# seconds between, never frame to frame (that read as a broken picture, and strobed)
 		fl.timer -= dt
-		if fl.timer > 0.0:
+		if chaos <= 0.001:
+			fl.on = true
+			fl.goal = 1.0
+		elif fl.timer <= 0.0:
+			fl.on = not fl.on
+			if fl.on:
+				fl.goal = 1.0
+				fl.timer = lerpf(16.0, 1.6, chaos) * rng.randf_range(0.7, 1.4)
+			else:
+				fl.goal = lerpf(0.72, 0.25, clampf(fl.boost, 0.0, 1.0))
+				fl.timer = rng.randf_range(0.25, 0.6)
+		if fl.k == fl.goal and fl.get("last", -1.0) == fl.base:
 			continue
-		var off := rng.randf() < chaos * 0.65
-		fl.on = not off
-		fl.timer = (lerpf(5.0, 0.06, chaos) * rng.randf_range(0.3, 1.3)) if fl.on else rng.randf_range(0.03, 0.12 + chaos * 0.5)
-		var k := rng.randf_range(0.8, 1.0) if fl.on else rng.randf_range(0.0, 0.06)
-		l.light_energy = fl.base * k
+		fl.last = fl.base      # (a blackout and its end change the base)
+		fl.k = move_toward(fl.k, fl.goal, dt * 2.6)
+		l.light_energy = fl.base * fl.k
 		if fl.glow:
-			fl.glow.emission_energy_multiplier = fl.glow_base * k
+			fl.glow.emission_energy_multiplier = fl.glow_base * fl.k
+	if not _easing.is_empty():
+		_ease_lights(dt)
+	if not _cast_gathered and player != null and is_inside_tree():
+		_cast_gathered = true
+		_gather_casters()
+	_update_casters()
 	if mobile and player != null and light_budget_on:
 		_budget_t -= dt
 		if _budget_t <= 0.0:
@@ -3781,7 +3821,146 @@ func _process(dt: float) -> void:
 
 ## 極致 (the phone's top quality, a choice in 設定): the placed models cast shadows too and one more
 ## lamp near you gets its shadow. Heavier on the GPU, so it is not the default on a phone.
+# ---- what casts a shadow ----
+## Only what could throw a shadow you can see: the walls and slabs always, and the smaller things
+## of the rooms you are in or can look into. The rest (other floors, the flat across the wall)
+## used to be drawn into the torch's and the moon's shadow every frame for nothing, two or three
+## times the triangles of the picture itself.
+var _casters: Array = []         # [thing, floor, side, plan x, on now]
+var _cast_zone := Vector3i(-99, 0, 0)
+var _cast_i := -1
+
+const SOLID := ["Plaster", "Concrete", "Shutter", "Tin", "Brick", "Mosaic", "Tile", "Curtain", "RedWood", "Terrazzo"]
+
+func _gather_casters() -> void:
+	for c in _casters:
+		if is_instance_valid(c[0]) and not c[4]:
+			(c[0] as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_casters.clear()
+	for n in find_children("*", "GeometryInstance3D", true, false):
+		var g := n as GeometryInstance3D
+		if g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_ON or not g.is_inside_tree():
+			continue
+		var bb := g.get_aabb()
+		if mobile and g is MeshInstance3D:
+			_light_shadow((g as MeshInstance3D).mesh)
+		if g.has_meta("mk") and g.get_parent() == self:
+			# a piece of the building itself, by its material: what walls and closes a room always
+			# casts, the fittings (pipes, rails, frames, tiles' trims) only near you
+			var mk := str(g.get_meta("mk"))
+			var solid := false
+			for w: String in SOLID:
+				solid = solid or mk.begins_with(w)
+			if not solid:
+				_casters.append([g, 0, 0, 0.0, true, g.global_transform * bb])
+			continue
+		if bb.size.length() * g.global_basis.get_scale().x > 3.2:
+			continue
+		var c := g.global_transform * bb.get_center()
+		_casters.append([g, floor_at(c.y - 0.1), _side_at(c), -c.z * 100.0, true])
+	_cast_zone = Vector3i(-99, 0, 0)
+	_cast_i = -1
+
+## A shirt of twenty thousand triangles throws the same shadow as one of two thousand: on a phone
+## the fine models cast theirs from one of their own coarser levels. (Phones only: the desktop
+## renderer also lays down its depth with this mesh.)
+var _shadow_done := {}
+
+func _light_shadow(m: Mesh) -> void:
+	var am := m as ArrayMesh
+	if am == null or _shadow_done.has(am) or am.get_blend_shape_count() > 0:
+		return
+	_shadow_done[am] = true
+	var out := ArrayMesh.new()
+	var saved := false
+	for i in am.get_surface_count():
+		if am.surface_get_primitive_type(i) != Mesh.PRIMITIVE_TRIANGLES or am.surface_get_format(i) & Mesh.ARRAY_FORMAT_BONES:
+			return
+		var ix := PackedInt32Array()
+		if am.surface_get_array_index_len(i) > 9000:
+			var s := RenderingServer.mesh_get_surface(am.get_rid(), i)
+			var wide: bool = int(s.get("vertex_count", 0)) > 65535
+			for lod: Dictionary in s.get("lods", []):
+				var data: PackedByteArray = lod["index_data"]
+				var n := data.size() / (4 if wide else 2)
+				ix.resize(n)
+				for k in n:
+					ix[k] = data.decode_u32(k * 4) if wide else data.decode_u16(k * 2)
+				if n <= 7500:
+					break
+		var a := am.surface_get_arrays(i)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		if ix.is_empty():
+			if a[Mesh.ARRAY_INDEX] == null:
+				return
+			ix = a[Mesh.ARRAY_INDEX]
+		else:
+			saved = true
+		var to := {}
+		var nv := PackedVector3Array()
+		var ni := PackedInt32Array()
+		ni.resize(ix.size())
+		for k in ix.size():
+			var o := ix[k]
+			if not to.has(o):
+				to[o] = nv.size()
+				nv.append(v[o])
+			ni[k] = to[o]
+		var b := []
+		b.resize(Mesh.ARRAY_MAX)
+		b[Mesh.ARRAY_VERTEX] = nv
+		b[Mesh.ARRAY_INDEX] = ni
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b)
+	if saved:
+		am.shadow_mesh = out
+
+func _side_at(p: Vector3) -> int:
+	return 0 if absf(p.x) < SH * 0.01 else (1 if p.x > 0.0 else -1)
+
+func _update_casters() -> void:
+	if player == null or _casters.is_empty():
+		return
+	var at := player.global_position
+	var zone := Vector3i(floor_at(at.y + 0.3), _side_at(at), int(floor(-at.z / 3.0)))
+	if zone != _cast_zone:
+		_cast_zone = zone
+		_cast_i = 0
+	if _cast_i < 0:
+		return
+	var px := -at.z * 100.0
+	for k in 220:
+		if _cast_i >= _casters.size():
+			_cast_i = -1
+			return
+		var c: Array = _casters[_cast_i]
+		_cast_i += 1
+		if not is_instance_valid(c[0]):
+			continue
+		var near: float = absf(c[3] - px)
+		var on: bool = c[1] == zone.x and near < 1100.0
+		if zone.y != 0 and c[2] == -zone.y:
+			on = on and near < 500.0          # across the corridor, through both doors
+		elif c[2] == 0 and absi(c[1] - zone.x) <= 1:
+			on = on or near < 700.0           # up and down the stairwell
+		if c.size() > 5:
+			var bb: AABB = c[5]
+			var q := at.clamp(bb.position, bb.end)
+			on = absf(q.y - at.y - 0.8) < 2.6 and Vector2(q.x - at.x, q.z - at.z).length() < 7.5
+			if zone.x <= 0:
+				on = on or bb.end.z > -2.0         # the fronts over the street
+		elif zone.x <= 0:
+			on = on or (c[1] == 1 and c[3] < 200.0)     # the balconies over the street
+		if on != c[4]:
+			c[4] = on
+			(c[0] as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 func set_ultra(on: bool) -> void:
+	_cast_gathered = false
+	_ultra_props(on)
+
+var _cast_gathered := false
+
+func _ultra_props(on: bool) -> void:
 	near_shadows = 3 if on else 2
 	if on == _ultra or not mobile:
 		_ultra = on
@@ -3813,6 +3992,7 @@ func _update_light_budget(at: Vector3) -> void:
 		live.append(l)
 		var o: OmniLight3D = l
 		var mine := o.has_meta("budget_off")
+		var reach: float = o.get_meta("budget_range", o.omni_range) if (mine or _easing.has(o)) else o.omni_range
 		if not o.visible and not mine:
 			continue    # switched off by the game itself
 		var par := o.get_parent() as Node3D
@@ -3823,9 +4003,9 @@ func _update_light_budget(at: Vector3) -> void:
 			continue
 		# how far its light falls short of where you are, and another floor's lights count for
 		# less: the slab is between
-		var d := maxf(0.0, o.global_position.distance_to(at) - o.omni_range * 0.6)
+		var d := maxf(0.0, o.global_position.distance_to(at) - reach * 0.6)
 		d += 4.0 * absi(floor_at(o.global_position.y) - me)
-		if o.visible:
+		if not mine:
 			d -= 1.0    # no flapping between two lights at the same distance
 		cand.append([d, o])
 	_lights = live
@@ -3834,13 +4014,40 @@ func _update_light_budget(at: Vector3) -> void:
 		_budget_show(cand[i][1], i < LIGHT_BUDGET)
 
 func _budget_show(l: OmniLight3D, on: bool) -> void:
+	# in and out by its reach, over a third of a second: switched at once, a wall jumped in
+	# brightness as you walked
 	if on:
 		if l.has_meta("budget_off"):
 			l.remove_meta("budget_off")
 			l.visible = true
-	elif l.visible:
+			_ease_to(l, l.get_meta("budget_range", l.omni_range))
+	elif l.visible and not l.has_meta("budget_off"):
 		l.set_meta("budget_off", true)
-		l.visible = false
+		if l.light_energy < 0.0005:
+			l.visible = false
+			return
+		if not l.has_meta("budget_range") or not _easing.has(l):
+			l.set_meta("budget_range", l.omni_range)
+		_ease_to(l, 0.0)
+
+var _easing := {}      # lamp -> the reach it is on its way to (0: out)
+
+func _ease_to(l: OmniLight3D, range_m: float) -> void:
+	_easing[l] = range_m
+
+func _ease_lights(dt: float) -> void:
+	for l in _easing.keys():
+		if not is_instance_valid(l):
+			_easing.erase(l)
+			continue
+		var o: OmniLight3D = l
+		var goal: float = _easing[l]
+		var full: float = maxf(goal, o.get_meta("budget_range", o.omni_range))
+		o.omni_range = move_toward(o.omni_range, maxf(goal, 0.05), dt * maxf(full, 1.0) * 3.0)
+		if absf(o.omni_range - maxf(goal, 0.05)) < 0.001:
+			_easing.erase(l)
+			if goal <= 0.0:
+				o.visible = false
 
 func _update_near_shadows(at: Vector3) -> void:
 	var near: Array = []
@@ -3869,7 +4076,10 @@ func _update_near_shadows(at: Vector3) -> void:
 				# only so that, unshadowed, it would not shine through the walls): the stairwell
 				# tubes and lamps on a phone were left at the tight, dim range
 				var full: float = l.get_meta("range_full", l.omni_range)
-				l.omni_range = full if want else full * 0.8
+				var reach := full if want else full * 0.8
+				l.set_meta("budget_range", reach)
+				if not l.has_meta("budget_off"):
+					_ease_to(l, reach)
 				var att: float = l.get_meta("att_full", 1.2)
 				l.omni_attenuation = att if want else maxf(att, 1.8)
 

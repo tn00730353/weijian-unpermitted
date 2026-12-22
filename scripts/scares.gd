@@ -882,7 +882,7 @@ func _update_candles(dt: float) -> void:
 		var l: OmniLight3D = c[0]
 		c[2] += dt
 		var t: float = c[2]
-		var fl := 0.8 + 0.12 * sin(t * 9.1) + 0.08 * sin(t * 23.0 + 0.7) + 0.05 * sin(t * 3.3)
+		var fl := 0.8 + 0.07 * sin(t * 6.1) + 0.03 * sin(t * 13.0 + 0.7) + 0.05 * sin(t * 3.3)
 		l.light_energy = 0.8 * fl
 		(c[1] as Node3D).scale = Vector3(1.0, 0.85 + 0.3 * fl, 1.0)
 
@@ -918,10 +918,10 @@ func _update_effigies(p: Node3D, dt: float) -> void:
 			m.basis = Basis.looking_at(-(at[1] as Vector3)) * Basis.from_scale(Vector3(1.0, 1.1, 0.5))
 		if ex.has("light"):
 			var l: OmniLight3D = ex["light"]
-			var fl := 0.75 + 0.15 * sin(_eff_t * 7.3) + 0.1 * sin(_eff_t * 17.1 + 1.3)
+			var fl := 0.75 + 0.1 * sin(_eff_t * 4.3) + 0.04 * sin(_eff_t * 11.1 + 1.3)
 			if ex.get("gutter", 0.0) > 0.0:
 				ex["gutter"] -= dt
-				fl *= 0.1 if fmod(_eff_t, 0.16) < 0.09 else 0.6
+				fl *= 0.35 + 0.15 * sin(_eff_t * 9.0)
 			l.light_energy = 0.42 * fl
 			(ex["lamp"] as StandardMaterial3D).emission_energy_multiplier = 0.9 * fl
 			(ex["lantern"] as Node3D).rotation.z = sin(_eff_t * 0.9) * 0.05

@@ -472,6 +472,7 @@ func finalize(parent: Node3D, animatable: bool = false, shadows: bool = true) ->
 		var mi := MeshInstance3D.new()
 		mi.name = "M_" + key
 		mi.mesh = m
+		mi.set_meta("mk", key)
 		mi.material_override = lib.get_mat(key)
 		if lib.is_glow(key) or not shadows:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
