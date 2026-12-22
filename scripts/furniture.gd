@@ -133,8 +133,8 @@ static func wardrobe(lib, style: int) -> PackedScene:
 			(body as Node).free()
 		for c in pv.get_children():
 			(c as Node3D).position = -hinge[sx]
-		# a 符 pasted inside each door, where only someone who opens it sees it
-		_talisman(pv, Vector3(sx * W * 0.5, door_lo + (door_hi - door_lo) * 0.6, ZF - 0.0045) - hinge[sx], Vector3(0, 0, -1), 0 if sx < 0 else 1, 0.075)
+		# a 平安 paper pasted inside each door, where only someone who opens it sees it
+		_talisman(pv, Vector3(sx * W * 0.5, door_lo + (door_hi - door_lo) * 0.6, ZF - 0.0045) - hinge[sx], Vector3(0, 0, -1), (0 if sx < 0 else 1) + (2 if W > 0.55 else 0), 0.075)
 	if mirror_rect.size.x > 0.0:
 		# the old mirror on the door: silvering gone dark at the edges
 		var q := MeshInstance3D.new()
@@ -285,7 +285,7 @@ static func _wire(parent: Node3D, m: Material, a: Vector3, b: Vector3) -> void:
 	mi.transform = Transform3D(Basis(xx, y, xx.cross(y)), (a + b) * 0.5)
 	parent.add_child(mi)
 
-## A 符: yellow paper with red brush strokes, pasted flat. kind picks which of two.
+## A 符 (tools/make_fu.py), pasted flat. kind picks which of the four.
 static func _talisman(parent: Node3D, at: Vector3, n: Vector3, kind: int, w: float) -> void:
 	var q := MeshInstance3D.new()
 	q.name = "Fu%d" % kind
@@ -293,7 +293,7 @@ static func _talisman(parent: Node3D, at: Vector3, n: Vector3, kind: int, w: flo
 	qm.size = Vector2(w, w * 2.9)
 	q.mesh = qm
 	var m := StandardMaterial3D.new()
-	m.albedo_texture = _fu_tex(kind)
+	m.albedo_texture = load("res://textures/T_Fu_%d.png" % (kind % 4))
 	m.roughness = 0.9
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	q.material_override = m
@@ -304,71 +304,6 @@ static func _talisman(parent: Node3D, at: Vector3, n: Vector3, kind: int, w: flo
 	q.rotation.z = 0.04 if kind == 0 else -0.06
 	parent.add_child(q)
 
-static var _fu_cache := {}
-
-## The 符 drawn the way they are brushed: three hooks at the head (三清), a seal box, a long
-## winding stroke down the middle with loops, a stroke each side, the foot closed off, a stamp.
-static func _fu_tex(kind: int) -> ImageTexture:
-	if _fu_cache.has(kind):
-		return _fu_cache[kind]
-	var w := 96
-	var h := 280
-	var img := Image.create(w, h, false, Image.FORMAT_RGB8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7 + kind * 13
-	for y in h:
-		for x in w:
-			var v := rng.randf_range(-0.03, 0.03)
-			img.set_pixel(x, y, Color(0.86 + v, 0.7 + v, 0.22 + v))
-	var ink := Color(0.62, 0.06, 0.04)
-	var dot := func(cx: float, cy: float, r: float) -> void:
-		for yy in range(int(cy - r), int(cy + r) + 1):
-			for xx in range(int(cx - r), int(cx + r) + 1):
-				if xx >= 0 and xx < w and yy >= 0 and yy < h and Vector2(xx - cx, yy - cy).length() <= r:
-					img.set_pixel(xx, yy, ink)
-	var line := func(a: Vector2, c: Vector2, r0: float, r1: float) -> void:
-		var steps := int(a.distance_to(c)) + 1
-		for i in steps + 1:
-			var t := float(i) / steps
-			var p := a.lerp(c, t)
-			dot.call(p.x, p.y, lerpf(r0, r1, t))
-	# the head: three hooks
-	for i in 3:
-		var cx := 26.0 + i * 22.0
-		line.call(Vector2(cx - 5, 14), Vector2(cx + 4, 26), 2.6, 1.6)
-		line.call(Vector2(cx + 4, 26), Vector2(cx - 2, 32), 1.6, 1.0)
-	# the seal box under it, with a stroke through
-	line.call(Vector2(20, 42), Vector2(76, 42), 2.4, 2.0)
-	line.call(Vector2(20, 42), Vector2(22, 66), 2.2, 1.8)
-	line.call(Vector2(76, 42), Vector2(74, 66), 2.2, 1.8)
-	line.call(Vector2(22, 66), Vector2(74, 66), 2.0, 2.4)
-	line.call(Vector2(30, 54), Vector2(66, 54), 1.6, 1.6)
-	# the long winding stroke down the middle, looping
-	var p := Vector2(48, 72)
-	var yy := 72.0
-	while yy < 228.0:
-		var nx := 48.0 + sin(yy * (0.09 if kind == 0 else 0.07)) * 15.0
-		var q := Vector2(nx, yy + 6.0)
-		line.call(p, q, 2.8, 2.6)
-		p = q
-		yy += 6.0
-	# a stroke each side, as in the character beside the main one
-	line.call(Vector2(18, 96), Vector2(26, 150), 2.2, 1.2)
-	line.call(Vector2(78, 100), Vector2(70, 160), 2.2, 1.2)
-	line.call(Vector2(16, 120), Vector2(32, 116), 1.8, 1.8)
-	line.call(Vector2(64, 130), Vector2(82, 126), 1.8, 1.8)
-	# the foot: closed off with a hooked stroke
-	line.call(Vector2(24, 232), Vector2(72, 236), 2.6, 2.0)
-	line.call(Vector2(72, 236), Vector2(60, 252), 2.0, 1.2)
-	# the red stamp, square, over the middle
-	for y in range(156, 182):
-		for x in range(34, 62):
-			if (x < 37 or x > 58 or y < 159 or y > 178) or (x + y) % 5 == 0:
-				img.set_pixel(x, y, Color(0.75, 0.1, 0.06))
-	img.generate_mipmaps()
-	var t := ImageTexture.create_from_image(img)
-	_fu_cache[kind] = t
-	return t
 
 ## A case of drawers and doors (五斗櫃, 床頭櫃, 矮櫃, 碗櫃, a desk's drawers), front at +Z, standing on
 ## y = 0, centred on x. o holds: w, h, d (metres); wood, trim, inside (material keys); base (height

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c24n2fvixf2fl"
-path="res://.godot/imported/T_TV_6.png-0fc86cec0c039e5cc81c263b2e34656e.ctex"
+uid="uid://ciuq4mnmy00ct"
+path="res://.godot/imported/T_Fu_1.png-dd6ad0c6ab9a226ccfa73149bfefec35.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://textures/T_TV_6.png"
-dest_files=["res://.godot/imported/T_TV_6.png-0fc86cec0c039e5cc81c263b2e34656e.ctex"]
+source_file="res://textures/T_Fu_1.png"
+dest_files=["res://.godot/imported/T_Fu_1.png-dd6ad0c6ab9a226ccfa73149bfefec35.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

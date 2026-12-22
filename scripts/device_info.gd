@@ -74,12 +74,29 @@ static func tier_of_gpu(gpu: String, mobile: bool) -> int:
 	if g.contains("xclipse"):
 		return 4 if num >= 940 else 3
 	if g.contains("apple"):
-		return 4
+		return 5 if apple_chip(gpu)[0] >= 4 else 4
 	if g.contains("llvmpipe") or g.contains("swiftshader") or g.contains("software"):
 		return 1
 	if not mobile:
 		return 4 if (g.contains("rtx") or g.contains("radeon rx") or g.contains("geforce")) else 3
 	return 0
+
+## [generation, size] of a Mac's chip out of its name: "Apple M4 Pro" -> [4, 1]. Size 0 is the plain
+## chip, 1 Pro, 2 Max, 3 Ultra; generation 0 is no M chip at all.
+static func apple_chip(name: String) -> Array:
+	var hit := RegEx.create_from_string("(?i)apple m(\\d+)(?: (pro|max|ultra))?").search(name)
+	if hit == null:
+		return [0, 0]
+	return [int(hit.get_string(1)), maxi(0, ["", "pro", "max", "ultra"].find(hit.get_string(2).to_lower()))]
+
+## How many lines the 3D picture is really drawn with before MetalFX builds the screen's own number
+## out of it and the frames before. A Retina screen has 1900 to 2200 lines and refreshes 120 times a
+## second: drawn in full, with light bouncing in real time, no plain chip keeps up.
+static func apple_lines(gen: int, size: int) -> int:
+	var l: int = [1260, 1500, 1840, 2160][clampi(size, 0, 3)]
+	if gen <= 3:
+		return int(l * 0.86)
+	return int(l * (1.0 + 0.06 * mini(gen - 4, 3)))
 
 ## The frame rate the settings ask for.
 static func target_fps(v: Dictionary) -> float:
@@ -110,5 +127,5 @@ static func load_word(l: float) -> Array:
 	if l < 0.8:
 		return ["適中", Color(0.85, 0.9, 0.6)]
 	if l < 1.15:
-		return ["偏高，手機可能會發熱", Color(1.0, 0.78, 0.4)]
+		return ["偏高，裝置可能會發熱", Color(1.0, 0.78, 0.4)]
 	return ["過高，可能達不到這個影格率", Color(1.0, 0.5, 0.42)]

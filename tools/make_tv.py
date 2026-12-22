@@ -1,133 +1,193 @@
-"""What the old CRTs show when you switch them on: one broadcast per flat, the altar every set
-tunes to once all six are on, and the face. 1977 Taiwan TV, gone wrong.
-python3 tools/make_tv.py  ->  textures/T_TV_0..7.png (320x240)"""
-import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+"""What the old CRTs show when you switch them on: real photographs, cut together like a broadcast
+of the time (four shots to a channel; scripts/eggs.gd pans across them and cuts), and two pieces
+filmed in the game itself (the security camera on 4F and the face, tools/tv_render.gd).
 
+    python3 tools/make_tv.py [cache dir] [dir with tv_render.gd's frames]
+        ->  textures/T_TV_0..7.jpg, tv-credits.txt
+
+The photographs are CC BY 2.0, from Flickr by way of Google's Open Images. Nobody in them has
+anything to do with this story: they are shown as they were taken, every face is under a mosaic,
+and no one is put into a scene they were not in. Gods, their processions and their temples are shown
+plainly: no ghost story is written over them.
+"""
+import os
+import sys
+import urllib.request
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CACHE = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "build", "tv")
+FILM = sys.argv[2] if len(sys.argv) > 2 else CACHE
 FONT = "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc"
-W, H = 320, 240
+W, H = 512, 384
 rng = np.random.default_rng(1977)
+
+# name: (Open Images id, set, title, photographer, page on Flickr, faces [(cx, cy, w, h)] as
+# fractions of the picture)
+PHOTOS = {
+    "opera_two": ("c577e98cee20c324", "train", "Chinese Opera", "Kheoh Yee Wei", "yeewei/364155536",
+                  [(.198, .39, .105, .15), (.808, .455, .10, .16)]),
+    "opera_stage": ("68fff0db187ba786", "train", "Chinese Opera", "insatiablemunch", "insatiablemunchies/14685798259",
+                    [(.656, .585, .06, .09)]),
+    "opera_three": ("265a2d714dabc537", "test", "Peking Opera: The Legend of the White Snake", "Just some dust", "craigallen/6986544727",
+                    [(.29, .23, .11, .19), (.565, .34, .10, .17), (.72, .345, .10, .16)]),
+    "lanterns": ("9f029d968cc14eed", "train", "Pingxi Sky Lantern Festival 2014 in Taiwan", "Jirka Matousek", "jirka_matousek/12431705994", []),
+    "night_street": ("1d6b1369685ebaf9", "train", "Tainan Sacrificial Rites Martial Temple", "keiichiro shikano", "k16/6930792353", [(.424, .775, .03, .05)]),
+    "altar_men": ("5ab06fb9c4c4d4b6", "train", "Hong Lu Di Temple, Taipei, Taiwan", "Jirka Matousek", "jirka_matousek/9205373245",
+                  [(.742, .475, .06, .10), (.125, .465, .06, .10)]),
+    "god": ("366f49b867abab37", "train", "台南 / Tainan - 祭典武廟", "Blowing Puffer Fish", "changyisheng/11515622623",
+            [(.07, .62, .09, .08), (.155, .635, .08, .08), (.275, .62, .08, .08), (.735, .615, .05, .05), (.885, .62, .05, .06), (.96, .615, .06, .06)]),
+    "generals": ("79e9a91bc0bf40c6", "train", "Baoan Temple, Yeliu, Taiwan", "yeowatzup", "yeowatzup/2364623710",
+                 [(.235, .345, .38, .25), (.77, .69, .34, .26)]),
+    "smoke": ("9f8d132f39449cb7", "train", "Longshan Temple, Taipei", "Jirka Matousek", "jirka_matousek/16259889186",
+              [(.635, .40, .05, .08), (.68, .37, .05, .08), (.18, .41, .05, .08), (.40, .43, .05, .06), (.335, .42, .04, .06), (.45, .43, .04, .06)]),
+    "crowd": ("3ceca3e8dd57ac44", "train", "Temple in Taipei", "Jirka Matousek", "jirka_matousek/9213166816",
+              [(.135, .62, .17, .24), (.335, .35, .08, .11), (.48, .37, .06, .10), (.60, .37, .10, .13), (.77, .28, .15, .24), (.95, .20, .16, .28), (.02, .37, .10, .12), (.21, .41, .10, .10), (.33, .60, .16, .2)]),
+    "sewing": ("06af440abff5af5f", "train", "sewing", "James Creegan", "lostseouls/1855573736", [(.69, .27, .24, .36)]),
+    "silk": ("f3777d274980066d", "train", "china tour suzhou silk factory dead worm from cocoon", "Ben Burkland Carolyn Cook", "chinaspree/2093411097", []),
+    "machines": ("7119f20a94c5f628", "test", "China Factory Making Bottles", "The China Sourcing Experts", "thechinasourcingexperts/14078168982", []),
+}
+
+# channel: four shots, each (photograph, crop x0 y0 x1 y1, big caption, small caption)
+SHOW = {
+    0: [("night_street", (0, .1, 1, .98), "新聞快報", "苓雅區稽查員　夜間失聯"),
+        ("smoke", (.0, .05, 1, 1), "地方消息", "附近廟宇　香火照常"),
+        ("night_street", (.12, .45, .62, .95), "最後出現地點", "永泰街　播出日期：明日"),
+        ("crowd", (0, .0, 1, 1), "生活新聞", "信眾進香　祈求平安")],
+    1: [("opera_two", (0, .08, 1, 1), "", "郎君啊　夜深矣"),
+        ("opera_three", (.05, 0, .95, 1), "", "莫閣起去矣"),
+        ("opera_stage", (.18, .02, .98, 1), "地方戲曲", "今晚　千秋戲"),
+        ("opera_two", (.55, .22, 1, .92), "", "伊佇你後壁")],
+    2: [("god", (.05, .02, .95, .92), "遶境實況", "神將出巡"),
+        ("generals", (0, .05, 1, .85), "", "陣頭開路　熱鬧非凡"),
+        ("altar_men", (0, 0, 1, 1), "", "信眾參香　祈求平安"),
+        ("night_street", (.0, .1, .9, .98), "路線異動", "隊伍繞過永泰街")],
+    3: [("sewing", (.05, 0, 1, 1), "家庭代工", "在家輕鬆賺　免經驗"),
+        ("silk", (.05, .1, 1, 1), "", "一條一條　用手抽"),
+        ("machines", (0, 0, 1, 1), "論件計酬", "材料：頭髮"),
+        ("silk", (.6, .3, 1, .75), "意者請洽", "苓雅區　本樓")],
+    4: [("lanterns", (0, 0, .95, 1), "", "本台節目　全部播映完畢"),
+        ("lanterns", (.3, .0, .85, .6), "晚安", ""),
+        ("BARS", None, "", "請記得關閉電視機"),
+        ("lanterns", (0, .45, .7, 1), "晚安", "阿測")],
+    6: [("lanterns", (.1, .0, .8, .7), "六台全開", ""),
+        ("night_street", (.1, .2, .95, .98), "下一個節目", "永泰街七十七號"),
+        ("lanterns", (.4, .05, .72, .4), "", "阿測"),
+        ("BARS", None, "", "請不要關閉電視機")],
+}
+
 
 def F(s):
     return ImageFont.truetype(FONT, s)
 
-def finish(im, i, grain=18, blur=0.7):
-    im = im.filter(ImageFilter.GaussianBlur(blur))
+
+def photo(name):
+    pid, part = PHOTOS[name][:2]
+    p = os.path.join(CACHE, pid + ".jpg")
+    if not os.path.exists(p):
+        os.makedirs(CACHE, exist_ok=True)
+        urllib.request.urlretrieve("https://open-images-dataset.s3.amazonaws.com/%s/%s.jpg" % (part, pid), p)
+    return Image.open(p).convert("RGB")
+
+
+def mosaic(im, faces):
+    """Every face in nine or so flat blocks: no one can be told by it."""
+    iw, ih = im.size
+    for cx, cy, w, h in faces:
+        x0, y0, x1, y1 = [int(v) for v in ((cx - w / 2) * iw, (cy - h / 2) * ih, (cx + w / 2) * iw, (cy + h / 2) * ih)]
+        x0, y0, x1, y1 = max(0, x0), max(0, y0), min(iw, x1), min(ih, y1)
+        n = 7 if w > 0.1 else 5
+        bit = im.crop((x0, y0, x1, y1))
+        bit = bit.resize((n, max(3, round(n * (y1 - y0) / (x1 - x0)))), Image.BOX).resize(bit.size, Image.NEAREST)
+        im.paste(bit, (x0, y0))
+    return im
+
+
+def fit(im, box):
+    iw, ih = im.size
+    x0, y0, x1, y1 = box[0] * iw, box[1] * ih, box[2] * iw, box[3] * ih
+    want = W / H
+    if (x1 - x0) / (y1 - y0) > want:
+        c, half = (x0 + x1) / 2, (y1 - y0) * want / 2
+        x0, x1 = c - half, c + half
+    else:
+        c, half = (y0 + y1) / 2, (x1 - x0) / want / 2
+        y0, y1 = c - half, c + half
+    return im.crop((int(x0), int(y0), int(x1), int(y1))).resize((W, H), Image.LANCZOS)
+
+
+def broadcast(im):
+    """The set's own colours: faded, a little warm, the colour smeared sideways, soft."""
+    y, cb, cr = im.convert("YCbCr").split()
+    y = y.resize((330, H), Image.BILINEAR).resize((W, H), Image.BICUBIC)
+    smear = lambda c: c.resize((90, H // 3), Image.BILINEAR).resize((W, H), Image.BICUBIC)
+    im = Image.merge("YCbCr", (y, smear(cb), smear(cr))).convert("RGB")
+    im = ImageEnhance.Color(im).enhance(0.82)
     a = np.asarray(im).astype(np.float32)
-    a += rng.normal(0, grain, a.shape[:2])[..., None]
-    # 70s colour: washed, a little warm
-    a = a * 0.86 + np.array([18, 10, 0])
-    Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(f"textures/T_TV_{i}.png")
+    a = 255 * np.clip(a / 255, 0, 1) ** 0.92 * 0.86 + np.array([20, 13, 6])
+    a += rng.normal(0, 5, a.shape[:2])[..., None]
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
 
-def caption(d, t, y=206, s=20, fill=(255, 255, 255)):
-    for dx, dy in [(-2, 0), (2, 0), (0, -2), (0, 2)]:
-        d.text((W // 2 + dx, y + dy), t, font=F(s), fill=(0, 0, 0), anchor="mm")
-    d.text((W // 2, y), t, font=F(s), fill=fill, anchor="mm")
 
-def person(d, cx, top, h, coat, head=(214, 190, 160), hair=(20, 16, 14), back=False):
-    w = h * 0.36
-    d.polygon([(cx - w * 0.45, top + h * 0.22), (cx + w * 0.45, top + h * 0.22), (cx + w * 0.6, top + h), (cx - w * 0.6, top + h)], fill=coat)
-    r = h * 0.1
-    d.ellipse((cx - r, top, cx + r, top + r * 2.3), fill=hair if back else head)
-    if not back:
-        d.rectangle((cx - r, top - r * 0.1, cx + r, top + r * 0.6), fill=hair)
+def caption(im, big, small):
+    d = ImageDraw.Draw(im)
+    def put(x, y, t, s, fill, anchor):
+        d.text((x, y), t, font=F(s), fill=fill, anchor=anchor, stroke_width=3, stroke_fill=(12, 10, 14))
+    if big:
+        w = d.textlength(big, font=F(30)) + 28
+        d.rectangle((42, 38, 42 + w, 82), fill=(150, 24, 20))
+        d.text((56, 60), big, font=F(30), fill=(250, 238, 200), anchor="lm")
+    if small:
+        put(W // 2, H - 62, small, 32, (250, 248, 238), "mm")
+    return im
 
-# 0 — 2F A: the evening news, dated tomorrow
-im = Image.new("RGB", (W, H), (40, 58, 96)); d = ImageDraw.Draw(im)
-d.rectangle((0, 150, W, H), fill=(92, 70, 52))
-person(d, 110, 60, 120, (40, 40, 52))
-d.rectangle((190, 40, 300, 120), fill=(18, 18, 22)); d.rectangle((194, 44, 296, 116), fill=(70, 74, 66))
-person(d, 245, 52, 66, (196, 120, 40), back=True)                  # a man in a vest, seen from behind
-d.rectangle((0, 0, W, 24), fill=(150, 20, 16)); d.text((8, 3), "新聞快報", font=F(17), fill=(255, 240, 200))
-d.text((W - 8, 4), "明日", font=F(15), fill=(255, 240, 200), anchor="ra")
-caption(d, "苓雅區稽查員　夜間失聯", 196, 21)
-caption(d, "民國六十六年　現場只尋獲噴漆一罐", 222, 13, (230, 220, 180))
-finish(im, 0)
 
-# 1 — 2F B: 歌仔戲, the actress never turns round; a face painted on the back of her head
-im = Image.new("RGB", (W, H), (110, 14, 16)); d = ImageDraw.Draw(im)
-for x in range(0, W, 22):
-    d.rectangle((x, 0, x + 10, 150), fill=(140, 22, 20))
-d.rectangle((0, 150, W, H), fill=(60, 40, 30)); d.rectangle((40, 0, 280, 14), fill=(200, 160, 50))
-person(d, 160, 54, 140, (230, 210, 220), back=True)
-d.ellipse((147, 58, 173, 86), fill=(232, 226, 220))
-d.ellipse((152, 66, 158, 72), fill=(0, 0, 0)); d.ellipse((162, 66, 168, 72), fill=(0, 0, 0)); d.rectangle((156, 78, 165, 81), fill=(150, 0, 0))
-caption(d, "莫閣起去矣", 210, 24)
-finish(im, 1)
+def bars():
+    im = Image.new("RGB", (W, H))
+    d = ImageDraw.Draw(im)
+    for k, c in enumerate([(190, 190, 190), (190, 190, 0), (0, 190, 190), (0, 190, 0), (190, 0, 190), (190, 0, 0), (0, 0, 190)]):
+        d.rectangle((k * W / 7, 0, (k + 1) * W / 7, H * .72), fill=c)
+    for k, c in enumerate([(0, 0, 190), (16, 16, 16), (190, 0, 190), (16, 16, 16), (0, 190, 190), (16, 16, 16), (190, 190, 190)]):
+        d.rectangle((k * W / 7, H * .72, (k + 1) * W / 7, H), fill=c)
+    return im
 
-# 2 — 3F A: 布袋戲, the puppet hangs by its strings, mid-air, and there's an empty seat
-im = Image.new("RGB", (W, H), (20, 14, 10)); d = ImageDraw.Draw(im)
-d.rectangle((40, 20, 280, 170), fill=(160, 110, 30)); d.rectangle((60, 40, 260, 150), fill=(30, 20, 14))
-for x in (70, 120, 170, 220, 250):
-    d.rectangle((x, 20, x + 4, 40), fill=(200, 40, 30))
-d.line((160, 40, 160, 76), fill=(220, 220, 200), width=1)
-person(d, 160, 76, 70, (40, 90, 150))
-d.ellipse((154, 70, 166, 84), fill=(240, 230, 210))
-d.line((154, 92, 140, 120), fill=(240, 230, 210), width=3); d.line((166, 92, 180, 120), fill=(240, 230, 210), width=3)
-d.rectangle((96, 120, 134, 148), fill=(40, 100, 60)); d.text((100, 124), "亡", font=F(22), fill=(200, 20, 20))
-caption(d, "三缺一　等你來坐", 206, 22)
-finish(im, 2)
 
-# 3 — 3F B: a piecework advert; the material column says hair
-im = Image.new("RGB", (W, H), (230, 214, 170)); d = ImageDraw.Draw(im)
-d.text((W // 2, 30), "家庭代工", font=F(34), fill=(170, 20, 20), anchor="mm")
-d.text((W // 2, 66), "在家輕鬆賺　免經驗", font=F(16), fill=(40, 30, 20), anchor="mm")
-for k in range(5):
-    x = 40 + k * 52
-    d.rectangle((x, 90, x + 34, 150), fill=(245, 240, 230), outline=(60, 50, 40))
-    d.ellipse((x + 8, 96, x + 26, 114), fill=(240, 236, 226), outline=(60, 50, 40))
-    d.ellipse((x + 11, 106, x + 15, 110), fill=(220, 60, 80)); d.ellipse((x + 19, 106, x + 23, 110), fill=(220, 60, 80))
-    for j in range(8):
-        d.line((x + 4 + j * 4, 150, x + 2 + j * 4 + rng.integers(-3, 3), 168), fill=(20, 16, 14))
-d.text((30, 182), "材料：頭髮", font=F(18), fill=(120, 10, 10))
-d.text((30, 208), "論件計酬　洽：苓雅區　本樓", font=F(15), fill=(40, 30, 20))
-finish(im, 3, 14, 0.5)
+def main():
+    for ch, shots in SHOW.items():
+        sheet = Image.new("RGB", (W * 2, H * 2))
+        for i, (name, box, big, small) in enumerate(shots):
+            im = bars() if name == "BARS" else fit(mosaic(photo(name), PHOTOS[name][5]), box)
+            sheet.paste(caption(broadcast(im), big, small), (W * (i % 2), H * (i // 2)))
+        sheet.save(os.path.join(ROOT, "textures", "T_TV_%d.jpg" % ch), quality=88)
+    # filmed in the game: eight pictures of the corridor camera, four of the face
+    for ch, n, cols, rows, size in ((5, 8, 4, 2, (256, 192)), (7, 4, 2, 2, (512, 384))):
+        if not os.path.exists(os.path.join(FILM, "tv%d_0.png" % ch)):
+            print("no film for", ch)
+            continue
+        sheet = Image.new("RGB", (cols * size[0], rows * size[1]))
+        for i in range(n):
+            im = Image.open(os.path.join(FILM, "tv%d_%d.png" % (ch, i))).convert("RGB")
+            im = im.resize(size, Image.LANCZOS)
+            if ch == 5:
+                a = np.asarray(im.convert("L")).astype(np.float32)
+                a = np.clip(255 * (a / 255) ** 0.62 * 1.15 + 8 + rng.normal(0, 9, a.shape), 0, 255)
+                im = Image.merge("RGB", [Image.fromarray((a * k).clip(0, 255).astype(np.uint8)) for k in (.86, 1.0, .9)])
+                d = ImageDraw.Draw(im)
+                d.text((14, 12), "4F 走廊", font=F(15), fill=(225, 240, 228))
+                d.text((size[0] - 14, size[1] - 14), "03:14:%02d" % (7 + i), font=F(14), fill=(225, 240, 228), anchor="rs")
+            sheet.paste(im, ((i % cols) * size[0], (i // cols) * size[1]))
+        sheet.save(os.path.join(ROOT, "textures", "T_TV_%d.jpg" % ch), quality=88)
+    used = {s[0] for sh in SHOW.values() for s in sh}
+    with open(os.path.join(ROOT, "tv-credits.txt"), "w", encoding="utf-8") as w:
+        w.write("電視畫面用的真實照片（《違建 UNPERMITTED》）\n"
+                "授權：CC BY 2.0　https://creativecommons.org/licenses/by/2.0/\n"
+                "改動：裁切、調色、加字幕、臉部打馬賽克。照片裡的人和遊戲故事無關。\n\n")
+        for k, (pid, _, title, who, page, _f) in PHOTOS.items():
+            if k in used:
+                w.write("%s — %s\n  https://www.flickr.com/photos/%s\n" % (title, who, page))
 
-# 4 — 4F A: sign-off colour bars; someone in red stands in them
-im = Image.new("RGB", (W, H), (0, 0, 0)); d = ImageDraw.Draw(im)
-bars = [(192, 192, 192), (192, 192, 0), (0, 192, 192), (0, 192, 0), (192, 0, 192), (192, 0, 0), (0, 0, 192)]
-for k, c in enumerate(bars):
-    d.rectangle((k * W // 7, 0, (k + 1) * W // 7, 170), fill=c)
-person(d, 205, 70, 100, (150, 8, 8), back=True)
-d.rectangle((0, 170, W, H), fill=(14, 14, 20))
-d.text((W // 2, 188), "本台節目播映完畢", font=F(18), fill=(230, 230, 230), anchor="mm")
-d.text((W // 2, 216), "晚安　阿測", font=F(20), fill=(220, 40, 30), anchor="mm")
-finish(im, 4, 10)
 
-# 5 — 4F B: a security camera on this floor's corridor: you, from behind, and her behind you
-im = Image.new("L", (W, H), 30); d = ImageDraw.Draw(im)
-d.polygon([(0, H), (110, 90), (210, 90), (W, H)], fill=60)
-d.rectangle((110, 20, 210, 90), fill=22)
-person(d, 160, 96, 120, 120, 160, 20, back=True)
-person(d, 186, 70, 128, 14, 210, 4, back=True)
-d.rectangle((182, 86, 192, 150), fill=4)
-d.text((10, 8), "LIVE  4F", font=F(16), fill=220); d.ellipse((92, 12, 102, 22), fill=200)
-d.text((W - 10, H - 22), "03:14:07", font=F(15), fill=220, anchor="ra")
-im = im.convert("RGB")
-finish(im, 5, 26, 0.9)
-
-# 6 — every set at once: the altar; the newest tablet carries your name
-im = Image.new("RGB", (W, H), (26, 6, 4)); d = ImageDraw.Draw(im)
-d.rectangle((40, 150, 280, 200), fill=(120, 18, 12))
-for k in range(5):
-    x = 70 + k * 40
-    hh = 70 if k != 2 else 90
-    d.rectangle((x, 150 - hh, x + 24, 150), fill=(60, 34, 14), outline=(200, 160, 60))
-d.rectangle((150, 60, 174, 150), fill=(150, 120, 60), outline=(240, 200, 80))
-for j, ch in enumerate("阿測之位"):
-    d.text((162, 72 + j * 19), ch, font=F(16), fill=(30, 10, 5), anchor="mm")
-for x in (52, 262):
-    d.rectangle((x, 112, x + 8, 150), fill=(230, 220, 200)); d.ellipse((x - 2, 98, x + 10, 114), fill=(255, 200, 80))
-d.text((W // 2, 24), "六台全開　開壇", font=F(24), fill=(240, 200, 80), anchor="mm")
-caption(d, "借殼鎮基　稽查員歸位", 220, 18, (255, 220, 160))
-finish(im, 6, 16)
-
-# 7 — the face, too close
-im = Image.new("RGB", (W, H), (6, 4, 4)); d = ImageDraw.Draw(im)
-d.ellipse((70, 10, 250, 260), fill=(196, 186, 176))
-for x in (118, 202):
-    d.ellipse((x - 22, 92, x + 22, 128), fill=(4, 2, 2))
-d.ellipse((140, 170, 180, 214), fill=(30, 4, 4))
-d.rectangle((60, 0, 100, H), fill=(6, 4, 4)); d.rectangle((222, 0, 262, H), fill=(6, 4, 4)); d.rectangle((60, 0, 262, 34), fill=(6, 4, 4))
-finish(im, 7, 22, 1.2)
-print("ok")
+if __name__ == "__main__":
+    main()

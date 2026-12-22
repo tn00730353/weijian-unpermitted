@@ -271,27 +271,16 @@ class Diamond extends Control:
 		draw_string(font, c + Vector2(-w.x * 0.5, fs * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, FolkUI.GOLD_INK)
 
 
-## A yellow talisman (符令): 敕令 at the head, a hand-drawn charm stroke down the middle,
-## and the text in cinnabar. Used behind the ending cards.
+## A yellow talisman (符令): 敕令 at the head, a brushed 符 faint
+## behind, and the text in cinnabar. Used behind the ending cards.
 class Talisman extends Control:
 	var head := "敕令"
 	var stroke := true
-	var _pts: PackedVector2Array
+	var _line: Texture2D = load("res://textures/T_Fu_Line.png")
 
 	func _init(h: String = "敕令") -> void:
 		head = h
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var rng := RandomNumberGenerator.new()
-		rng.seed = hash(h) + 7
-		# a single continuous brush line, the way charms are written in one breath
-		var y := 0.0
-		var x := 0.0
-		while y < 1.0:
-			_pts.append(Vector2(x, y))
-			y += rng.randf_range(0.015, 0.04)
-			x = clampf(x + rng.randf_range(-0.5, 0.5), -1.0, 1.0)
-			if rng.randf() < 0.25:
-				_pts.append(Vector2(-x, y))
 
 	func _draw() -> void:
 		draw_style_box(FolkUI.talisman(), Rect2(Vector2.ZERO, size))
@@ -301,10 +290,8 @@ class Talisman extends Control:
 		for i in chars.size():
 			var w := font.get_string_size(chars[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 			draw_string(font, Vector2((size.x - w.x) * 0.5, 34.0 + fs * (i + 0.95)), chars[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, FolkUI.CINNABAR)
-		if stroke and _pts.size() > 2:
-			var top := 40.0 + fs * (chars.size() + 0.4)
-			var bot := size.y - 40.0
-			var line := PackedVector2Array()
-			for p in _pts:
-				line.append(Vector2(size.x * 0.5 + p.x * size.x * 0.08, lerpf(top, bot, p.y)))
-			draw_polyline(line, Color(FolkUI.CINNABAR, 0.16), 5.0, true)
+		# the pattern behind the words, faint
+		if stroke:
+			var h := size.y - 30.0
+			var w := h * _line.get_width() / _line.get_height()
+			draw_texture_rect(_line, Rect2((size.x - w) * 0.5, 15.0, w, h), false, Color(FolkUI.CINNABAR, 0.15))

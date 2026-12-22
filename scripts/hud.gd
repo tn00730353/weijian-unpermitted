@@ -169,7 +169,7 @@ func _ready() -> void:
 
 	# the permit drawing is drawn onto a sheet of paper the left hand holds up (hands.gd)
 	plan_vp = SubViewport.new()
-	plan_vp.size = Vector2i(560, 780)
+	plan_vp.size = Vector2i(840, 1170)
 	plan_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	plan_vp.transparent_bg = false
 	add_child(plan_vp)
@@ -418,6 +418,7 @@ func _build_title() -> void:
 		b.custom_minimum_size = Vector2(200, 72)
 		b.pressed.connect(pair[1])
 		row.add_child(b)
+	_web_full_button(title_layer)
 	var go := _label("點「開始」，或點畫面任何地方" if touch_ui else "點滑鼠或按空白鍵開始", 20, Color(1, 1, 1), box)
 	go.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# who made it, at the foot of the title, inside the safe area
@@ -429,6 +430,35 @@ func _build_title() -> void:
 	var tw := create_tween().set_loops()
 	tw.tween_property(go, "modulate:a", 0.25, 0.9)
 	tw.tween_property(go, "modulate:a", 1.0, 0.9)
+
+## In a browser, one button on the title makes the page fill the screen, and only pressing it does:
+## the game never asks for it by itself. (A browser that cannot do it, an iPhone's, gets no button.)
+var _full_btn: Button
+
+func _web_full_button(to: Control) -> void:
+	if not OS.has_feature("web"):
+		return
+	if not bool(JavaScriptBridge.eval("!!(document.fullscreenEnabled || document.webkitFullscreenEnabled)", true)):
+		return
+	_full_btn = Button.new()
+	_full_btn.text = "全螢幕"
+	_full_btn.add_theme_font_size_override("font_size", 24)
+	_full_btn.focus_mode = Control.FOCUS_NONE
+	_full_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_offsets(_full_btn, Vector2(-212, 28), Vector2(184, 60))
+	_full_btn.pressed.connect(func() -> void:
+		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		if menu and menu.settings:
+			menu.settings.v.fullscreen = not full)
+	to.add_child(_full_btn)
+	# (Esc or a swipe leaves full screen without the game being asked)
+	var t := Timer.new()
+	t.wait_time = 0.5
+	t.autostart = true
+	t.timeout.connect(func() -> void:
+		_full_btn.text = "離開全螢幕" if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN else "全螢幕")
+	_full_btn.add_child(t)
 
 ## The title's 開始: play the opening story, then the game.
 func _start_intro() -> void:
@@ -932,105 +962,336 @@ class PlanView extends Control:
 		var p = hud.player
 		var f: int = p.current_floor()
 		var vs := size
-		var pw := minf(vs.x * 0.42, vs.y * 0.62)
-		var ph := pw * 1.5
-		var r := Rect2(Vector2(vs.x - pw - 40, (vs.y - ph) * 0.5), Vector2(pw, ph))
-		if in_hand:
-			# old blueprint paper: yellowed, a fold across the middle, a border ruled in ink
-			draw_rect(Rect2(Vector2.ZERO, vs), Color(0.8, 0.79, 0.7))
-			draw_line(Vector2(0, vs.y * 0.5), Vector2(vs.x, vs.y * 0.5), Color(0.6, 0.58, 0.5, 0.5), 3.0)
-			draw_line(Vector2(vs.x * 0.5, 0), Vector2(vs.x * 0.5, vs.y), Color(0.6, 0.58, 0.5, 0.35), 2.0)
-			pw = minf(vs.x - 70.0, (vs.y - 120.0) / 1.5)
-			ph = pw * 1.5
-			r = Rect2(Vector2((vs.x - pw) * 0.5, 62.0), Vector2(pw, ph))
-			draw_rect(Rect2(Vector2(10, 10), vs - Vector2(20, 20)), Color(0.15, 0.2, 0.35, 0.8), false, 3.0)
-		else:
-			draw_rect(r.grow(14), Color(0.78, 0.8, 0.74, 0.94))
-			draw_rect(r.grow(14), Color(0.15, 0.2, 0.35, 0.9), false, 2.0)
+		var r := Rect2(Vector2(30, 34), Vector2(vs.x - 60, vs.y - 34 - 222))
+		# an old print: yellowed, folded in four, a ruled border with the wide binding edge
+		draw_rect(Rect2(Vector2.ZERO, vs), PAPER)
+		for k: float in [0.0, 5.0]:
+			var fold := Color(0.58, 0.56, 0.48, 0.45) if k == 0.0 else Color(0.9, 0.89, 0.8, 0.5)
+			draw_line(Vector2(0, vs.y * 0.5 + k), Vector2(vs.x, vs.y * 0.5 + k), fold, 4.0)
+			draw_line(Vector2(vs.x * 0.5 + k, 0), Vector2(vs.x * 0.5 + k, vs.y), fold, 3.0)
+		draw_rect(Rect2(Vector2(24, 24), vs - Vector2(48, 48)), INK, false, 3.4)
+		draw_rect(Rect2(Vector2(12, 12), vs - Vector2(24, 24)), Color(INK, 0.5), false, 1.2)
 		# plan coordinates: Godot x in [-6, 6], z in [-18, 0]. The drawing turns with you, the way
 		# you'd hold a map (where you face is up), and the whole floor always fits on the sheet:
-		# the scale is worked out from the turned outline, so nothing is ever cut off.
+		# the scale is worked out from the turned outline, so nothing is ever cut off. The title
+		# block, the area table and the stamps belong to the sheet and stay put.
 		var pp: Vector3 = p.global_position
 		var fwd: Vector3 = -p.global_transform.basis.z
 		var dir := Vector2(fwd.x, fwd.z).normalized()
-		var th := -PI * 0.5 - atan2(-dir.y, dir.x)
+		var th := -PI * 0.5 - atan2(dir.y, dir.x)
 		var lo := Vector2(INF, INF)
 		var hi := Vector2(-INF, -INF)
-		for corner: Vector2 in [Vector2(-6.4, 0.6), Vector2(6.4, 0.6), Vector2(6.4, -18.4), Vector2(-6.4, -18.4)]:
-			var q := Vector2(corner.x - 0.0, -(corner.y + 9.0)).rotated(th)
+		# (with room round the building for the grid's bubbles and the dimension strings)
+		for corner: Vector2 in [Vector2(-7.0, 2.7), Vector2(7.7, 2.7), Vector2(7.7, -18.5), Vector2(-7.0, -18.5)]:
+			var q := Vector2(corner.x, corner.y + 9.0).rotated(th)
 			lo = lo.min(q)
 			hi = hi.max(q)
-		var s := minf(r.size.x / (hi.x - lo.x), r.size.y / (hi.y - lo.y))
-		var centre := r.get_center() - (lo + hi) * 0.5 * s
-		var to_screen := func(v: Vector2) -> Vector2:
-			return centre + (Vector2(v.x, -(v.y + 9.0)) * s).rotated(th)
-		var ink := Color(0.1, 0.16, 0.42, 0.95)
-		for seg in b.plan_for(f):
-			var c2: Array = _clip(to_screen.call(seg[1]), to_screen.call(seg[2]), r)
-			if not c2.is_empty():
-				draw_line(c2[0], c2[1], ink, 4.0 if in_hand else 2.0)
-		# stairs hatch
-		var k := 0.0
-		while k <= 1.0:
-			var zz := lerpf(-4.0, -7.0, k)
-			var c3: Array = _clip(to_screen.call(Vector2(-1.5, zz)), to_screen.call(Vector2(1.5, zz)), r)
-			if not c3.is_empty():
-				draw_line(c3[0], c3[1], Color(ink, 0.35), 1.0)
-			k += 0.1
+		_s = minf(r.size.x / (hi.x - lo.x), r.size.y / (hi.y - lo.y))
+		_th = th
+		_centre = r.get_center() - (lo + hi) * 0.5 * _s
+		var s := _s
+		var ink := INK
+		if f >= b.floors:
+			_axes(false)
+			_walls(b.plan_for(f))
+			_word(560, 0, "樓梯間", 22)
+			_word(900, -380, "屋頂平臺", 26)
+			_word(900, 380, "屋頂平臺", 26)
+			_word(1300, 0, "天井", 20)
+			_stairs(false, true)
+		elif f <= 0:
+			_axes(true)
+			_ground(b.plan_for(0))
+		else:
+			_axes(false)
+			_storey(b.plan_for(f))
 		# marked walls
 		for a in b.anomalies:
 			if a.marked and a.floor == f:
 				var c: Vector3 = a.center
-				var q: Vector2 = to_screen.call(Vector2(c.x, c.z))
-				if r.has_point(q):
-					draw_line(q + Vector2(-7, -7), q + Vector2(7, 7), Color(0.85, 0.05, 0.05), 3.0)
-					draw_line(q + Vector2(-7, 7), q + Vector2(7, -7), Color(0.85, 0.05, 0.05), 3.0)
+				var q := _at(Vector2(c.x, c.z))
+				draw_line(q + Vector2(-10, -10), q + Vector2(10, 10), Color(0.85, 0.05, 0.05), 4.0, true)
+				draw_line(q + Vector2(-10, 10), q + Vector2(10, -10), Color(0.85, 0.05, 0.05), 4.0, true)
 		# someone drew a figure on the drawing, in red: 待拆
 		if b.eggs:
 			var mk: Dictionary = b.eggs.plan_mark_for(f)
-			if not mk.is_empty() and r.has_point(to_screen.call(mk.pos)):
-				_red_figure(to_screen.call(mk.pos), s)
+			if not mk.is_empty() and r.has_point(_at(mk.pos)):
+				_red_figure(_at(mk.pos), s * 1.15)
 		# you: a red arrow where you stand, always pointing up the sheet
-		var me: Vector2 = to_screen.call(Vector2(pp.x, pp.z))
+		var me := _at(Vector2(pp.x, pp.z))
 		var red := Color(0.85, 0.1, 0.05)
-		draw_colored_polygon(PackedVector2Array([me + Vector2(0, -16), me + Vector2(10, 10), me + Vector2(0, 4), me + Vector2(-10, 10)]), red)
-		# which way the street is, in the corner
-		var st_a: Vector2 = to_screen.call(Vector2(0.0, 10.0))
-		var st_b: Vector2 = to_screen.call(Vector2(0.0, 0.0))
-		var st_dir := (st_a - st_b).normalized()
-		var cc := r.position + Vector2(r.size.x - 34, 34)
-		draw_arc(cc, 24, 0, TAU, 28, Color(ink, 0.6), 2.0)
-		draw_line(cc, cc + st_dir * 20.0, ink, 3.0)
-		draw_string(get_theme_default_font(), cc + st_dir * 20.0 + Vector2(-9, 8) + st_dir * 14.0, "街", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, ink)
-		var font := get_theme_default_font()
-		var label := "建造執照附圖　民國六十六年　%s" % ("屋頂層" if f >= b.floors else "第%d層平面" % (f + 1))
-		var fs := 26 if in_hand else 18
-		draw_string(font, r.position + Vector2(0, -22), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
-		draw_string(font, r.position + Vector2(0, r.size.y + 30), "前：永泰街　（圖隨你轉，箭頭是你面對的方向）", HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 6, Color(ink, 0.7))
-		draw_rect(r, Color(ink, 0.5), false, 2.0)
+		draw_colored_polygon(PackedVector2Array([me + Vector2(0, -24), me + Vector2(15, 15), me + Vector2(0, 6), me + Vector2(-15, 15)]), red)
+		_title_block(b, f, Rect2(24, vs.y - 214, vs.x - 48, 190))
 
-	## Cut the segment a-b to the rectangle (Liang-Barsky); [] when it lies outside.
-	func _clip(a: Vector2, b2: Vector2, r: Rect2) -> Array:
-		var t0 := 0.0
-		var t1 := 1.0
-		var d := b2 - a
-		var ps := [-d.x, d.x, -d.y, d.y]
-		var qs := [a.x - r.position.x, r.end.x - a.x, a.y - r.position.y, r.end.y - a.y]
+	const INK := Color(0.09, 0.15, 0.42, 0.96)
+	const PAPER := Color(0.8, 0.79, 0.7)
+	var _s := 40.0
+	var _th := 0.0
+	var _centre := Vector2.ZERO
+
+	## Godot (x, z) on the sheet.
+	func _at(v: Vector2) -> Vector2:
+		return _centre + (Vector2(v.x, v.y + 9.0) * _s).rotated(_th)
+
+	## Plan centimetres (x into the building from the street, y to its right) on the sheet.
+	func _c(x: float, y: float) -> Vector2:
+		return _at(Vector2(y * 0.01, -x * 0.01))
+
+	func _ln(x0: float, y0: float, x1: float, y1: float, w: float = 1.6, a: float = 1.0) -> void:
+		draw_line(_c(x0, y0), _c(x1, y1), Color(INK, INK.a * a), w, true)
+
+	## 點鏈線 (long, dot, long): centre lines and boundaries.
+	func _chain(x0: float, y0: float, x1: float, y1: float, w: float = 1.2, a: float = 0.55) -> void:
+		var p0 := _c(x0, y0)
+		var p1 := _c(x1, y1)
+		var n := p0.distance_to(p1)
+		var u := (p1 - p0) / maxf(n, 0.001)
+		var at := 0.0
+		while at < n:
+			draw_line(p0 + u * at, p0 + u * minf(at + 20.0, n), Color(INK, a), w, true)
+			if at + 27.0 < n:
+				draw_line(p0 + u * (at + 25.0), p0 + u * (at + 28.0), Color(INK, a), w, true)
+			at += 33.0
+
+	func _dash(x0: float, y0: float, x1: float, y1: float, w: float = 1.4) -> void:
+		draw_dashed_line(_c(x0, y0), _c(x1, y1), INK, w, 9.0, true, true)
+
+	## A word standing upright on the sheet, on a patch of clear paper.
+	func _word(x: float, y: float, t: String, fs: int, col: Color = INK) -> void:
+		_text(_c(x, y), t, fs, col, 0.0, true)
+
+	func _text(at: Vector2, t: String, fs: int, col: Color, turn: float = 0.0, clear: bool = false) -> void:
+		var font := get_theme_default_font()
+		var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		draw_set_transform(at, turn)
+		if clear:
+			draw_rect(Rect2(-w * 0.5 - 3, -fs * 0.55, w + 6, fs * 1.1), Color(PAPER, 0.85))
+		draw_string(font, Vector2(-w * 0.5, fs * 0.37), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+		draw_set_transform(Vector2.ZERO)
+
+	## Walls as they are drawn on a permit drawing: two lines, the thickness between them hatched.
+	func _walls(segs: Array) -> void:
+		var w := maxf(_s * 0.17, 6.0)
+		for sg in segs:
+			var a := _at(sg[1])
+			var c := _at(sg[2])
+			var u := (c - a).normalized() * 1.0
+			draw_line(a - u, c + u, INK, w)
+		for sg in segs:
+			var a := _at(sg[1])
+			var c := _at(sg[2])
+			var u := (c - a).normalized()
+			draw_line(a + u * 0.6, c - u * 0.6, Color(0.55, 0.58, 0.64), w - 3.6)
+
+	func _bubble(x: float, y: float, t: String) -> void:
+		var c := _c(x, y)
+		draw_circle(c, 14.0, PAPER)
+		draw_arc(c, 14.0, 0, TAU, 28, INK, 1.8, true)
+		_text(c, t, 17, INK)
+
+	## The column grid and the dimension strings (公分), along one side and across the front.
+	func _axes(street: bool) -> void:
+		var xs := [0, 300, 606, 1006, 1256, 1506, 1800]
+		var ys := [-600, -150, 150, 600]
+		for i in xs.size():
+			_chain(xs[i], -645, xs[i], 640)
+			_bubble(xs[i], -665, str(i + 1))
+		for i in ys.size():
+			_chain(-60, ys[i], 1815, ys[i])
+			_bubble(-175, ys[i], "ABCD"[i])
+		for i in xs.size() - 1:
+			_dim(xs[i], 672, xs[i + 1], 672, str(xs[i + 1] - xs[i]))
+		_dim(0, 735, 1800, 735, "1800")
+		for i in 3:
+			_dim(-95, ys[i], -95, ys[i + 1], str(ys[i + 1] - ys[i]))
+		if not street:
+			_word(-225, 0, "永泰街側", 17)
+
+	func _dim(x0: float, y0: float, x1: float, y1: float, t: String) -> void:
+		var a := _c(x0, y0)
+		var c := _c(x1, y1)
+		draw_line(a, c, Color(INK, 0.8), 1.3, true)
+		var tick := Vector2(7, -7).rotated((c - a).angle())
+		for e: Vector2 in [a, c]:
+			draw_line(e - tick, e + tick, INK, 2.0, true)
+		var ang := (c - a).angle()
+		if absf(wrapf(ang, -PI, PI)) > PI * 0.5 + 0.01:
+			ang += PI
+		_text((a + c) * 0.5, t, 17, INK, ang, true)
+
+	## A door: the leaf standing open and the quarter circle it sweeps.
+	func _door(hx: float, hy: float, along: Vector2, into: Vector2, w: float) -> void:
+		var h := _c(hx, hy)
+		var leaf := _c(hx + into.x * w, hy + into.y * w)
+		var shut := _c(hx + along.x * w, hy + along.y * w)
+		draw_line(h, leaf, INK, 2.4, true)
+		var a0 := (leaf - h).angle()
+		var a1 := a0 + wrapf((shut - h).angle() - a0, -PI, PI)
+		draw_arc(h, h.distance_to(leaf), a0, a1, 14, Color(INK, 0.75), 1.3, true)
+
+	## A window in a wall: three thin lines across the opening.
+	func _window(x0: float, y0: float, x1: float, y1: float) -> void:
+		var n := Vector2(y1 - y0, x1 - x0).normalized() * 6.0
+		for k: float in [-1.0, 0.0, 1.0]:
+			_ln(x0 + n.x * k, y0 + n.y * k, x1 + n.x * k, y1 + n.y * k, 1.4)
+
+	func _stairs(up: bool, down: bool) -> void:
+		for i in 11:
+			_ln(400 + 30 * i, -142, 400 + 30 * i, -8, 1.2, 0.85)
+			_ln(400 + 30 * i, 8, 400 + 30 * i, 142, 1.2, 0.85)
+		for y: float in [-8.0, 8.0]:
+			_ln(400, y, 700, y, 1.4)
+		if up:
+			_arrow([Vector2(385, -75), Vector2(750, -75), Vector2(750, 75), Vector2(430, 75)])
+			_word(372, -75, "上", 19)
+			# the break line: the flight is cut here, a metre and a half up
+			_ln(560, -142, 600, -80, 1.8)
+			_ln(600, -80, 575, -68, 1.8)
+			_ln(575, -68, 615, -8, 1.8)
+		if down:
+			_word(372, 75, "下", 19)
+
+	func _arrow(pts: Array) -> void:
+		for i in pts.size() - 1:
+			_ln(pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y, 1.8)
+		var e := _c(pts[-1].x, pts[-1].y)
+		var d := (e - _c(pts[-2].x, pts[-2].y)).normalized()
+		draw_colored_polygon(PackedVector2Array([e, e - d * 13 + d.orthogonal() * 5, e - d * 13 - d.orthogonal() * 5]), INK)
+
+	## 壹層: the arcade with its columns, the building line and the street, two shops behind roller
+	## shutters, the stair hall between them.
+	func _ground(segs: Array) -> void:
+		# the street
+		_chain(0, -640, 0, 640, 2.4, 0.9)
+		_ln(-60, -620, -60, 620, 1.2, 0.7)
+		_word(-28, -470, "建築線", 17)
+		_word(-235, 0, "永泰街　八公尺計畫道路", 18)
+		_walls(segs)
+		# what is not a wall you can measure but is on every ground floor plan: the shells
+		var shells: Array = []
+		for y: float in [-594.0, 594.0]:
+			shells.append([0, Vector2(y * 0.01, -3.0), Vector2(y * 0.01, -17.94)])
+			shells.append([0, Vector2(y * 0.01, -17.94), Vector2(signf(y) * 1.5, -17.94)])
+			shells.append([0, Vector2(signf(y) * 1.56, -8.12), Vector2(signf(y) * 1.56, -17.94)])
+			shells.append([0, Vector2(signf(y) * 1.56, -14.0), Vector2(signf(y) * 3.0, -14.0)])
+			shells.append([0, Vector2(signf(y) * 3.8, -14.0), Vector2(y * 0.01, -14.0)])
+			shells.append([0, Vector2(signf(y) * 4.2, -14.0), Vector2(signf(y) * 4.2, -17.94)])
+		_walls(shells)
+		for sd: float in [-1.0, 1.0]:
+			# 柱: 50 x 50, solid
+			for y: float in [150.0, 575.0]:
+				for x: float in [25.0, 303.0]:
+					var pts := PackedVector2Array()
+					for q: Vector2 in [Vector2(-25, -25), Vector2(25, -25), Vector2(25, 25), Vector2(-25, 25)]:
+						pts.append(_c(x + q.x * (1.0 if x < 100.0 else 0.6), sd * y + q.y * (1.0 if x < 100.0 else 0.6)))
+					draw_colored_polygon(pts, INK)
+			_dash(300, sd * 175, 300, sd * 560, 2.0)
+			_dash(309, sd * 175, 309, sd * 560, 1.2)
+			_word(335, sd * 440, "鐵捲門", 16)
+			_door(1400, sd * 300, Vector2(0, sd), Vector2(-1, 0), 80)
+			# 廁所: a squat pan and a basin
+			_oval(1600, sd * 510, 30, 14)
+			_oval(1740, sd * 560, 14, 20)
+			_word(1690, sd * 480, "廁所", 18)
+			_word(1600, sd * 285, "倉庫", 20)
+			_word(860, sd * 375, "店舖", 28)
+			_word(940, sd * 375, "機車行" if sd > 0.0 else "", 18)
+			_word(150, sd * 375, "騎樓", 26)
+		_word(150, 0, "騎樓", 22)
+		# 化糞池 under the back yard, dashed because it is under the floor
+		for e: Array in [[1000, -100, 1000, 100], [1240, -100, 1240, 100], [1000, -100, 1240, -100], [1000, 100, 1240, 100], [1120, -100, 1120, 100]]:
+			_dash(e[0], e[1], e[2], e[3])
+		_word(1080, 0, "化糞池", 17)
+		_word(1500, 0, "後天井", 22)
+		_stairs(true, false)
+		_word(330, 20, "樓梯間", 18)
+		# the meters by the door, the letter boxes on the stairwell wall
+		_box(279, -147, 288, -113)
+		_word(248, -205, "電表", 16)
+		_box(450, 122, 610, 146)
+		_word(530, 215, "信箱", 16)
+
+	func _box(x0: float, y0: float, x1: float, y1: float) -> void:
+		_ln(x0, y0, x1, y0); _ln(x1, y0, x1, y1); _ln(x1, y1, x0, y1); _ln(x0, y1, x0, y0)
+
+	func _oval(x: float, y: float, rx: float, ry: float) -> void:
+		var pts := PackedVector2Array()
+		for i in 21:
+			pts.append(_c(x + cos(TAU * i / 20.0) * rx, y + sin(TAU * i / 20.0) * ry))
+		draw_polyline(pts, INK, 1.6, true)
+
+	## A floor of two flats.
+	func _storey(segs: Array) -> void:
+		_walls(segs)
+		_stairs(true, true)
+		_word(350, 0, "樓梯間", 18)
+		_word(145, 0, "天井", 20)
+		_word(1300, 0, "天井", 20)
+		_window(294, -90, 294, 90)
+		for sd: float in [-1.0, 1.0]:
+			_window(8, sd * 230, 8, sd * 530)
+			_window(1792, sd * 350, 1792, sd * 530)
+			for w: Array in [[80, 220], [1060, 1140], [1300, 1440], [1600, 1700]]:
+				_window(w[0], sd * 156, w[1], sd * 156)
+			_door(310, sd * 158, Vector2(1, 0), Vector2(0, sd), 80)
+			for x: float in [612.0, 1012.0, 1262.0, 1512.0]:
+				_door(x + 30, sd * 276, Vector2(1, 0), Vector2(0, sd), 80)
+			_word(330, sd * 400, "客廳", 26)
+			_word(850, sd * 440, "臥室", 24)
+			_word(1130, sd * 370, "浴廁", 20)
+			_word(1385, sd * 420, "廚房", 20)
+			_word(1660, sd * 440, "臥室", 24)
+			_word(1180, sd * 215, "走道", 17)
+			# 浴廁 and 廚房 fittings
+			_oval(1215, sd * 500, 24, 16)
+			_box(1020, sd * 440, 1090, sd * 585)
+			_box(1440, sd * 330, 1494, sd * 585)
+			_oval(1467, sd * 520, 17, 24)
+
+	## The frame's foot: who drew it, what it is, the areas, the approval stamp.
+	func _title_block(b, f: int, r: Rect2) -> void:
+		var thin := Color(INK, 0.8)
+		draw_rect(r, PAPER)
+		draw_rect(r, INK, false, 2.6)
+		var name := "屋頂平面圖" if f >= b.floors else ("壹貳參肆伍"[clampi(f, 0, 4)] + "層平面圖")
+		var x1 := r.position.x + r.size.x * 0.36
+		var x2 := r.position.x + r.size.x * 0.73
+		for x: float in [x1, x2]:
+			draw_line(Vector2(x, r.position.y), Vector2(x, r.end.y), thin, 1.6)
+		# 面積計算表
+		var y := r.position.y
+		_text(Vector2((r.position.x + x1) * 0.5, y + 19), "面積計算表（平方公尺）", 18, INK)
+		var rows := [["基地面積", "216.00"], ["壹層面積", "150.36"], ["騎樓面積", "36.00"], ["貳至肆層　每層", "177.72"], ["屋頂突出物", "26.30"]]
+		for i in rows.size():
+			var yy := y + 38 + i * 30.4
+			draw_line(Vector2(r.position.x, yy), Vector2(x1, yy), Color(INK, 0.55), 1.0)
+			draw_string(get_theme_default_font(), Vector2(r.position.x + 12, yy + 22), rows[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK)
+			draw_string(get_theme_default_font(), Vector2(x1 - 92, yy + 22), rows[i][1], HORIZONTAL_ALIGNMENT_RIGHT, 80, 18, INK)
+		# the drawing's own name
+		var mid := (x1 + x2) * 0.5
+		_text(Vector2(mid, y + 22), "建造執照附圖", 20, INK)
+		draw_line(Vector2(x1, y + 40), Vector2(x2, y + 40), thin, 1.2)
+		_text(Vector2(mid, y + 73), name, 36, INK)
+		draw_line(Vector2(x1, y + 104), Vector2(x2, y + 104), thin, 1.2)
+		_text(Vector2(mid, y + 123), "永泰街七十七號　四層公寓新建工程", 16, INK)
+		draw_line(Vector2(x1, y + 140), Vector2(x2, y + 140), thin, 1.2)
+		_text(Vector2(mid - 60, y + 165), "比例 1/100", 19, INK)
+		_text(Vector2(mid + 78, y + 165), "圖號 A-%d" % (clampi(f, 0, 9) + 1), 19, INK)
+		# 核准: the round stamp and the architect's seal, in red, not quite straight
+		var red := Color(0.76, 0.1, 0.08, 0.85)
+		var c := Vector2(x2 + 78, y + 72)
+		draw_arc(c, 54, 0, TAU, 48, red, 3.6, true)
+		draw_arc(c, 47, 0, TAU, 48, red, 1.4, true)
+		_text(c + Vector2(0, -24), "工務局", 18, red, -0.12)
+		_text(c, "66.8.12", 21, red, -0.12)
+		_text(c + Vector2(0, 25), "核　准", 18, red, -0.12)
+		draw_set_transform(Vector2(x2 + 172, y + 74), 0.07)
+		draw_rect(Rect2(-29, -40, 58, 80), red, false, 3.4)
 		for i in 4:
-			var pk: float = ps[i]
-			var qk: float = qs[i]
-			if absf(pk) < 1e-6:
-				if qk < 0.0:
-					return []
-			else:
-				var t := qk / pk
-				if pk < 0.0:
-					t0 = maxf(t0, t)
-				else:
-					t1 = minf(t1, t)
-				if t0 > t1:
-					return []
-		return [a + d * t0, a + d * t1]
+			draw_string(get_theme_default_font(), Vector2(-24 + 26 * (1 - i / 2), -8 + 32 * (i % 2)), "建築師印"[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 23, red)
+		draw_set_transform(Vector2.ZERO)
+		_text(Vector2((x2 + r.end.x) * 0.5, y + 152), "民國六十六年", 18, INK)
+		_text(Vector2((x2 + r.end.x) * 0.5, y + 175), "單位：公分", 15, INK)
 
 
 # ==========================================================================================

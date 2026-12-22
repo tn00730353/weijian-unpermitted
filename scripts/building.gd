@@ -59,7 +59,7 @@ var _near_t := 0.0
 ## The phone and web renderers light each mesh with at most 8 omni lights and drop the rest, so a
 ## room could stay dark under its own lamp while lights two floors away took the slots. Only the 8
 ## that matter most to where you stand stay switched on (dark ones count as nothing).
-const LIGHT_BUDGET := 8
+const LIGHT_BUDGET := 7       # (the eighth is the torch's own light coming back off the wall, player.gd)
 var _lights: Array = []
 var _lights_hooked := false
 var _budget_t := 0.0
@@ -1077,6 +1077,7 @@ func build(is_mobile: bool) -> void:
 	build_roof()
 	world.finalize(self)
 	_build_occluders()
+	_contact_shadows()
 	sound_2d_loop("Ambience", -6.0)
 	scares = preload("res://scripts/scares.gd").new()
 	scares.building = self
@@ -1199,11 +1200,18 @@ func wire(a: Vector3, b: Vector3, sag: float) -> void:
 		world.cyl("Rubber", prev, p, 0.008, 5, 0, false)
 		prev = p
 
+var scooter_nodes: Array = []
+
+## The way a parked scooter faces.
+func scooter_front(n: Node3D) -> Vector3:
+	return Vector3(-n.global_basis.z.x, 0, -n.global_basis.z.z).normalized()
+
 func scooter(x: float, y: float, dir: float) -> void:
 	var X := func(o: float) -> float: return x + o * dir
 	var side_stand := rng.randf() < 0.55
 	var paint := rng.randi() % 7
 	var node := Scooter.place(self, G(x, y, -0.8 if side_stand else 0.0), dir, paint, side_stand)
+	scooter_nodes.append(node)
 	# something to bump into
 	var a := G(X.call(-106), y - 20, 0)
 	var c := G(X.call(62), y + 20, 95)
@@ -2657,7 +2665,33 @@ func _wood_stool(s: int, cx: float, co: float, z0: float, h: float, r: float, wo
 ## A plain wooden chair facing dir (plan x, o).
 ## The red plastic stool every Taiwanese kitchen has: a square seat with a hole in it, four legs
 ## splayed out, a ring of stretchers low down. tipped: knocked over, lying on its side.
+## The stool on its side in 2A, and the same stool standing (folk.gd: it gets up by itself).
+var tipped_stool := {}
+
+func stand_stool() -> void:
+	for k in 2:
+		(tipped_stool.nodes[k] as Node3D).visible = k == 1
+		for b in tipped_stool.bodies[k]:
+			(b as CollisionObject3D).collision_layer = L_WORLD if k == 1 else 0
+
 func _plastic_stool(s: int, sx: float, so: float, z0: float, tipped: bool) -> void:
+	if tipped and tipped_stool.is_empty() and z0 == FH and s == -1:
+		tipped_stool = {"at": G(sx, UY(s, so), z0), "floor": 1, "nodes": [], "bodies": []}
+		var whole := world
+		for k in 2:
+			world = MeshBuilder.new(lib)
+			_plastic_stool(s, sx, so, z0, k == 0)
+			var n := Node3D.new()
+			n.name = "Stool%d" % k
+			add_child(n)
+			tipped_stool.nodes.append(n)
+			tipped_stool.bodies.append(world.finalize(n))
+			n.visible = k == 0
+			if k == 1:
+				for b in tipped_stool.bodies[1]:
+					(b as CollisionObject3D).collision_layer = 0
+		world = whole
+		return
 	if not tipped:
 		urbox("PlasticRed", s, sx - 15, sx + 15, so - 15, so + 15, z0 + 41, z0 + 45, 2.0, L_WORLD)
 		cy("Black", sx, UY(s, so), z0 + 45, sx, UY(s, so), z0 + 45.3, 2.6, 0, null, 12)   # the grip hole
@@ -3804,6 +3838,8 @@ func _process(dt: float) -> void:
 	if not _cast_gathered and player != null and is_inside_tree():
 		_cast_gathered = true
 		_gather_casters()
+	if cull_far and player != null and is_inside_tree():
+		_cull_floors(dt)
 	_update_casters()
 	if mobile and player != null and light_budget_on:
 		_budget_t -= dt
@@ -3818,6 +3854,59 @@ func _process(dt: float) -> void:
 	if finished and dawn < 1.0 and not dawn_hold:
 		dawn = minf(1.0, dawn + dt * dawn_rate)
 	_ambient_events(dt)
+
+## The soft dark a piece of furniture leaves on the floor under and round it, where the room's light
+## cannot get in. Without it a sofa or a cabinet looked set down on top of the picture. One soft
+## picture, one draw per floor and side: nothing for a phone to do.
+var contact: Array = []        # the MultiMeshInstance3D of each floor and side
+
+func _contact_shadows() -> void:
+	var n := 64
+	var img := Image.create(n, n, true, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var q := Vector2(absf((x + 0.5) / n - 0.5), absf((y + 0.5) / n - 0.5)) * 2.0
+			var d := Vector2(maxf(q.x - 0.62, 0.0), maxf(q.y - 0.62, 0.0)).length() / 0.38
+			img.set_pixel(x, y, Color(0, 0, 0, 0.62 * pow(clampf(1.0 - d, 0.0, 1.0), 1.7)))
+	img.generate_mipmaps()
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.disable_receive_shadows = true
+	m.render_priority = -1
+	var qm := PlaneMesh.new()
+	qm.size = Vector2.ONE
+	qm.material = m
+	var lots := {}
+	for it: Dictionary in things.items:
+		var bb: AABB = it.bb
+		var f := floor_at(bb.position.y + 0.2)
+		var low := bb.position.y + 0.02 - f * FH * 0.01      # (things.gd grows its boxes by 2 cm)
+		if absf(low) > 0.045 or bb.size.y < 0.3 or bb.size.x < 0.24 or bb.size.z < 0.24:
+			continue
+		if bb.size.x > 3.2 or bb.size.z > 3.2 or things.KINDS[it.name][1] == "lift":
+			continue
+		var c := bb.get_center()
+		var key := Vector2i(f, _side_at(c))
+		var size := Vector3(bb.size.x + 0.1, 1.0, bb.size.z + 0.1) + Vector3(0.12, 0, 0.12)
+		if not lots.has(key):
+			lots[key] = []
+		(lots[key] as Array).append(Transform3D(Basis.from_scale(size), Vector3(c.x, f * FH * 0.01 + 0.006 + 0.0004 * ((lots[key] as Array).size() % 9), c.z)))
+	for key: Vector2i in lots:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = qm
+		mm.instance_count = (lots[key] as Array).size()
+		for i in mm.instance_count:
+			mm.set_instance_transform(i, lots[key][i])
+		var mi := MultiMeshInstance3D.new()
+		mi.name = "Contact_%d_%d" % [key.x, key.y]
+		mi.multimesh = mm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		add_child(mi)
+		contact.append(mi)
 
 ## 極致 (the phone's top quality, a choice in 設定): the placed models cast shadows too and one more
 ## lamp near you gets its shadow. Heavier on the GPU, so it is not the default on a phone.
@@ -3954,6 +4043,41 @@ func _update_casters() -> void:
 			c[4] = on
 			(c[0] as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
+## A browser's engine has no occlusion culling, so it drew the furniture of all five floors through
+## the slabs. There, the things standing on other floors are left out of the picture altogether
+## (by layer, so whatever else shows or hides them is not disturbed).
+var cull_far := OS.has_feature("web")
+var _far: Array = []           # [instance, floor, distance from the street in cm, its layers]
+var _far_f := Vector2i(-9, -9)
+var _far_t := 0.0
+
+func _cull_floors(dt: float) -> void:
+	_far_t -= dt
+	if _far_t > 0.0:
+		return
+	_far_t = 0.15
+	if _far.is_empty():
+		for e in placed_props:
+			var n = e.node
+			if n == null or not is_instance_valid(n):
+				continue
+			var bb: AABB = e.bb
+			for g in (n as Node).find_children("*", "GeometryInstance3D", true, false) + ([n] if n is GeometryInstance3D else []):
+				_far.append([g, floor_at(bb.position.y + 0.1), -bb.end.z * 100.0, (g as GeometryInstance3D).layers])
+	# both floors while you are between them on the stairs
+	var y := player.global_position.y
+	var at := Vector2i(floor_at(y - 0.2), floor_at(y + 1.9))
+	if at == _far_f:
+		return
+	_far_f = at
+	for c: Array in _far:
+		if not is_instance_valid(c[0]):
+			continue
+		var on: bool = c[1] >= at.x and c[1] <= at.y
+		on = on or (at.x <= 0 and c[2] < 200.0)           # the balconies, from the street
+		on = on or (at.y >= floors and c[1] >= floors)
+		(c[0] as GeometryInstance3D).layers = c[3] if on else 0
+
 func set_ultra(on: bool) -> void:
 	_cast_gathered = false
 	_ultra_props(on)
@@ -3970,8 +4094,10 @@ func _ultra_props(on: bool) -> void:
 		var n = e.node
 		if n == null or not is_instance_valid(n):
 			continue
+		# the furniture always casts, the small things only here
+		var cast: bool = on or (e.bb as AABB).size.length() >= 0.8
 		for g in (n as Node).find_children("*", "GeometryInstance3D", true, false):
-			(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_near_t = 0.0
 
 func _on_node_added(n: Node) -> void:
@@ -3987,7 +4113,7 @@ func _update_light_budget(at: Vector3) -> void:
 	var live: Array = []
 	var me := floor_at(at.y + 0.3)
 	for l in _lights:
-		if not is_instance_valid(l) or not (l as Node).is_inside_tree():
+		if not is_instance_valid(l) or not (l as Node).is_inside_tree() or l.has_meta("free"):
 			continue
 		live.append(l)
 		var o: OmniLight3D = l

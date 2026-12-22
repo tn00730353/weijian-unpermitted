@@ -109,7 +109,7 @@ func _ready() -> void:
 	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
 	flash = SpotLight3D.new()
-	flash.position = Vector3(0.18, -0.16, -0.05)
+	flash.position = Vector3(0.13, -0.11, -0.05)
 	flash.light_color = Color(1.0, 0.93, 0.8)
 	flash.light_energy = _flash_e
 	flash.spot_range = 20.0
@@ -125,8 +125,24 @@ func _ready() -> void:
 	flash.shadow_enabled = true
 	flash.shadow_bias = 0.04
 	flash.light_volumetric_fog_energy = 2.5
-	flash.light_size = 0.02
+	flash.light_size = 0.0 if mobile else 0.03
+	# the light that comes back off the walls reaches into the shadows: a pitch-black, knife-edged
+	# one stood behind every chair like a second chair cut out of black card
+	flash.shadow_opacity = 0.7
+	flash.shadow_blur = 1.4
 	cam.add_child(flash)
+	# what the lit wall or floor throws back into the room (no shadow of its own)
+	bounce = OmniLight3D.new()
+	bounce.light_color = Color(1.0, 0.9, 0.76)
+	bounce.light_energy = 0.0
+	bounce.light_specular = 0.0
+	bounce.omni_range = 5.5
+	bounce.omni_attenuation = 1.0
+	bounce.shadow_enabled = false
+	bounce.light_volumetric_fog_energy = 0.0
+	bounce.top_level = true
+	bounce.set_meta("free", true)      # not one of the building's lamps
+	add_child(bounce)
 
 	hands = preload("res://scripts/hands.gd").new()
 	hands.player = self
@@ -294,7 +310,8 @@ func _thing(h: Dictionary) -> Dictionary:
 
 const USE_NAMES := {"mailbox": "信箱", "intercom": "對講機", "meter": "水表", "peephole": "門上的貓眼",
 	"newspaper": "舊報紙", "photo": "全家福", "tablet": "神主牌", "roofmirror": "鏡子",
-	"shrine": "擲筊問神", "envelope": "紅包", "save": "稽查日誌（存檔）", "tv": "電視"}
+	"shrine": "擲筊問神", "envelope": "紅包", "save": "稽查日誌（存檔）", "tv": "電視",
+	"charms": "門上的符", "wallclock": "掛鐘", "rice": "地上那碗飯"}
 
 ## What 互動 would do with what is in front of you, for the hint under the crosshair ("" if nothing).
 func use_hint() -> String:
@@ -578,9 +595,9 @@ func set_beam(projector: bool) -> void:
 		_flash_e = FLASH_E
 	else:
 		flash.light_projector = null
-		flash.spot_angle = 34.0
-		flash.spot_angle_attenuation = 0.5
-		_flash_e = FLASH_E * 1.15
+		flash.spot_angle = 43.0
+		flash.spot_angle_attenuation = 1.8     # falls off to nothing: no hard disc on the wall
+		_flash_e = FLASH_E * 1.5
 
 ## The torch's beam as the projector picture: brightness across the cone, 0 at the middle and 1 at
 ## the rim of spot_angle. A bright middle to about a third, a faint bright ring where the reflector focuses,
@@ -603,6 +620,29 @@ static func _beam_tex() -> ImageTexture:
 # flashlight + rangefinder
 # ------------------------------------------------------------------------------------------
 
+var bounce: OmniLight3D
+var _bounce_t := 0.0
+var _bounce_d := 3.0
+var _flash_near := 1.0
+
+func _update_bounce(dt: float) -> void:
+	bounce.visible = flash.visible
+	if not flash.visible:
+		return
+	var from := cam.global_position
+	var dir := -cam.global_basis.z
+	_bounce_t -= dt
+	if _bounce_t <= 0.0 and is_inside_tree():
+		_bounce_t = 0.1
+		var q := PhysicsRayQueryParameters3D.create(from, from + dir * 9.0)
+		q.exclude = [get_rid()]
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		_bounce_d = from.distance_to(hit.position) if not hit.is_empty() else 9.0
+	var at := from + dir * clampf(_bounce_d - 0.7, 0.25, 0.3 + _bounce_d * 0.6)
+	bounce.global_position = at if bounce.light_energy <= 0.0 else bounce.global_position.lerp(at, minf(1.0, dt * 9.0))
+	# strongest a step or two away; far off, the light is spread too thin to come back
+	bounce.light_energy = flash.light_energy * (0.095 if mobile else 0.07) * (1.0 - smoothstep(4.0, 9.0, _bounce_d))
+
 func _update_tools(dt: float) -> void:
 	# flashlight: brown-outs when the resident is close
 	var e := _flash_e if flashlight_on else 0.0
@@ -619,8 +659,11 @@ func _update_tools(dt: float) -> void:
 	if _flash_out > 0.0:
 		_flash_out -= dt
 		e *= 0.03 if _flash_out > 0.15 else 0.5
-	flash.light_energy = lerpf(flash.light_energy, e, minf(1.0, dt * 14.0))
+	# up close the eye stops down: a wall an arm away was burnt out to white
+	_flash_near = lerpf(_flash_near, lerpf(0.36, 1.0, smoothstep(0.5, 3.6, _bounce_d)), minf(1.0, dt * 5.0))
+	flash.light_energy = lerpf(flash.light_energy, e * _flash_near, minf(1.0, dt * 14.0))
 	flash.visible = flash.light_energy > 0.02
+	_update_bounce(dt)
 
 	ranging = Input.is_action_pressed("range") or (hud != null and hud.touch_range)
 	range_info = {}

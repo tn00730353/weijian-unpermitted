@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://viut288jv37u"
-path="res://.godot/imported/T_TV_1.png-c0511febdb48f242c4b8533bb72f2c0e.ctex"
+uid="uid://de8v0kkgmsy6g"
+path="res://.godot/imported/T_TV_4.jpg-ad26bb4daeed312c41a52e43603c9986.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://textures/T_TV_1.png"
-dest_files=["res://.godot/imported/T_TV_1.png-c0511febdb48f242c4b8533bb72f2c0e.ctex"]
+source_file="res://textures/T_TV_4.jpg"
+dest_files=["res://.godot/imported/T_TV_4.jpg-ad26bb4daeed312c41a52e43603c9986.ctex"]
 
 [params]
 

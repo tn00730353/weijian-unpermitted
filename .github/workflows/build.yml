@@ -144,7 +144,7 @@ jobs:
 
       - name: Play every ending through (easter eggs, 3 bad endings, the normal and the true ending)
         run: |
-          for r in be1 be2 be3 ne te tv; do
+          for r in be1 be2 be3 ne te tv folk; do
             echo "== route $r"
             timeout 600 ~/godot/godot --headless --path . --script res://tests/eggs_test.gd -- --route $r
           done
@@ -210,10 +210,11 @@ jobs:
           TAG="build-${GITHUB_RUN_NUMBER}"
           ASSETS="build/Weijian.apk build/Weijian-macOS.zip"
           [ -f build/shots.zip ] && ASSETS="$ASSETS build/shots.zip"
+          cp tv-credits.txt build/tv-credits.txt && ASSETS="$ASSETS build/tv-credits.txt"
           [ -f audio/real/credits.txt ] && cp audio/real/credits.txt build/sound-credits.txt && ASSETS="$ASSETS build/sound-credits.txt"
           gh release create "$TAG" $ASSETS \
             --title "違建 第 ${GITHUB_RUN_NUMBER} 版" \
-            --notes "自動打包：Android APK（arm64）和 Mac 版（Apple Silicon 與 Intel）。主任、旁白、無線電的華語語音由 Fish Audio 公開庫的台灣腔聲音念出，並用 Paraformer 語音辨識挑出最清楚的一次；住戶、新娘的台語台詞由 Fish Audio 跟著 MMS Min Nan（Meta，CC BY-NC 4.0，非商業）的台語示範音念出；場景材質與家具模型來自 Poly Haven（CC0）；手部模型來自 WebXR Input Profiles（MIT）；鏡中主角和大部分遺照人物是 Microsoft Rocketbox 角色庫的真人模型（MIT），另一位遺照人物以 MakeHuman 真人人體模型（CC0）製作；紅衣女是 Rocketbox 的 Female_Adult_11（MIT）重新上色；真實錄音音效來自 Kenney（CC0）與維基共享資源，作者與授權見 sound-credits.txt。安裝方式見 README。" \
+            --notes "自動打包：Android APK（arm64）和 Mac 版（Apple Silicon 與 Intel）。主任、旁白、無線電的華語語音由 Fish Audio 公開庫的台灣腔聲音念出，並用 Paraformer 語音辨識挑出最清楚的一次；住戶、新娘的台語台詞由 Fish Audio 跟著 MMS Min Nan（Meta，CC BY-NC 4.0，非商業）的台語示範音念出；場景材質與家具模型來自 Poly Haven（CC0）；手部模型來自 WebXR Input Profiles（MIT）；鏡中主角和大部分遺照人物是 Microsoft Rocketbox 角色庫的真人模型（MIT），另一位遺照人物以 MakeHuman 真人人體模型（CC0）製作；紅衣女是 Rocketbox 的 Female_Adult_11（MIT）重新上色；電視畫面是 Flickr 上的真實照片（CC BY 2.0，臉部已打馬賽克），作者見 tv-credits.txt；真實錄音音效來自 Kenney（CC0）與維基共享資源，作者與授權見 sound-credits.txt。安裝方式見 README。" \
             --latest
 
       # --- the same game in a browser: lighter textures, then the Web export, cut into parts ---

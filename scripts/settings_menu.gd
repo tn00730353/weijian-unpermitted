@@ -252,7 +252,7 @@ func _update_load() -> void:
 	if _load_label == null:
 		return
 	var d: Dictionary = Device.find(settings.mobile)
-	var l: float = Device.load_of(settings.v, d.tier, settings.mobile)
+	var l: float = Device.load_of(settings.drawn(), d.tier, settings.mobile)
 	var w: Array = Device.load_word(l)
 	var name_: String = d.chip
 	if d.gpu != "" and d.gpu != d.chip:
@@ -284,6 +284,9 @@ func _build_rows() -> void:
 	_slider("scale", "解析度", 0.5, 1.0, 0.05, _pct)
 	_toggle("dyn", "穩定幀率")
 	_note("幀數掉下來時，把 3D 畫面暫時縮小一點（最多到八成），順了再變回來。關掉就固定在上面的解析度。")
+	if settings.metalfx() > 0:
+		_toggle("metalfx", "MetalFX 升頻")
+		_note("Apple 晶片專用：先畫少一點的點，再由 MetalFX 補成螢幕的完整解析度，特效都保留。關掉就每一點都直接畫，最吃效能。")
 	if m and not settings.web:
 		_choice("aa", "邊緣平滑", ["自動", "2x", "4x"], [0, 2, 4])
 	_slider("brightness", "亮度", -1.0, 1.0, 0.05, func(x: float) -> String: return "%+d" % roundi(x * 10.0))

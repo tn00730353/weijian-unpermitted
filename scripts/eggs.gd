@@ -33,6 +33,7 @@ var numbers: Array = []        # Label3D per floor landing (index = floor)
 var surfaces: Array = []       # reflective surfaces
 var ui: CanvasLayer
 var _t := 0.0
+var folk: Node3D               # more of them (folk.gd)
 
 # reflection
 var _refl: MeshInstance3D
@@ -128,11 +129,11 @@ var ash_piles := 0
 # ---------------- the CRTs: every flat's set can be switched on ----------------
 const TV_LINES := [
 	"新聞快報：苓雅區一名稽查員夜間勘查失聯。\n新聞上的日期……是明天。",
-	"歌仔戲。台上的人一直背對著觀眾。\n她的後腦勺上，畫著一張臉。",
-	"布袋戲。尪仔吊在半空中晃。\n字幕寫著：三缺一，等你來坐。",
+	"地方戲曲。每個人的臉都打了馬賽克。\n唱到一半，字幕多出一句：「伊佇你後壁。」",
+	"神將遶境的實況轉播。\n字幕寫著：隊伍繞過永泰街。今年也沒有進來。",
 	"家庭代工的廣告：在家輕鬆賺。\n材料那一欄，寫著「頭髮」。",
-	"收播的彩色條紋中間，站著一個穿紅衣服的人。\n「晚安，阿測。」",
-	"監視器畫面，四樓走廊。一個穿背心的人背對鏡頭。\n他身後站著一個長頭髮的女人。……那件背心，是你的。",
+	"收播了。滿天的天燈往上飄，沒有一盞寫著名字。\n字幕慢慢浮出來：「晚安，阿測。」",
+	"監視器畫面，四樓走廊。一個拿手電筒的人背對鏡頭。\n每跳一格，走廊那頭的女人就近一步。……那個人，是你。",
 ]
 var tv_sets: Array = []        # {screen, mat, light, hum, on, seen, ch}
 var tv_all := false
@@ -216,6 +217,11 @@ func _ready() -> void:
 	_build_roof_cavity()
 	_build_city_lights()
 	_build_tvs()
+	folk = preload("res://scripts/folk.gd").new()
+	folk.name = "Folk"
+	folk.building = building
+	folk.eggs = self
+	add_child(folk)
 	_notices = _make_notices()
 	_news = _make_news()
 
@@ -1212,7 +1218,7 @@ func _build_roof_cavity() -> void:
 	_skel = Node3D.new()
 	_skel.name = "Remains"
 	n.add_child(_skel)
-	_skel.position = G(510, 158, rz)
+	_skel.position = G(510, 162 + 6.8, rz)       # the wall behind is at 162
 	_skel.rotation.y = PI * 0.5
 	_build_skeleton(_skel)
 	_skel.visible = false
@@ -1287,83 +1293,39 @@ func _bone(parent: Node3D, a: Vector3, b: Vector3, r: float, m: Material) -> voi
 		_mi(s, m, q, parent)
 
 ## Slid down against the back wall, head bowed, the rangefinder still in both hands.
+## Somebody who sat down against the wall (tools/make_bones.py): bones, stains and what is left of a
+## vest like yours in one mesh, painted per vertex.
 func _build_skeleton(n: Node3D) -> void:
-	var bone := _mat(Color(0.72, 0.68, 0.57), 0.85)
-	var dark := _mat(Color(0.04, 0.035, 0.03), 1.0)
-	# legs
-	for s in [-1.0, 1.0]:
-		var hip := Vector3(s * 0.09, 0.8, -0.01)
-		var knee := Vector3(s * 0.13, 0.43, 0.045)
-		var ankle := Vector3(s * 0.1, 0.07, -0.01)
-		_bone(n, hip, knee, 0.016, bone)
-		_bone(n, knee, ankle, 0.013, bone)
-		var shoe := BoxMesh.new()
-		shoe.size = Vector3(0.09, 0.07, 0.26)
-		_mi(shoe, _mat(Color(0.05, 0.05, 0.05), 0.5), Vector3(s * 0.1, 0.035, 0.02), n)
-		var il := SphereMesh.new()
-		il.radius = 0.065; il.height = 0.11
-		var ilm := _mi(il, bone, Vector3(s * 0.07, 0.86, -0.02), n)
-		ilm.scale = Vector3(1.0, 0.85, 0.45)
-	# spine and ribs
-	for k in 13:
-		var t := k / 12.0
-		var vs := SphereMesh.new()
-		vs.radius = 0.016; vs.height = 0.026; vs.radial_segments = 6; vs.rings = 3
-		_mi(vs, bone, Vector3(0, 0.88 + t * 0.48, -0.045 + sin(t * PI) * 0.01), n)
-	for i in 7:
-		var y := 1.03 + i * 0.036
-		var wdt := 0.12 - absf(i - 3.0) * 0.008
-		for s in [-1.0, 1.0]:
-			var prev := Vector3(s * 0.02, y + 0.02, -0.045)
-			for j in 6:
-				var a := deg_to_rad(-100.0 + j * 34.0)
-				var p := Vector3(s * sin(a + PI * 0.5) * wdt, y - j * 0.008, -cos(a + PI * 0.5) * 0.055)
-				p.x = s * absf(p.x)
-				_bone(n, prev, p, 0.0055, bone)
-				prev = p
-	_bone(n, Vector3(0, 1.26, 0.055), Vector3(0, 1.08, 0.058), 0.012, bone)
-	# shoulders and arms, hands together over the rangefinder
-	for s in [-1.0, 1.0]:
-		var sh := Vector3(s * 0.17, 1.33, -0.01)
-		_bone(n, Vector3(s * 0.03, 1.35, 0.03), sh, 0.009, bone)
-		var el := Vector3(s * 0.2, 1.06, 0.03)
-		_bone(n, sh, el, 0.013, bone)
-		var wr := Vector3(s * 0.05, 0.98, 0.065)
-		_bone(n, el, wr, 0.008, bone)
-		_bone(n, el + Vector3(0, 0, 0.012), wr + Vector3(0, 0.01, 0), 0.006, bone)
-	var rf := BoxMesh.new()
-	rf.size = Vector3(0.05, 0.11, 0.035)
-	_mi(rf, _mat(Color(0.85, 0.68, 0.1), 0.5), Vector3(0, 0.97, 0.075), n)
-	var rl := BoxMesh.new()
-	rl.size = Vector3(0.03, 0.02, 0.036)
-	_mi(rl, dark, Vector3(0, 1.03, 0.075), n)
-	# the skull, bowed onto the chest
-	var head := Node3D.new()
-	head.position = Vector3(0.02, 1.43, 0.02)
-	head.rotation = Vector3(0.55, 0.15, 0.12)
-	n.add_child(head)
-	var sk := SphereMesh.new()
-	sk.radius = 0.085; sk.height = 0.18
-	var skm := _mi(sk, bone, Vector3.ZERO, head)
-	skm.scale = Vector3(0.88, 1.0, 1.08)
-	for s in [-1.0, 1.0]:
-		var e := SphereMesh.new()
-		e.radius = 0.019; e.height = 0.03
-		_mi(e, dark, Vector3(s * 0.03, 0.0, 0.075), head)
-	var nose := BoxMesh.new()
-	nose.size = Vector3(0.016, 0.022, 0.01)
-	_mi(nose, dark, Vector3(0, -0.03, 0.083), head)
-	var jaw := BoxMesh.new()
-	jaw.size = Vector3(0.075, 0.03, 0.06)
-	_mi(jaw, bone, Vector3(0, -0.075, 0.035), head)
-	var teeth := BoxMesh.new()
-	teeth.size = Vector3(0.05, 0.012, 0.008)
-	_mi(teeth, _mat(Color(0.82, 0.78, 0.66), 0.6), Vector3(0, -0.058, 0.07), head)
-	# the same vest as yours, and the permit drawings at its feet
-	_vest(n, Vector3(0, 1.14, 0), 0.38, 0.46, 0.13, 1, 1.0)
+	var scene: PackedScene = load("res://assets/bones/remains.glb")
+	var body := scene.instantiate()
+	n.add_child(body)
+	var bone := StandardMaterial3D.new()
+	bone.vertex_color_use_as_albedo = true
+	bone.vertex_color_is_srgb = true
+	bone.roughness = 0.82
+	bone.metallic_specular = 0.35
+	for m: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
+		m.material_override = bone
+		m.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	# the same rangefinder as yours, still in the right hand, its window dark
+	var rf := Node3D.new()
+	rf.position = Vector3(0.012, 0.168, 0.140)
+	rf.rotation = Vector3(-0.5, 0.25, 0.9)
+	n.add_child(rf)
+	var shell := BoxMesh.new()
+	shell.size = Vector3(0.048, 0.112, 0.026)
+	_mi(shell, _mat(Color(0.36, 0.27, 0.06), 0.75), Vector3.ZERO, rf)
+	var win := BoxMesh.new()
+	win.size = Vector3(0.034, 0.03, 0.0275)
+	_mi(win, _mat(Color(0.03, 0.035, 0.03), 0.25), Vector3(0, 0.03, 0), rf)
+	for k in 6:
+		var key := BoxMesh.new()
+		key.size = Vector3(0.009, 0.008, 0.0285)
+		_mi(key, _mat(Color(0.1, 0.09, 0.08), 0.8), Vector3((k % 3 - 1) * 0.0125, -0.008 - (k / 3) * 0.014, 0), rf)
+	# the permit drawings, slid down between the shins
+	var pm := _lib("Permit")
 	for k in 3:
-		var pm := _lib("Permit")
-		var sheet := _quad(n, pm, Vector3(-0.25 + k * 0.24, 0.006 + k * 0.001, 0.05 + 0.04 * k), 0.3, 0.22, Vector3.UP, randf_range(-0.6, 0.6))
+		var sheet := _quad(n, pm, Vector3(-0.28 + k * 0.27, 0.004 + k * 0.001, 0.06 + 0.03 * k), 0.3, 0.22, Vector3.UP, [-0.35, 0.2, 0.55][k])
 		sheet.name = "Plan_%d" % k
 
 # ---------------- city lights far off, for the roof ----------------
@@ -1569,6 +1531,8 @@ func use(what: String, body: Node) -> String:
 			return "神主牌上寫著「歷代祖先」。下面的名字，一個一個被磨平了。"
 		"roofmirror":
 			return _look_roof_mirror()
+		"charms", "wallclock", "rice":
+			return folk.use(what)
 	return ""
 
 # ---------------- the broken mirror on the roof ----------------
@@ -1881,6 +1845,7 @@ func _process(dt: float) -> void:
 	_update_mark(p, dt)
 	_update_route(p)
 	_update_tvs(p, dt)
+	folk.update(p, dt)
 
 func _update_intercom(p: Node3D, dt: float) -> void:
 	if flags.intercom:
@@ -2522,13 +2487,30 @@ render_mode unshaded, cull_disabled;
 uniform sampler2D pic : source_color, filter_linear;
 uniform float snow = 1.0;
 uniform float flash = 0.0;
+uniform vec2 grid = vec2(2.0, 2.0);    // how many shots across and down in the picture
+uniform float hold = 4.2;              // seconds to a shot
+uniform float pan = 1.0;               // the camera drifting over a photograph (0: film from the game)
+uniform float at = 0.0;                // where in the programme this set started
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void fragment() {
 	vec2 c = UV - 0.5;
 	vec2 uv = 0.5 + c * (1.0 + 0.14 * dot(c, c));
 	float roll = fract(TIME * 0.11);
 	uv.x += (h(vec2(floor(uv.y * 120.0), floor(TIME * 24.0))) - 0.5) * 0.007;
-	vec3 col = texture(pic, clamp(uv, 0.0, 1.0)).rgb;
+	// which shot, and how far into it: a slow push in or a drift sideways, an unsteady shoulder
+	float clock = TIME / hold + at;
+	float shot = mod(floor(clock), grid.x * grid.y);
+	float in_shot = fract(clock);
+	float way = mod(shot, 2.0) * 2.0 - 1.0;
+	vec2 q = clamp(uv, 0.0, 1.0) - 0.5;
+	q *= 1.0 - pan * (0.05 + 0.07 * (way > 0.0 ? in_shot : 1.0 - in_shot));
+	q.x += pan * way * (in_shot - 0.5) * 0.035;
+	q += pan * vec2(sin(TIME * 1.7), sin(TIME * 2.3 + 1.0)) * 0.0022;
+	vec2 cell = vec2(mod(shot, grid.x), floor(shot / grid.x));
+	vec3 col = textureLod(pic, (cell + clamp(q + 0.5, 0.004, 0.996)) / grid, 0.0).rgb;
+	// the picture rolls for a moment at a cut
+	float cut = smoothstep(0.045, 0.0, in_shot);
+	col = mix(col, vec3(h(vec2(floor(uv.y * 90.0), floor(TIME * 40.0)))), cut * 0.7);
 	float n = h(floor(uv * vec2(160.0, 120.0)) + floor(TIME * 30.0) * 7.0);
 	col = mix(col, vec3(n * 0.9), snow);
 	col *= 0.84 + 0.16 * sin(uv.y * 520.0);
@@ -2551,7 +2533,7 @@ func _build_tvs() -> void:
 		var n := N(0, sd, 0)
 		var m := ShaderMaterial.new()
 		m.shader = sh
-		m.set_shader_parameter("pic", load("res://textures/T_TV_%d.png" % _tv_channel(t)))
+		_tv_show(m, _tv_channel(t))
 		var at := G(t.x, UY(sd, t.o), t.z)
 		var q := _quad(self, m, at, t.w * 0.01, t.h * 0.01, n)
 		q.visible = false
@@ -2578,6 +2560,12 @@ func _build_tvs() -> void:
 			q.visible = true
 
 ## Which broadcast a flat's set is tuned to: one per flat, in household order.
+func _tv_show(m: ShaderMaterial, ch: int) -> void:
+	m.set_shader_parameter("pic", load("res://textures/T_TV_%d.jpg" % ch))
+	m.set_shader_parameter("grid", Vector2(4, 2) if ch == 5 else Vector2(2, 2))
+	m.set_shader_parameter("hold", 1.6 if ch == 5 else (0.09 if ch == 7 else 4.2))
+	m.set_shader_parameter("pan", 0.0 if ch == 5 or ch == 7 else 1.0)
+
 func _tv_channel(t: Dictionary) -> int:
 	return clampi((int(t.f) - 1) * 2 + (0 if int(t.s) < 0 else 1), 0, 5)
 
@@ -2636,11 +2624,11 @@ func _update_tvs(p: Node3D, dt: float) -> void:
 	if at.call(3.5):
 		for tv in tv_sets:
 			_tv_power(tv, true)
-			(tv.mat as ShaderMaterial).set_shader_parameter("pic", load("res://textures/T_TV_6.png"))
+			_tv_show(tv.mat, 6)
 			(tv.mat as ShaderMaterial).set_shader_parameter("snow", 0.08)
 		if building.sounds.has("Chant"):
 			building.play_2d("Chant", -8.0)
-		_say("整棟樓的電視，同時跳到同一台。\n畫面上是一座法壇，最新的那塊牌位，寫著你的名字。", 6.0)
+		_say("整棟樓的電視，同時跳到同一台。\n畫面上是滿天的天燈，最近的那一盞，寫著你的名字。", 6.0)
 		_bump(0.6)
 	if at.call(10.0):
 		_say("民國六十六年蓋這棟樓的時候，有人交代住戶：\n每一戶的電視都不准關。", 6.0)
@@ -2652,7 +2640,7 @@ func _update_tvs(p: Node3D, dt: float) -> void:
 			if (tv.at as Vector3).distance_to(p.global_position) < (near.at as Vector3).distance_to(p.global_position):
 				near = tv
 		for tv in tv_sets:
-			(tv.mat as ShaderMaterial).set_shader_parameter("pic", load("res://textures/T_TV_7.png"))
+			_tv_show(tv.mat, 7)
 			(tv.mat as ShaderMaterial).set_shader_parameter("snow", 0.0)
 			(tv.mat as ShaderMaterial).set_shader_parameter("flash", 0.15)
 		if building.sounds.has("Stinger"):
@@ -2661,7 +2649,7 @@ func _update_tvs(p: Node3D, dt: float) -> void:
 	if at.call(23.1):
 		for tv in tv_sets:
 			(tv.mat as ShaderMaterial).set_shader_parameter("flash", 0.0)
-			(tv.mat as ShaderMaterial).set_shader_parameter("pic", load("res://textures/T_TV_%d.png" % int(tv.ch)))
+			_tv_show(tv.mat, int(tv.ch))
 			_tv_power(tv, false)
 		_say("六台電視一起熄了。\n黑掉的螢幕裡，映著你，和你身後的另一個人。", 6.0)
 		_tv_story = -1.0

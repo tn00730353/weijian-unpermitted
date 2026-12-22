@@ -421,6 +421,16 @@
    "fish": {"name": "新娘", "guide": {"pitch": 10, "formant": 1.2, "slow": 1.08}}
   },
   {
+   "id": "b_call",
+   "event": "call",
+   "speaker": "新娘",
+   "text": "阿測，你欲去佗位？",
+   "zh": "阿測，你要去哪裡？",
+   "poj": "A-chhek, lí beh khì tó-ūi?",
+   "lang": "nan",
+   "fish": {"name": "新娘", "guide": {"pitch": 10, "formant": 1.2, "slow": 1.08}}
+  },
+  {
    "id": "r_be2",
    "event": "be2",
    "speaker": "主任",

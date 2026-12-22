@@ -104,6 +104,8 @@
 
 Mac 版用 Forward+ 算繪：即時全域光照（SDFGI）、體積霧、螢幕空間反射與環境光遮蔽。Android 版用行動算繪器，光影比較簡化。
 
+Apple 晶片（M4、M5、M6 與 Pro、Max）另外調過：3D 畫面依晶片等級先畫一部分解析度，再由 MetalFX 補成 Retina 的完整解析度，全域光照、體積霧、反射都照樣開著；M4／M5／M6 標準版的間接光用一半解析度算；進到屋內時月光陰影從四層減成兩層。設定裡可以把「MetalFX 升頻」關掉。
+
 ## 專案結構
 
 - `scripts/building.gd`：建築產生器，包含騎樓、樓梯間、八戶住宅、頂樓、街景，還有遊戲流程。
@@ -111,6 +113,8 @@ Mac 版用 Forward+ 算繪：即時全域光照（SDFGI）、體積霧、螢幕�
 - `scripts/scares.gd`：民俗事件（紙紮人、紅包、神桌與擲筊、停電）和紅衣女（走廊逼近到貼臉尖叫、鏡中站在身後、拆開的房間裡面壁站著）。
 - `scripts/ghost.gd`、`tools/make_ghost.py`：紅衣女，用 Microsoft Rocketbox 角色庫的 Female_Adult_11（MIT）重新上色：紅衣、死灰的皮膚、混濁的眼睛和血淚。
 - `scripts/eggs.gd`：十個彩蛋、四段記憶和五個結局。
+- `scripts/folk.gd`：七個彩蛋（腳尾飯、倒貼的符、倒著走的掛鐘、椅仔姑、多一階的樓梯、背後有人叫你、自己亮的車燈）。
+- `tools/make_bones.py`：真結局的白骨，每一根骨頭都是用程式雕出來的（`assets/bones/remains.glb`）。
 - `scripts/scooter.gd`：騎樓下停的 125cc 機車。
 - `scripts/folk_ui.gd`：紅紙、金紙、符令、春聯和印章的介面樣式。
 - `scripts/hud.gd`：畫面文字、建照圖、觸控按鈕、結局。
@@ -119,7 +123,7 @@ Mac 版用 Forward+ 算繪：即時全域光照（SDFGI）、體積霧、螢幕�
 - `scripts/dialogue.gd`、`dialogue/lines.json`：對話、字幕、語音。
 - `tests/smoke.gd`：自動試玩，打包前先跑一遍。
 - `tests/layout_test.gd`：檢查每層樓的物件沒有穿牆、浮空或擋路。
-- `tests/eggs_test.gd`：五條路線各玩一遍，每個彩蛋和結局都要觸發得到。
+- `tests/eggs_test.gd`：七條路線各玩一遍，每個彩蛋和結局都要觸發得到。
 - `tests/ui_test.gd`：測設定選單、暫停、字幕和對話。
 - `tests/touch_test.gd`：模擬手指點擊開始畫面、設定、開場劇情和暫停。
 - `tests/screens_test.gd`：4:3、16:9、20:9、21:9 加假瀏海，檢查文字和按鈕都在安全範圍內。
@@ -134,8 +138,10 @@ Mac 版用 Forward+ 算繪：即時全域光照（SDFGI）、體積霧、螢幕�
 - 程式、自製貼圖和合成音效都是這個專案自己做的。
 - 真實錄音音效來自 Kenney（CC0）和維基共享資源，各檔案的作者與授權見 `sound-credits.txt`。
 - 高解析度材質和家具模型來自 Poly Haven，CC0（公共領域）。
+- 電視畫面用的是台灣、中國等地的真實照片（CC BY 2.0，裁切、調色、加字幕，臉部都打了馬賽克；照片裡的人和故事無關），作者與出處見 `tv-credits.txt`；監視器和最後那張臉是在遊戲裡拍的（`tools/make_tv.py`、`tools/tv_render.gd`）。
+- 符咒由 `tools/make_fu.py` 依民間符令的一般格式畫成，不是照抄哪一間廟的符；字型是 Yuji Boku（SIL Open Font License）。
 - 字型 `fonts/WeijianSans.ttf` 是文泉驛正黑的子集（`tools/make_font.py` 依遊戲用到的字重新產生），GPLv2 加字型嵌入例外，見 `fonts/LICENSE.txt`。
-- 網頁版：就是同一個遊戲（同一份程式、同一棟樓、同樣的語音和彩蛋），每次推上 main 由 CI 匯出成 WebAssembly，放在 GitHub Pages：<https://tn00730353.github.io/weijian-unpermitted/>。手機瀏覽器打開會有和 APK 一樣的觸控按鈕；電腦用鍵盤滑鼠。為了讓瀏覽器下載得動，網頁版的家具與材質圖縮小（`tools/web_shrink.py`），大檔切成 30–40 MB 的分段、由頁面自己接回去（`tools/web_split.py`）。第一次要下載約 180 MB，之後瀏覽器會快取。
+- 網頁版：就是同一個遊戲（同一份程式、同一棟樓、同樣的語音和彩蛋），每次推上 main 由 CI 匯出成 WebAssembly，放在 GitHub Pages：<https://tn00730353.github.io/weijian-unpermitted/>。手機瀏覽器打開會有和 APK 一樣的觸控按鈕；電腦用鍵盤滑鼠。為了讓瀏覽器下載得動，網頁版的家具與材質圖縮小（`tools/web_shrink.py`），大檔切成 8 MB 的分段、由頁面自己接回去（`tools/web_split.py`）。第一次要下載約 55 MB，之後瀏覽器會快取。主畫面右上角有一個「全螢幕」按鈕，按了才會變成全螢幕。
   - 第一次要在 GitHub 的 Settings → Pages → Build and deployment → Source 選「GitHub Actions」，之後每次打包都會自動更新。
 - 舊的網頁原型（另做的簡化版）：`web/index.html`。
 - 改版企劃：`docs/改版企劃_v10.md`。

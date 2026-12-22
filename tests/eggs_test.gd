@@ -1,6 +1,6 @@
 extends SceneTree
 ## The easter eggs, the four memory fragments and the five endings, played by a script.
-##   godot --headless -s tests/eggs_test.gd -- --route te|ne|be1|be2|be3
+##   godot --headless -s tests/eggs_test.gd -- --route te|ne|be1|be2|be3|tv|folk
 ## te (default) walks every egg on the way, then takes the true ending 《結案》.
 
 var main: Node
@@ -94,6 +94,7 @@ func _initialize() -> void:
 		"be2": await _route_be2()
 		"be3": await _route_be3()
 		"tv": await _route_tv()
+		"folk": await _route_folk()
 	print("FAILS: %d" % fails)
 	quit(1 if fails > 0 else 0)
 
@@ -309,3 +310,86 @@ func _route_tv() -> void:
 	for tv in e.tv_sets:
 		any_on = any_on or tv.on
 	check(not any_on and e._tv_story < 0.0, "then they all go dark")
+
+## The things in scripts/folk.gd, one after another, and the permit drawing the right way round.
+func _route_folk() -> void:
+	var F: Node3D = e.folk
+	var FH: float = b.FH
+	var said: Array = []
+	b.message.connect(func(m: String, _s: float) -> void: said.append(m))
+	var heard := func(bit: String) -> bool:
+		return said.any(func(m: String) -> bool: return bit in m)
+	b.scares.done["blackout"] = true
+	b.scares.done["phone"] = true
+	b.scares.done["bride"] = true
+	# facing into the building, flat B (+y) is on your right: so it is on the drawing
+	stand(G(150, 0, 2), G(900, 0, 150))
+	await secs(1.0)
+	main.hud.toggle_plan()
+	await frames(4)
+	var pv: Control = main.hud.plan_view
+	pv.queue_redraw()
+	await frames(4)
+	if pv._centre != Vector2.ZERO:
+		check(pv._c(900, 400).x > pv._c(900, -400).x and pv._c(1500, 0).y < pv._c(100, 0).y, "the drawing is not mirrored: right is right, ahead is up")
+	else:
+		var at := func(v: Vector2, yaw: float) -> Vector2: return Vector2(v.x, v.y + 9.0).rotated(-PI * 0.5 - atan2(-cos(yaw), -sin(yaw)))
+		check((at.call(Vector2(4, -9), p.yaw) as Vector2).x > 0.0, "the drawing is not mirrored (worked out)")
+	main.hud.toggle_plan()
+	# 2A: the stool on its side
+	var st: Dictionary = b.tipped_stool
+	check(not st.is_empty() and st.nodes[0].visible and not st.nodes[1].visible, "2A: a stool lies on its side")
+	stand(G(360, b.UY(-1, 60), FH + 2), st.at)
+	await secs(1.5)
+	stand(G(1650, b.UY(-1, 200), FH + 2), G(1500, b.UY(-1, 200), FH + 100))
+	await secs(9.5)
+	check(st.nodes[1].visible and not st.nodes[0].visible, "it stands up while you are away")
+	stand(st.at + Vector3(0.0, 0.02, 1.6), st.at + Vector3.UP * 0.25)
+	await secs(1.0)
+	check(heard.call("自己站起來了"), "and you notice when you come back")
+	# 2B: the clock
+	var ck := egg_body("wallclock")
+	check(ck != null and "%02d:" % Time.get_time_dict_from_system().hour in str(b.interact(ck)) or Time.get_time_dict_from_system().hour == 3, "2B: the clock keeps your own time")
+	var z1: float = F._hands[2].rotation.z
+	stand(G(200, b.UY(1, 300), FH + 2), ck.global_position)
+	await secs(2.2)
+	check(angle_difference(z1, F._hands[2].rotation.z) > 0.0, "its second hand goes backwards")
+	# 3F to 4F: one step too many, and the rice on the landing you left
+	check(not F.rice.visible, "3F landing: nothing there yet")
+	stand(b.landing(2), G(700, 0, 2 * FH + 150))
+	await secs(1.0)
+	stand(b.landing(3), G(700, 0, 3 * FH + 150))
+	await secs(3.5)
+	check(heard.call("多聽到了一階"), "the twenty-first step")
+	check(F.rice.visible, "a bowl of rice on the landing below")
+	var ch := egg_body("charms")
+	check("倒著貼" in str(b.interact(ch)), "4F: the 符 pasted upside down")
+	stand(b.landing(2), F.rice.global_position)
+	await secs(0.5)
+	var rb := egg_body("rice")
+	check(rb.collision_layer == 1 and "腳尾飯" in str(b.interact(rb)) and "你的名字" in str(b.interact(rb)), "the rice, and whose it is")
+	# called from behind: once turning round, once not
+	b.cleared_count = 2
+	for turn: bool in [true, false]:
+		F.done.erase("call")
+		F._flat_t = 0.0
+		stand(G(800, b.UY(1, 66), FH + 2), G(1700, b.UY(1, 66), FH + 150))
+		await secs(0.5)
+		F._flat_t = 20.0
+		p.velocity = -p.global_basis.z * 2.0
+		F._update_call(p, 1, 0.016)
+		check(F._call_t >= 0.0, "someone calls you in the corridor")
+		if turn:
+			p.yaw += PI
+			p._apply_look()
+			await secs(0.5)
+			check(heard.call("你回頭了"), "you turned round: a flame goes out")
+		else:
+			await secs(7.5)
+			check(heard.call("你沒有回頭"), "you walked on: it stops")
+	# down to the arcade: a headlamp
+	stand(b.landing(0), G(0, 0, 100))
+	await secs(1.5)
+	check(F._lamp != null and F._lamp.light_energy > 1.0, "a scooter's headlamp comes on")
+	await secs(7.0)
+	check(F._lamp == null, "and goes out")

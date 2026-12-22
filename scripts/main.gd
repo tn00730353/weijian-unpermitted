@@ -71,6 +71,9 @@ func _ready() -> void:
 	building.neighbourhood = true
 	add_child(building)
 	building.build(mobile)
+	if OS.get_name() == "macOS":
+		# another window size or screen: MetalFX starts from another number of lines
+		get_viewport().size_changed.connect(func() -> void: settings._mac(get_viewport()); settings._dyn_set(get_viewport(), settings._dyn_now))
 
 	player = PlayerScript.new()
 	player.name = "Player"
@@ -361,11 +364,31 @@ func _setup_environment() -> void:
 		get_viewport().msaa_3d = Viewport.MSAA_4X
 		get_viewport().scaling_3d_scale = 1.0
 
+var _moon_in := false
+var _moon_t := 0.0
+
 func _process(dt: float) -> void:
 	if building == null:
 		return
 	if settings and hud and hud.started and DisplayServer.get_name() != "headless":
 		settings.hold_rate(get_viewport(), dt, Device.target_fps(settings.v))
+	if player:
+		# up in the flats the moon comes in at the windows and no further: one short pass of it
+		# (two on a computer) instead of two (four) long ones, every frame
+		var fl: int = building.floor_at(player.global_position.y + 0.3)
+		var inside: bool = fl >= 1 and fl < building.floors
+		_moon_t = 0.0 if inside == _moon_in else _moon_t + dt
+		if _moon_t > 0.6:
+			_moon_t = 0.0
+			_moon_in = inside
+			if mobile:
+				# (still finer on the floor than the long one is outside: 18 m over 2048 dots)
+				RenderingServer.directional_shadow_atlas_set_size(2048 if inside else 4096, true)
+				moon.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if inside else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+				moon.directional_shadow_max_distance = 18.0 if inside else 40.0
+			else:
+				moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if inside else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+				moon.directional_shadow_max_distance = 30.0 if inside else 60.0
 	var d: float = building.dawn
 	sky_mat.set_shader_parameter("dawn", d)
 	if d > 0.0:

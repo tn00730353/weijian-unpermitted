@@ -17,6 +17,8 @@ func _init(is_mobile: bool) -> void:
 		for k in v.keys():
 			if cf.has_section_key("s", k):
 				v[k] = cf.get_value("s", k)
+		if web:
+			v.fullscreen = false      # only a press on the button fills the screen, never the page itself
 		if old_ver < 6 and int(v.fps) == 60:
 			v.fps = 0   # build 6: high refresh screens run at their full rate unless the player caps it
 		if old_ver < 9 and mobile and not web:
@@ -108,6 +110,7 @@ func _base() -> Dictionary:
 		"subtitles": true,
 		"load_note": true,                 # say so when the device cannot keep up (hud.gd)
 		"show_fps": false,                 # a frame-rate counter in the corner
+		"metalfx": true,                   # Mac with an Apple chip: MetalFX builds the full picture
 		"crashes": 0,                      # times in a row the game did not close normally (main.gd)
 		"fullscreen": false,               # browser and computer: the game fills the whole screen
 	}
@@ -204,7 +207,8 @@ func apply(main: Node) -> void:
 			RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][sq])
 	_dyn_now = 1.0
 	_dyn_base = -1.0
-	vp.scaling_3d_scale = clampf(float(v.scale), 0.5, 1.0)
+	_mac(vp)
+	vp.scaling_3d_scale = clampf(float(v.scale) * _fx, 0.4, 1.0)
 	var env: Environment = main.env
 	if env:
 		env.tonemap_exposure = 0.9 * (1.0 + 0.55 * float(v.brightness))
@@ -222,7 +226,7 @@ func apply(main: Node) -> void:
 	if mobile:
 		vp.msaa_3d = aa_for(int(v.quality), int(v.aa), _short_side())
 	else:
-		vp.use_taa = int(v.quality) > 0
+		vp.use_taa = int(v.quality) > 0 and _fx_mode != 2       # (MetalFX smooths the edges itself)
 		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if int(v.quality) == 0 else Viewport.SCREEN_SPACE_AA_DISABLED
 	# shadows: remember which lights had them when the level was built, then switch
 	var lights: Array = []
@@ -260,6 +264,55 @@ func apply(main: Node) -> void:
 	if main.hud:
 		main.hud.subtitles_on = bool(v.subtitles)
 		main.hud.show_fps = bool(v.show_fps)
+
+# ---- a Mac with an Apple chip (M4, M5, M6 and their Pro and Max) ----
+const Device := preload("res://scripts/device_info.gd")
+var _fx := 1.0           # how much of the screen's lines are drawn before MetalFX fills in the rest
+var _fx_mode := 0        # 0 none, 1 MetalFX spatial, 2 MetalFX temporal
+
+## Which MetalFX this machine has: 0 none (not a Mac, an Intel one, or not on Metal), 1, 2.
+static func metalfx() -> int:
+	if OS.get_name() != "macOS" or DisplayServer.get_name() == "headless":
+		return 0
+	var rd := RenderingServer.get_rendering_device()
+	if rd == null:
+		return 0
+	if rd.has_feature(RenderingDevice.SUPPORTS_METALFX_TEMPORAL):
+		return 2
+	return 1 if rd.has_feature(RenderingDevice.SUPPORTS_METALFX_SPATIAL) else 0
+
+## The share of the screen's lines to draw. A screen with no more lines than the chip's own number
+## is drawn in full.
+static func fx_share(gen: int, size: int, lines: int) -> float:
+	if gen <= 0 or lines <= 0:
+		return 1.0
+	var k := clampf(float(Device.apple_lines(gen, size)) / lines, 0.55, 1.0)
+	return 1.0 if k > 0.94 else k
+
+## Every effect stays on; only how the picture is put together changes. MetalFX draws fewer dots and
+## builds the full Retina picture from this frame and the ones before, and the bounced light is
+## worked out at half size on the plain chips (it is soft all over: the eye cannot tell).
+func _mac(vp: Viewport) -> void:
+	_fx = 1.0
+	_fx_mode = 0
+	if mobile or web or OS.get_name() != "macOS" or DisplayServer.get_name() == "headless":
+		return
+	var chip: Array = Device.apple_chip(RenderingServer.get_video_adapter_name())
+	if chip[0] == 0:
+		chip = Device.apple_chip(OS.get_processor_name())
+	RenderingServer.gi_set_use_half_resolution(chip[0] > 0 and chip[1] == 0)
+	if bool(v.metalfx):
+		_fx_mode = metalfx()
+	if _fx_mode > 0:
+		var s := DisplayServer.window_get_size()
+		_fx = fx_share(chip[0], chip[1], mini(s.x, s.y))
+	vp.scaling_3d_mode = [Viewport.SCALING_3D_MODE_BILINEAR, Viewport.SCALING_3D_MODE_METALFX_SPATIAL, Viewport.SCALING_3D_MODE_METALFX_TEMPORAL][_fx_mode]
+
+## The settings with the 3D picture's real size, for the load estimate.
+func drawn() -> Dictionary:
+	var d := v.duplicate()
+	d.scale = float(v.scale) * _fx
+	return d
 
 func _short_side() -> int:
 	if DisplayServer.get_name() == "headless":
@@ -302,7 +355,7 @@ func hold_rate(vp: Viewport, dt: float, target: float) -> bool:
 		return false
 	_dyn_t += dt
 	_dyn_n += 1
-	if _dyn_t < 1.5:
+	if _dyn_t < 1.0:
 		return false
 	var got := _dyn_n / _dyn_t
 	_dyn_t = 0.0
@@ -314,13 +367,13 @@ func hold_rate(vp: Viewport, dt: float, target: float) -> bool:
 			# not the picture's size that holds it back: give the sharpness back and leave it so
 			_dyn_wait = 90.0
 			return _dyn_set(vp, minf(1.0, _dyn_now + 0.1))
-	if got < target * 0.88 and _dyn_now > DYN_LOW + 0.01:
+	if got < target * 0.93 and _dyn_now > DYN_LOW + 0.01:
 		_dyn_good = 0.0
 		_dyn_base = got
 		_dyn_wait = 0.6
 		return _dyn_set(vp, maxf(DYN_LOW, _dyn_now - 0.1))
 	if got > target * 0.96:
-		_dyn_good += 1.5
+		_dyn_good += 1.0
 		if _dyn_good >= 12.0 and _dyn_now < 1.0:
 			_dyn_good = 0.0
 			_dyn_wait = 1.0
@@ -331,5 +384,5 @@ func hold_rate(vp: Viewport, dt: float, target: float) -> bool:
 
 func _dyn_set(vp: Viewport, k: float) -> bool:
 	_dyn_now = k
-	vp.scaling_3d_scale = clampf(float(v.scale) * k, 0.4, 1.0)
+	vp.scaling_3d_scale = clampf(float(v.scale) * _fx * k, 0.4, 1.0)
 	return true

@@ -28,6 +28,7 @@ driver/output_latency.web=160
 
 [display]
 
+window/frame_pacing/android/enable_frame_pacing=false
 window/size/viewport_width=1600
 window/size/viewport_height=900
 window/stretch/mode="canvas_items"

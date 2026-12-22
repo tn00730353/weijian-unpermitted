@@ -57,6 +57,10 @@ func _initialize() -> void:
 	for i in 3000: st.hold_rate(vp, 1.0 / 60.0, 60.0)
 	check(st._dyn_now > 0.99, "sharp again once there is room")
 	check(st.aa_for(2, 0, 1440) == Viewport.MSAA_2X and st.aa_for(2, 0, 1080) == Viewport.MSAA_4X and st.aa_for(3, 0, 1440) == Viewport.MSAA_4X and st.aa_for(2, 4, 1440) == Viewport.MSAA_4X, "edge smoothing by the screen, or as chosen")
+	# a Mac's chip by its name, and how much of a Retina screen it draws before MetalFX
+	check(D.apple_chip("Apple M4") == [4, 0] and D.apple_chip("Apple M5 Pro") == [5, 1] and D.apple_chip("Apple M6 Max") == [6, 2] and D.apple_chip("Apple M10 Ultra") == [10, 3] and D.apple_chip("Intel(R) Core(TM) i7")[0] == 0, "Apple chips told apart")
+	check(st.fx_share(4, 0, 1964) < 0.7 and st.fx_share(4, 0, 1964) >= 0.55 and st.fx_share(6, 0, 1964) > st.fx_share(4, 0, 1964) and st.fx_share(6, 2, 1964) == 1.0 and st.fx_share(4, 0, 1080) == 1.0 and st.fx_share(0, 0, 2160) == 1.0, "a plain M4 draws two thirds of a Retina screen, a 1080 screen in full")
+	check(D.tier_of_gpu("Apple M4", false) == 5 and D.tier_of_gpu("Apple M1", false) == 4 and st.metalfx() == 0, "and none of it anywhere else")
 	st.v = keep
 	st.apply(main)
 
