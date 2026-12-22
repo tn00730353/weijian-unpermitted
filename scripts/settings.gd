@@ -24,16 +24,59 @@ func _init(is_mobile: bool) -> void:
 		if old_ver < 10 and web:
 			# build 37: a browser that saved 高 before could not run it; start it light again
 			var w := defaults()
-			for k in ["quality", "shadows", "fog", "gi", "ssao", "reflections", "scale", "fps"]:
+			for k in ["quality", "shadows", "fog", "gi", "ssao", "reflections", "scale", "fps", "shadow_q", "lights", "mirror"]:
 				v[k] = w[k]
-	v.ver = 10
+		if old_ver < 11:
+			# build 46: shadows and lighting got levels of their own; start them where the old
+			# switches stood
+			var q := int(v.quality)
+			v.shadow_q = 0 if not bool(v.shadows) else (3 if q == 3 or (q == 2 and not mobile) else maxi(1, q))
+			v.lights = [0, 1, 1 if mobile else 2, 2][clampi(q, 0, 3)]
+			v.mirror = 0 if web or q == 0 else (1 if q < 3 else 2)
+	v.ver = 11
+
+## 一鍵模式: from the best picture at a calm frame rate to a plain picture as fast as it goes.
+## The player can still change every line afterwards (then none of the four is lit).
+const MODES := ["best", "high", "balance", "smooth"]
+const MODE_NAMES := ["最高畫質", "高畫質", "平衡", "流暢"]
+
+func set_mode(m: String) -> void:
+	match m:
+		"best":
+			set_preset(3 if mobile else 2)
+			v.shadow_q = 3; v.lights = 2; v.mirror = 2; v.fps = 30
+		"high":
+			set_preset(2)
+			v.fps = 0
+		"balance":
+			set_preset(1)
+			v.fps = 60
+		"smooth":
+			set_preset(0)
+			v.fps = 0
+
+## Which of them the settings stand at now ("" when it is the player's own mix).
+func mode() -> String:
+	var keep := v.duplicate()
+	var found := ""
+	for m: String in MODES:
+		v = keep.duplicate()
+		set_mode(m)
+		var same := true
+		for k: String in ["quality", "shadow_q", "lights", "mirror", "fog", "gi", "ssao", "reflections", "fps"]:
+			same = same and str(v[k]) == str(keep[k])
+		if same and absf(float(v.scale) - float(keep.scale)) < 0.01:
+			found = m
+			break
+	v = keep
+	return found
 
 func defaults() -> Dictionary:
 	if web:
 		# a browser (above all a phone's) shares the device with everything else open: low, a
 		# smaller picture and 30 frames a second, so it runs everywhere; 設定 can raise them
 		var w := _base()
-		w.quality = 0; w.shadows = false; w.fog = true; w.gi = false; w.ssao = false; w.reflections = false
+		w.quality = 0; w.shadows = false; w.shadow_q = 0; w.lights = 0; w.mirror = 0; w.fog = true; w.gi = false; w.ssao = false; w.reflections = false
 		w.scale = 0.6; w.fps = 30
 		return w
 	return _base()
@@ -43,14 +86,17 @@ func _base() -> Dictionary:
 		"quality": 2,                      # 0 low, 1 medium, 2 high: phones start on high as well
 		"scale": 1.0,                      # 3D render scale
 		"brightness": 0.0,                 # -1 .. 1
-		"shadows": true,
+		"shadows": true,                   # follows shadow_q (0 = none)
+		"shadow_q": 2 if mobile else 3,    # 0 off, 1 the torch only, 2 and the lamps near you, 3 and every object's
+		"lights": 1 if mobile else 2,      # lighting effects: 0 plain, 1 glow and surface relief, 2 everything
+		"mirror": 1,                       # the mirrors' picture: 0 rough, 1 normal, 2 fine
 		"fog": true,
 		"gi": true,                        # desktop only: SDFGI + SSIL
 		"ssao": true,                      # desktop only
 		"reflections": true,               # desktop only: SSR
 		"fps": 0,                          # 0 = as fast as the screen refreshes, -1 = no limit at all
 		"vsync": true,
-		"ver": 10,
+		"ver": 11,
 		"fov": 72.0,
 		"sens": 1.0,
 		"invert_y": false,
@@ -58,6 +104,7 @@ func _base() -> Dictionary:
 		"vol_sfx": 1.0,
 		"vol_voice": 1.0,
 		"subtitles": true,
+		"load_note": true,                 # say so when the device cannot keep up (hud.gd)
 		"show_fps": false,                 # a frame-rate counter in the corner
 		"crashes": 0,                      # times in a row the game did not close normally (main.gd)
 		"fullscreen": false,               # browser and computer: the game fills the whole screen
@@ -77,14 +124,19 @@ func set_preset(q: int) -> void:
 		0:
 			v.shadows = false; v.fog = not mobile; v.gi = false; v.ssao = false; v.reflections = false
 			v.scale = 0.6 if mobile else 0.75
+			v.shadow_q = 0; v.lights = 0; v.mirror = 0
 		1:
 			v.shadows = true; v.fog = true; v.gi = false; v.ssao = true; v.reflections = false
-			v.scale = 0.72 if mobile else 1.0
+			v.scale = 0.8 if mobile else 1.0
+			v.shadow_q = 1; v.lights = 1; v.mirror = 0 if mobile else 1
 		2, 3:
 			# 3 is 極致 on a phone (models' shadows, one more lamp shadow, the torch's beam picture);
 			# on a computer 高 already has all of it
 			v.shadows = true; v.fog = true; v.gi = true; v.ssao = true; v.reflections = true
 			v.scale = 1.0
+			v.shadow_q = 3 if q == 3 or not mobile else 2
+			v.lights = 2 if q == 3 or not mobile else 1
+			v.mirror = 2 if q == 3 else 1
 
 static func ensure_buses() -> void:
 	for pair in [["SFX", "Master"], ["Voice", "Master"], ["Radio", "Voice"], ["Ghost", "Voice"]]:
@@ -139,13 +191,22 @@ func apply(main: Node) -> void:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED if unlimited or not sync else DisplayServer.VSYNC_ENABLED)
 	if main == null or not main.is_inside_tree():
 		return
+	v.shadows = int(v.shadow_q) > 0
+	var sq := int(v.shadow_q)
+	var li := int(v.lights)
 	var vp: Viewport = main.get_viewport()
+	# how sharp and how soft the shadows are drawn
+	if DisplayServer.get_name() != "headless":
+		vp.positional_shadow_atlas_size = [1024, 2048, 4096, 4096 if mobile else 8192][sq]
+		RenderingServer.positional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW,
+			RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][sq])
 	vp.scaling_3d_scale = clampf(float(v.scale), 0.5, 1.0)
 	var env: Environment = main.env
 	if env:
 		env.tonemap_exposure = 0.9 * (1.0 + 0.55 * float(v.brightness))
 		if mobile:
 			env.fog_enabled = bool(v.fog)
+			env.glow_enabled = li > 0
 		else:
 			env.volumetric_fog_enabled = bool(v.fog)
 			env.fog_enabled = false
@@ -153,7 +214,7 @@ func apply(main: Node) -> void:
 			env.ssil_enabled = bool(v.gi)
 			env.ssao_enabled = bool(v.ssao)
 			env.ssr_enabled = bool(v.reflections)
-			env.glow_enabled = int(v.quality) > 0
+			env.glow_enabled = li > 0
 	if mobile:
 		vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_4X][int(v.quality)]
 	else:
@@ -171,18 +232,21 @@ func apply(main: Node) -> void:
 		if not l.has_meta("built_shadow"):
 			l.set_meta("built_shadow", l.shadow_enabled)
 		var want: bool = l.get_meta("built_shadow")
-		if l == main.player.flash and mobile and int(v.quality) >= 2:
+		if l == main.player.flash and mobile and sq >= 1:
 			want = true
 		l.shadow_enabled = want and bool(v.shadows)
 	# after a crash on a phone the heaviest things go first: the moving lamp shadows, then 4x MSAA
 	var crashed := int(v.get("crashes", 0))
 	if main.building:
-		main.building.near_shadows_on = bool(v.shadows) and int(v.quality) >= 1 and not (mobile and crashed >= 1)
-	var ultra := mobile and int(v.quality) == 3 and bool(v.shadows)
+		main.building.near_shadows_on = sq >= 2 and not (mobile and crashed >= 1)
 	if main.building:
-		main.building.set_ultra(ultra)
+		main.building.set_ultra(mobile and sq >= 3)
+		if main.building.lib and mobile:
+			main.building.lib.set_fine(li >= 1 and not web and int(v.get("crashes", 0)) == 0)
+		if main.building.eggs and main.building.eggs.mirrors:
+			main.building.eggs.mirrors.set_res([360, 720, 1080][clampi(int(v.mirror), 0, 2)] if not web else [270, 360, 720][clampi(int(v.mirror), 0, 2)])
 	if mobile and main.player and main.player.flash:
-		main.player.set_beam(ultra)
+		main.player.set_beam(li >= 2)
 	if mobile and crashed >= 2:
 		vp.msaa_3d = Viewport.MSAA_2X if int(v.quality) > 0 else Viewport.MSAA_DISABLED
 	if main.player:

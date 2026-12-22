@@ -145,6 +145,12 @@ var _cav_body: StaticBody3D
 var _skel: Node3D
 var _cav_light: OmniLight3D
 var _roof_mirror_c := Vector3.ZERO
+var _roof_glass: ShaderMaterial
+var _roof_palm: MeshInstance3D       # the hand from the other side of the glass
+var _roof_looks := 0                 # how often the mirror has been looked into on purpose
+var _twelfth: Node3D                 # the one among your reflections that is not you
+var _twelfth_t := -1.0
+var _twelfth_yaw := 0.0
 
 # ending
 var _end_layer: ColorRect
@@ -611,7 +617,7 @@ func _update_me_pose(p: Node3D) -> void:
 		live["l_curl"] = 1.0 if th == "L" else 0.4
 	var drop: float = p.seat_drop() if p.has_method("seat_drop") else 0.0
 	if drop > 0.01:
-		live["sit"] = clampf(drop / 0.42, 0.0, 1.0)   # thighs forward, shins down to the floor
+		live.merge(p.seat_pose())   # thighs forward, shins down to the floor
 	if not live.has("r_wrist"):
 		live["r_down"] = true   # nothing in the right hand: it hangs at your side, not held up empty
 	# the torch's light on your own face only while it is on
@@ -1186,9 +1192,16 @@ func _build_roof_cavity() -> void:
 	var glass := _mat(Color(0.14, 0.15, 0.15), 0.25, 1.0)
 	_roof_mirror_c = G(510, 180.7, rz + 146)
 	var rq := _quad(_cav_front, glass, _roof_mirror_c, 0.48, 0.88, N(0, 1, 0))
-	mirrors.add(rq, _roof_mirror_c, N(0, 1, 0), 0.48, 0.88, 0.8)
-	var cracks := _tex_mat(_crack_tex(), true, 0.4)
-	_quad(_cav_front, cracks, _roof_mirror_c + Vector3(0.002, 0, 0), 0.48, 0.88, N(0, 1, 0)).layers = Mirrors.L_MIRROR
+	# broken but still a mirror: every shard shows you, each a little off from the next (mirrors.gd)
+	mirrors.add(rq, _roof_mirror_c, N(0, 1, 0), 0.48, 0.88, 0.12)
+	_roof_glass = rq.material_override as ShaderMaterial
+	_roof_glass.set_shader_parameter("cracked", 1.0)
+	_roof_glass.set_shader_parameter("size", Vector2(0.48, 0.88))
+	_roof_glass.set_shader_parameter("dim", 1.5)       # the roof at night is the darkest place there is
+	_quad(_cav_front, _tex_mat(_mould_tex(), true, 0.6), _roof_mirror_c + Vector3(0.002, 0, 0), 0.48, 0.88, N(0, 1, 0)).layers = Mirrors.L_MIRROR
+	_roof_palm = _quad(_cav_front, _tex_mat(_palm_tex(), true, 0.9), _roof_mirror_c + Vector3(0.0026, -0.15, 0.1), 0.15, 0.2, N(0, 1, 0))
+	_roof_palm.layers = Mirrors.L_MIRROR
+	_roof_palm.visible = false
 	_cav_body = _body(_cav_front, 2, 452, 568, 165, 181, rz, rz + 220, "roofmirror")
 	surfaces.append({"c": _roof_mirror_c + Vector3(0.003, 0, 0), "n": N(0, 1, 0), "w": 0.46, "h": 0.86, "fog": true, "node": _cav_front})
 	building.decal("T_Grime_D.png", 510, 178, rz + 60, Vector3(0, 1, 0), 110, 120, 0.8)
@@ -1210,62 +1223,55 @@ func _build_roof_cavity() -> void:
 	n.add_child(_cav_light)
 	_cav_light.position = G(510, 200, rz + 150)
 
-func _crack_tex() -> ImageTexture:
-	var w := 256
-	var h := 470
+## Mould creeping in from the edges of the old glass, brown-black where the damp got behind it.
+func _mould_tex() -> ImageTexture:
+	var w := 192
+	var h := 352
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 15
+	var fn := FastNoiseLite.new()
+	fn.seed = 15
+	fn.frequency = 0.03
+	fn.fractal_octaves = 4
 	for y in h:
 		for x in w:
-			# fog and mould creeping in from the edges
-			var e := minf(minf(x, w - x), minf(y, h - y)) / 52.0
-			var fog := clampf(1.0 - e, 0.0, 1.0) * 0.6 + 0.22 + rng.randf_range(-0.03, 0.03)
-			img.set_pixel(x, y, Color(0.72, 0.74, 0.72, fog))
-	# cracks: unbroken lines from the impact point, thinning out, forking, with a bright edge
-	var o := Vector2(w * 0.38, h * 0.42)
-	var todo: Array = []
-	for k in 9:
-		todo.append([o, TAU * k / 9.0 + rng.randf_range(-0.3, 0.3), 2.2, 120])
-	while not todo.is_empty():
-		var c: Array = todo.pop_back()
-		var p: Vector2 = c[0]
-		var a: float = c[1]
-		var th: float = c[2]
-		var steps: int = c[3]
-		for st in steps:
-			a += rng.randf_range(-0.18, 0.18)
-			var q := p + Vector2(cos(a), sin(a)) * 3.0
-			_crack_line(img, p, q, th)
-			p = q
-			th = maxf(0.6, th * 0.992)
-			if p.x < 0 or p.y < 0 or p.x >= w or p.y >= h:
-				break
-			if th > 0.9 and rng.randf() < 0.025:
-				todo.append([p, a + rng.randf_range(0.5, 1.1) * (1.0 if rng.randf() < 0.5 else -1.0), th * 0.7, int(steps * 0.4)])
-	# a ring of short cross-cracks round the impact
-	for k in 14:
-		var a2 := TAU * k / 14.0
-		var r := 14.0 + rng.randf_range(-3, 3)
-		_crack_line(img, o + Vector2(cos(a2), sin(a2)) * r, o + Vector2(cos(a2 + 0.45), sin(a2 + 0.45)) * (r + 2.0), 1.0)
+			var e := float(mini(mini(x, w - 1 - x), mini(y, h - 1 - y))) / 26.0
+			var k := fn.get_noise_2d(x, y) * 0.5 + 0.5
+			var a := clampf(1.15 - e - (1.0 - k) * 0.9, 0.0, 1.0) * 0.8
+			img.set_pixel(x, y, Color(0.1 + 0.06 * k, 0.085 + 0.05 * k, 0.06, a))
 	return ImageTexture.create_from_image(img)
 
-func _crack_line(img: Image, a: Vector2, b: Vector2, th: float) -> void:
-	var n := int(ceilf(a.distance_to(b) * 2.0)) + 1
-	var side := (b - a).normalized().orthogonal()
-	for i in n + 1:
-		var p := a.lerp(b, float(i) / n)
-		for dy in range(-int(ceilf(th)), int(ceilf(th)) + 1):
-			for dx in range(-int(ceilf(th)), int(ceilf(th)) + 1):
-				var q := p + Vector2(dx, dy)
-				if q.x < 0 or q.y < 0 or q.x >= img.get_width() or q.y >= img.get_height():
-					continue
-				var d := Vector2(dx, dy).length()
-				if d <= th:
-					img.set_pixelv(Vector2i(q), Color(0.04, 0.04, 0.04, 0.95))
-		var hl := p + side * (th + 1.0)
-		if hl.x >= 0 and hl.y >= 0 and hl.x < img.get_width() and hl.y < img.get_height():
-			img.set_pixelv(Vector2i(hl), Color(0.95, 0.97, 1.0, 0.9))
+## The print of a right hand pressed on the glass from behind: palm, thumb and four fingers, greasy
+## and paler where it pressed hardest.
+func _palm_tex() -> ImageTexture:
+	var w := 150
+	var h := 200
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var fn := FastNoiseLite.new()
+	fn.seed = 4
+	fn.frequency = 0.09
+	# [from, to, radius] in pixels: three pads to a finger, the ball of the thumb, the heel
+	var pads: Array = []
+	var tips := [[Vector2(46, 92), Vector2(26, 30)], [Vector2(66, 86), Vector2(58, 12)], [Vector2(87, 87), Vector2(90, 16)], [Vector2(106, 95), Vector2(120, 38)]]
+	for f: Array in tips:
+		for s: Array in [[0.04, 0.3], [0.42, 0.64], [0.76, 1.0]]:
+			pads.append([(f[0] as Vector2).lerp(f[1], s[0]), (f[0] as Vector2).lerp(f[1], s[1]), 7.6])
+	pads.append([Vector2(30, 148), Vector2(14, 122), 9.0])
+	pads.append([Vector2(8, 110), Vector2(2, 98), 8.0])
+	pads.append([Vector2(46, 108), Vector2(108, 110), 11.0])
+	pads.append([Vector2(44, 150), Vector2(56, 176), 15.0])
+	pads.append([Vector2(102, 136), Vector2(94, 178), 14.0])
+	for y in h:
+		for x in w:
+			var q := Vector2(x, y)
+			var a := 0.0
+			for pd: Array in pads:
+				var d: float = q.distance_to(Geometry2D.get_closest_point_to_segment(q, pd[0], pd[1]))
+				a = maxf(a, 1.0 - smoothstep(float(pd[2]) - 3.0, float(pd[2]) + 1.5, d))
+			# the lines of the skin
+			a *= 0.55 + 0.45 * absf(sin((q.x * 0.35 + q.y + fn.get_noise_2d(x, y) * 22.0) * 0.85))
+			a *= 0.6 + 0.6 * (fn.get_noise_2d(x * 0.6 + 90, y * 0.6) * 0.5 + 0.5)
+			img.set_pixel(x, y, Color(0.8, 0.82, 0.8, clampf(a, 0.0, 1.0) * 0.6))
+	return ImageTexture.create_from_image(img)
 
 func _bone(parent: Node3D, a: Vector3, b: Vector3, r: float, m: Material) -> void:
 	var d := b - a
@@ -1562,8 +1568,72 @@ func use(what: String, body: Node) -> String:
 		"tablet":
 			return "神主牌上寫著「歷代祖先」。下面的名字，一個一個被磨平了。"
 		"roofmirror":
-			return "一面生鏽的半身鏡，鏡面上全是水氣和裂痕。" if true_route else "一面生鏽的半身鏡，靠在水塔旁的水泥牆上。"
+			return _look_roof_mirror()
 	return ""
+
+# ---------------- the broken mirror on the roof ----------------
+# It hides the last inspector (the skeleton in the cavity), and it knows. Look into it on purpose:
+# the first time you count yourself in the shards; the second time there is one too many, and he
+# stands behind you, his back turned; the third time he puts his hand on the glass from inside.
+
+func _look_roof_mirror() -> String:
+	_roof_looks += 1
+	if true_route:
+		return "一面生鏽的半身鏡，鏡面上全是水氣和裂痕。\n每一片裡的你，都在看你後面。"
+	match _roof_looks:
+		1:
+			building.play_at("Click", _roof_mirror_c, -14.0, 0.7)
+			return "鏡子裂成十一道，每一片裡都有一個你。\n十一個，你數過了。"
+		2:
+			_show_twelfth()
+			return "你又數了一遍。\n……十二個。有一個背對著你。"
+		3:
+			_hide_twelfth()
+			_roof_palm.visible = true
+			building.play_at("Knock", _roof_mirror_c - Vector3(0.2, 0, 0), -2.0, 0.8)
+			_bump(0.3)
+			return "一隻手從裡面貼上鏡面，慢慢印出五根手指。\n敲了三下。跟你敲門的習慣一模一樣。"
+	if _roof_looks % 4 == 0 and ending == "":
+		_show_twelfth()
+		return "十二個。這一次，他轉過來了。"
+	return "手印還在，擦不掉。它在玻璃的另一面。\n拿測距儀量量看，這面牆後面，也許不只有牆。"
+
+func _show_twelfth() -> void:
+	var p := _player()
+	if p == null:
+		return
+	if _twelfth == null:
+		_twelfth = Node3D.new()
+		_twelfth.name = "Twelfth"
+		add_child(_twelfth)
+		(load("res://scripts/person.gd") as GDScript).build(_twelfth, L_ME)
+	# behind your shoulder, on the mirror's side of you nothing: only the glass shows him
+	var away := Vector3(1, 0, 0)
+	var side := Vector3(0, 0, 0.62 if p.global_position.z <= _roof_mirror_c.z else -0.62)
+	_twelfth.global_position = Vector3(p.global_position.x, building.floors * building.FH * 0.01, p.global_position.z) + away * 0.95 + side
+	var face: Vector3 = away if _roof_looks < 4 else -away
+	_twelfth.rotation.y = atan2(-face.x, -face.z)
+	_twelfth.visible = true
+	_twelfth_t = 7.0
+	_twelfth_yaw = p.yaw
+	building.play_at("Whisper", _twelfth.global_position + Vector3(0, 1.5, 0), -12.0, 0.8)
+
+func _hide_twelfth() -> void:
+	_twelfth_t = -1.0
+	if _twelfth:
+		_twelfth.visible = false
+
+## He is gone the moment you turn round to look, with a step on the gravel where he stood.
+func _update_twelfth(p: Node3D, dt: float) -> void:
+	if _twelfth_t < 0.0:
+		return
+	_twelfth_t -= dt
+	var turned: bool = absf(wrapf(p.yaw - _twelfth_yaw, -PI, PI)) > 0.9
+	if turned or _twelfth_t <= 0.0 or ending != "" or p.global_position.distance_to(_roof_mirror_c) > 4.0:
+		if turned:
+			building.play_at(building.step_key(p.global_position), _twelfth.global_position, -4.0, 0.85)
+			_bump(0.25)
+		_hide_twelfth()
 
 func _intercom_hangup() -> void:
 	var p := _player()
@@ -1794,6 +1864,8 @@ func _process(dt: float) -> void:
 	var drop: float = p.seat_drop() if p.has_method("seat_drop") else 0.0
 	_me.global_position = p.global_position - Vector3(0, drop, 0)
 	_me.rotation.y = p.yaw
+	if drop > 0.0 and p.has_method("seat_root"):
+		_me.global_transform = p.seat_root()
 	_update_me_pose(p)
 	_update_reflection()
 	_update_peephole(p, dt)
@@ -1805,6 +1877,7 @@ func _process(dt: float) -> void:
 	_update_intercom(p, dt)
 	_update_meters(p, dt)
 	_update_ash(p, dt)
+	_update_twelfth(p, dt)
 	_update_mark(p, dt)
 	_update_route(p)
 	_update_tvs(p, dt)

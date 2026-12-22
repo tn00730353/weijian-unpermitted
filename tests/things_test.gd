@@ -94,7 +94,7 @@ func _initialize() -> void:
 					if act == "sit":
 						# 坐到…上 really sits you down, and any move stands you up where you were
 						await frames(40)
-						var sat: bool = p.seated and p.head.position.y < 1.4 and Vector2(p.global_position.x - c.x, p.global_position.z - c.z).length() < 0.5
+						var sat: bool = p.seated and p.head.position.y < 1.4 and bb.grow(0.1).has_point(Vector3(p.global_position.x, c.y, p.global_position.z))
 						if not sat:
 							sit_fails.append("%s: seated=%s eye=%.2f" % [it.name, p.seated, p.head.position.y])
 						if p.use_hint() != "站起來":

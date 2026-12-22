@@ -231,6 +231,42 @@ func _thing(kind: String, a: Vector3, b: Vector3) -> void:
 	if things:
 		things.add(kind, AABB(a.min(b), (a - b).abs()))
 
+const Small := preload("res://scripts/small_things.gd")
+
+## Where a thing standing at plan (x, o) on side s goes, its front toward (fx, fo).
+func _spot(s: int, x: float, o: float, z: float, fx: float, fo: float) -> Transform3D:
+	var d := Vector3(fo * s, 0.0, -fx)
+	return Transform3D(Basis(Vector3.UP, atan2(d.x, d.z)), G(x, UY(s, o), z))
+
+## Draws one of small_things.gd into the level itself (no node of its own: it never moves).
+func _put(s: int, x: float, o: float, z: float, fx: float, fo: float, fn: Callable) -> void:
+	world.place(_spot(s, x, o, z, fx, fo))
+	fn.call(world)
+	world.place(Transform3D.IDENTITY)
+
+## One of small_things.gd as a thing of its own that 互動 can pick up; kind is its name in things.gd.
+func _built(kind: String, s: int, x: float, o: float, z: float, fx: float, fo: float, fn: Callable) -> Node3D:
+	var n := Node3D.new()
+	n.name = kind
+	var b := MeshBuilder.new(lib)
+	b.whole = true
+	fn.call(b)
+	for body in b.finalize(n):
+		(body as Node).free()
+	n.transform = _spot(s, x, o, z, fx, fo)
+	add_child(n)
+	var bb := _scene_aabb(n, n.transform)
+	n.set_meta("top", bb.end.y * 100.0)
+	placed_props.append({"name": kind, "bb": bb, "node": n})
+	if things:
+		things.add(kind, bb, n)
+	for mi in n.get_children():
+		var g := mi as GeometryInstance3D
+		g.visibility_range_end = 14.0 if mobile else 40.0
+		if mobile:
+			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return n
+
 ## Where to set something down on a placed prop: its top, or fallback when it wasn't placed.
 func top_of(inst: Node3D, fallback: float) -> float:
 	return float(inst.get_meta("top")) if inst != null and inst.has_meta("top") else fallback
@@ -891,8 +927,8 @@ func local_prop(parent: Node3D, name: String, pos: Vector3, fwd: Vector3, size_m
 	props_placed += 1
 	return inst
 
-## Offerings on an altar top (plan cm, world space): 香爐, a pair of candlesticks, fruit on a plate,
-## three cups of tea, a vase. Real models where this build has them, turned shapes where not.
+## Offerings on an altar top (plan cm, world space), side by side along it, nothing touching:
+## a candlestick at each end, fruit on a plate, 香爐 in the middle, three cups of tea, a brass vase.
 func offerings(s: int, xc: float, o: float, z: float, face_x: float, face_o: float, span: float) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = hash(Vector3(xc, o, z))
@@ -900,49 +936,57 @@ func offerings(s: int, xc: float, o: float, z: float, face_x: float, face_o: flo
 	var al := Vector2(absf(face_o), absf(face_x))
 	var bk := Vector2(-face_x, -face_o)
 	var c0 := Vector2(xc, o)
-	if not uprop("Censer", s, xc - 9, xc + 9, o - 9, o + 9, z, face_x, face_o, 12, false, 1.3):
+	if not uprop("Censer", s, xc - 8.5, xc + 8.5, o - 8.5, o + 8.5, z, face_x, face_o, 12, false, 1.3):
 		world.lathe("Brass", G(xc, UY(s, o), z), Vector3.UP, [[0.0, 0.0], [0.05, 0.0], [0.07, 0.03], [0.075, 0.07], [0.08, 0.085], [0.07, 0.09], [0.0, 0.09]], 20)
+	# its ash, and three sticks standing in it
+	world.lathe("Linen", G(xc, UY(s, o), z + 4.5), Vector3.UP, [[0.058, -0.001], [0.03, 0.004], [0.0, 0.006]], 18)
 	for k in 3:
 		var p0 := c0 + al * r.randf_range(-1, 1) + bk * ((k - 1) * 1.6)
 		var p1 := c0 + al * r.randf_range(-2, 2) + bk * ((k - 1) * 1.6)
-		cy("Wood", p0.x, UY(s, p0.y), z + 9, p1.x, UY(s, p1.y), z + 33, 0.18, 0, null, 4)
-		cy("GlowRedDim", p1.x, UY(s, p1.y), z + 32.5, p1.x, UY(s, p1.y), z + 33.4, 0.3, 0, null, 4)
-	var half := span * 0.5 - 10.0
+		cy("PaintRed", p0.x, UY(s, p0.y), z + 4.6, p0.lerp(p1, 0.3).x, UY(s, p0.lerp(p1, 0.3).y), z + 12, 0.16, 0, null, 5)
+		cy("Straw", p0.lerp(p1, 0.3).x, UY(s, p0.lerp(p1, 0.3).y), z + 12, p1.x, UY(s, p1.y), z + 33, 0.2, 0, null, 5)
+		cy("GlowRedDim", p1.x, UY(s, p1.y), z + 32.5, p1.x, UY(s, p1.y), z + 33.4, 0.24, 0, null, 5)
+	var half := span * 0.5 - 6.0
 	for k in [-1.0, 1.0]:
 		var pc: Vector2 = c0 + al * (k * half)
 		var cx := pc.x
 		var co := pc.y
-		if not uprop("Candles", s, cx - 6, cx + 6, co - 6, co + 6, z, face_x, face_o, 26, false, 1.3):
+		if not uprop("Candles", s, cx - 5, cx + 5, co - 5, co + 5, z, face_x, face_o, 26, false, 1.3):
 			world.lathe("Brass", G(cx, UY(s, co), z), Vector3.UP, [[0.0, 0.0], [0.045, 0.0], [0.045, 0.008], [0.012, 0.02], [0.009, 0.16], [0.03, 0.17], [0.03, 0.175], [0.0, 0.175]], 16)
-			cy("PaintRed", cx, UY(s, co), z + 17.5, cx, UY(s, co), z + 26, 1.2, 0, null, 10)
+			world.lathe("PaintRed", G(cx, UY(s, co), z + 17.5), Vector3.UP, [[0.0, 0.0], [0.012, 0.0], [0.0125, 0.07], [0.011, 0.084], [0.006, 0.082], [0.0, 0.08]], 14)
+			cy("Black", cx, UY(s, co), z + 25.4, cx + 0.2, UY(s, co), z + 26.8, 0.07, 0, null, 4)
 	# fruit: a plate with apples, Asian pears or a hand of bananas
-	var pf := c0 - al * (half * 0.5)
-	var fx := pf.x
-	var fo := pf.y
-	var plate := uprop("FruitPlate", s, fx - 13, fx + 13, fo - 13, fo + 13, z, face_x, face_o, 5, false, 1.5)
+	var pf := c0 - al * 27.0
+	fruit_plate(s, pf.x, pf.y, z, 12.0, face_x, face_o, r)
+	# three cups of tea in a row
+	for k in 3:
+		var pcup := c0 + al * (15.0 + k * 6.0) - bk * 4.0
+		_put(s, pcup.x, pcup.y, z, face_x, face_o, func(b: MeshBuilder) -> void: Small.tea_cup(b, Vector3.ZERO))
+	_thing("TeaCups", G((c0 + al * 12.0).x - bk.x * 7.0, UY(s, (c0 + al * 12.0).y - bk.y * 7.0), z), G((c0 + al * 30.0).x - bk.x * 1.0, UY(s, (c0 + al * 30.0).y - bk.y * 1.0), z + 5))
+	var pv := c0 + al * (half - 13.0) + bk * 3.0
+	uprop("AltarVase", s, pv.x - 5.5, pv.x + 5.5, pv.y - 5.5, pv.y + 5.5, z, face_x, face_o, 24, false, 1.3)
+
+## A plate of fruit, r across the plate's half: three and one on top, or one hand of bananas.
+func fruit_plate(s: int, fx: float, fo: float, z: float, rad: float, face_x: float, face_o: float, r: RandomNumberGenerator, only: String = "") -> void:
+	var plate := uprop("FruitPlate", s, fx - rad, fx + rad, fo - rad, fo + rad, z, face_x, face_o, 5, false, 1.5)
 	var fz := top_of(plate, z + 1.5) - 1.2
 	if plate == null:
 		world.lathe("White", G(fx, UY(s, fo), z), Vector3.UP, [[0.0, 0.0], [0.07, 0.0], [0.12, 0.018], [0.125, 0.02], [0.0, 0.02]], 20)
-	var kind: String = ["Apple", "Pear", "Bananas", "Apple"][r.randi() % 4]
+	var kind: String = only if only != "" else ["Apple", "Pear", "Bananas", "Apple"][r.randi() % 4]
 	if kind == "Bananas":
-		if not uprop("Bananas", s, fx - 11, fx + 11, fo - 11, fo + 11, fz, face_x, face_o, 10, false, 1.3):
-			kind = "Apple"
-	if kind != "Bananas":
-		var spots := [[0.0, 0.0, 0.0], [-5.5, 4.0, 0.0], [5.0, 4.5, 0.0], [0.0, -5.5, 0.0], [0.0, 1.0, 6.5]]
-		for q in spots:
-			var px: float = fx + q[0]; var po: float = fo + q[1]; var pz: float = fz + q[2]
-			if not uprop(kind, s, px - 4.2, px + 4.2, po - 4.2, po + 4.2, pz, r.randf_range(-1, 1), r.randf_range(-1, 1), 8.5, false, 1.3):
-				sp("PlasticRed" if kind == "Apple" else "PaintYellow", px, UY(s, po), pz + 4, 4.0)
-	# three cups of tea
-	var pt := c0 + al * (half * 0.5)
-	var tx := pt.x
-	var to := pt.y
-	if not uprop("TeaSet", s, tx - 12, tx + 12, to - 12, to + 12, z, face_x, face_o, 12, false, 1.2):
-		for k in 3:
-			var pcup := pt + al * ((k - 1) * 6.0) + bk * 3.0
-			world.lathe("White", G(pcup.x, UY(s, pcup.y), z), Vector3.UP, [[0.0, 0.0], [0.016, 0.0], [0.022, 0.035], [0.024, 0.04], [0.0, 0.04]], 14)
-	var pv := c0 + al * (half - 18.0) + bk * 5.0
-	uprop("AltarVase", s, pv.x - 6, pv.x + 6, pv.y - 6, pv.y + 6, z, face_x, face_o, 26, false, 1.3)
+		if uprop("Bananas", s, fx - rad + 1, fx + rad - 1, fo - rad + 1, fo + rad - 1, fz, face_x, face_o, 17, false, 1.1):
+			return
+		kind = "Apple"
+	var turn := r.randf() * TAU
+	for k in 4:
+		var top := k == 3
+		var a := turn + k * TAU / 3.0
+		var px := fx + (0.0 if top else cos(a) * 4.7)
+		var po := fo + (0.0 if top else sin(a) * 4.7)
+		var pz := fz + (4.0 if top else 0.0)
+		var b := r.randf_range(-PI, PI)
+		if not uprop(kind, s, px - 4.0, px + 4.0, po - 4.0, po + 4.0, pz, cos(b), sin(b), 9.0 if kind == "Pear" else 8.0, false, 2.4):
+			sp("PlasticRed" if kind == "Apple" else "PaintYellow", px, UY(s, po), pz + 4, 4.0)
 
 # ------------------------------------------------------------------------------------------
 # doors
@@ -1568,12 +1612,49 @@ func _anomaly(f: int, s: int, t: int, z0: float, zc: float) -> void:
 	anomalies.append(a)
 	# the sealed room behind it
 	match t:
-		0: build_shrine(idx, G(1757, UY(s, 285), z0), 180.0, true, 100.0 * s)
+		0:
+			_board_up(s, z0)
+			build_shrine(idx, G(1757, UY(s, 285), z0), 180.0, true, 100.0 * s)
 		1: build_shrine(idx, G(572, UY(s, 300), z0), 180.0, false, 0.0)
 		2: build_shrine(idx, G(975, UY(s, 285), z0), 180.0, false, 0.0)
 		3:
-			build_shrine(idx, G(1760, UY(s, 375), z0), 180.0, true, 0.0)
-			qd("Newspaper", DEPTH - 12.6, UY(s, 346), z0 + 155, 68, 130, 180)
+			_board_up(s, z0)
+			build_shrine(idx, G(1757, UY(s, 375), z0), 180.0, true, 0.0)
+			qd("Newspaper", DEPTH - 17.4, UY(s, 346), z0 + 155, 68, 130, 180)
+
+## The back window of a sealed room, planked over from the inside so nobody would see the light:
+## boards nailed across two uprights, none of them quite straight, one with a gap under it.
+func _board_up(s: int, z0: float) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(Vector2(s, z0))
+	var xw := DEPTH - 12.0
+	for o: float in [206.0, 290.0, 374.0]:
+		ubx("WoodDark", s, xw - 2.4, xw, o - 4, o + 4, z0 + 80, z0 + 232, 0)
+	var z := z0 + 82.0
+	var k := 0
+	while z < z0 + 226.0:
+		var w := r.randf_range(15.0, 20.0)
+		var tilt := r.randf_range(-0.9, 0.9)
+		var a := 190.0 + r.randf_range(0, 5)
+		var c := 390.0 - r.randf_range(0, 5)
+		var x0 := xw - 4.6
+		var x1 := xw - 2.4
+		var key := "Wood" if k % 3 != 1 else "WoodDark"
+		var ya := UY(s, a)
+		var yc := UY(s, c)
+		pface(key, Vector3(x0, ya, z - tilt), Vector3(x0, yc, z + tilt), Vector3(x0, yc, z + tilt + w), Vector3(x0, ya, z - tilt + w), Vector3(-1, 0, 0))
+		pface(key, Vector3(x0, ya, z - tilt + w), Vector3(x0, yc, z + tilt + w), Vector3(x1, yc, z + tilt + w), Vector3(x1, ya, z - tilt + w), Vector3(0, 0, 1))
+		pface(key, Vector3(x0, ya, z - tilt), Vector3(x0, yc, z + tilt), Vector3(x1, yc, z + tilt), Vector3(x1, ya, z - tilt), Vector3(0, 0, -1))
+		pface(key, Vector3(x1, ya, z - tilt), Vector3(x1, yc, z + tilt), Vector3(x1, yc, z + tilt + w), Vector3(x1, ya, z - tilt + w), Vector3(1, 0, 0))
+		for e: float in [ya, yc]:
+			var sg := 1.0 if e == yc else -1.0
+			pface(key, Vector3(x0, e, z + sg * tilt), Vector3(x1, e, z + sg * tilt), Vector3(x1, e, z + sg * tilt + w), Vector3(x0, e, z + sg * tilt + w), Vector3(0, sg * s, 0))
+		for o: float in [206.0, 290.0, 374.0]:
+			var t := (o - a) / (c - a) * 2.0 - 1.0
+			for q: float in [0.28, 0.72]:
+				cy("Iron", x0 - 0.25, UY(s, o), z + tilt * t + w * q, x0, UY(s, o), z + tilt * t + w * q, 0.55, 0, null, 8)
+		z += w + r.randf_range(0.6, 1.6)
+		k += 1
 
 const PORTRAITS := ["Portrait", "Portrait2", "Portrait3", "Portrait4", "Portrait5", "Portrait6"]
 var _shrines := 0                             # each altar has a different dead man on it
@@ -1591,28 +1672,35 @@ func build_shrine(idx: int, center: Vector3, facing: float, with_bed: bool, bed_
 	_obox(b, "RedWood", P.call(-12, 0, 112), fwd, right, 26, 100, 44, L_WORLD)
 	_obox(b, "PaintRed", P.call(26, 0, 70), fwd, right, 1, 104, 30, 0)
 	# incense burner, sticks, fruit
-	if not local_prop(host, "Censer", P.call(8, 0, 90), fwd, Vector3(0.17, 0.11, 0.17)):
-		b.lathe("Brass", P.call(8, 0, 90), Vector3.UP, [[0.0, 0.0], [0.05, 0.0], [0.068, 0.03], [0.072, 0.075], [0.078, 0.09], [0.066, 0.096], [0.0, 0.096]], 20)
+	if not local_prop(host, "Censer", P.call(12, 0, 90), fwd, Vector3(0.17, 0.11, 0.17)):
+		b.lathe("Brass", P.call(12, 0, 90), Vector3.UP, [[0.0, 0.0], [0.05, 0.0], [0.068, 0.03], [0.072, 0.075], [0.078, 0.09], [0.066, 0.096], [0.0, 0.096]], 20)
 	for k in 3:
-		b.cyl("Wood", P.call(8, -2 + k * 2, 99), P.call(8, -2 + k * 2, 124), 0.002, 4, 0, false)
-	var plate := local_prop(host, "FruitPlate", P.call(14, -28, 90), fwd, Vector3(0.24, 0.05, 0.24))
+		b.cyl("PaintRed", P.call(12, -2 + k * 2, 95), P.call(12, -2 + k * 2, 102), 0.0016, 5, 0, false)
+		b.cyl("Straw", P.call(12, -2 + k * 2, 102), P.call(12, -2 + k * 2, 124), 0.002, 5, 0, false)
+	b.lathe("Linen", P.call(12, 0, 94.5), Vector3.UP, [[0.058, -0.001], [0.03, 0.004], [0.0, 0.006]], 18)
+	var plate := local_prop(host, "FruitPlate", P.call(13, -25, 90), fwd, Vector3(0.23, 0.05, 0.23))
 	var fy: float = float(plate.get_meta("top")) - 0.012 if plate else P.call(0, 0, 91.5).y
-	for k in 3:
-		var at: Vector3 = P.call(14, -36 + k * 8, 0)
-		at.y = fy
-		if not local_prop(host, "Pear" if k == 1 else "Apple", at, fwd, Vector3(0.085, 0.085, 0.085)):
-			b.sphere("PlasticRed" if k != 1 else "PaintYellow", at + Vector3.UP * 0.04, 0.04)
+	for k in 4:
+		var fa := k * TAU / 3.0 + 0.5
+		var at: Vector3 = P.call(13 + (0.0 if k == 3 else cos(fa) * 4.7), -25 + (0.0 if k == 3 else sin(fa) * 4.7), 0)
+		at.y = fy + (0.04 if k == 3 else 0.0)
+		var fk := "Pear" if _shrines % 3 == 1 else "Apple"
+		if not local_prop(host, fk, at, fwd.rotated(Vector3.UP, fa), Vector3(0.08, 0.09 if fk == "Pear" else 0.08, 0.08), 2.4):
+			b.sphere("PlasticRed" if fk == "Apple" else "PaintYellow", at + Vector3.UP * 0.04, 0.04)
 	for k in [-1.0, 1.0]:
 		b.lathe("Brass", P.call(18, 50 * k, 90), Vector3.UP, [[0.0, 0.0], [0.045, 0.0], [0.045, 0.008], [0.012, 0.02], [0.009, 0.16], [0.03, 0.17], [0.03, 0.175], [0.0, 0.175]], 16)
 		b.cyl("PaintRed", P.call(18, 50 * k, 107.5), P.call(18, 50 * k, 116), 0.012, 10)
-	local_prop(host, "TeaSet", P.call(18, 24, 90), fwd, Vector3(0.22, 0.12, 0.22))
+	for k in 3:
+		Small.tea_cup(b, P.call(18, 17 + k * 6.5, 90))
 	# portrait with no name, couplets either side
-	b.quad("Black", P.call(-24.5, 0, 168), 0.42, 0.54, fwd)
+	_obox(b, "Black", P.call(-25.4, 0, 168), fwd, right, 2.0, 42, 54, 0)
+	b.quad("Ivory", P.call(-24.3, 0, 168), 0.385, 0.505, fwd)
 	b.quad(PORTRAITS[_shrines % PORTRAITS.size()], P.call(-24, 0, 168), 0.36, 0.48, fwd)
 	_shrines += 1
-	b.quad("Couplet", P.call(-24.5, -72, 160), 0.24, 0.96, fwd)
-	b.quad("Couplet", P.call(-24.5, 72, 160), 0.24, 0.96, fwd)
-	b.quad("Calendar", P.call(-24.5, 110, 150), 0.3, 0.43, fwd)   # stopped in 1977
+	var wall_ := -26.1 if with_bed else -24.5      # pasted on the boards, or on the wall itself
+	b.quad("Couplet", P.call(wall_, -72, 160), 0.24, 0.96, fwd)
+	b.quad("Couplet", P.call(wall_, 72, 160), 0.24, 0.96, fwd)
+	b.quad("Calendar", P.call(-30.6 if with_bed else -24.5, 122, 150), 0.3, 0.43, fwd)   # stopped in 1977
 	# 神明燈: a pair of red glass tulip lamps on brass stems, a small bulb glowing inside
 	var gm := lib.unique_glow("GlowRedDim")
 	for k in [-1.0, 1.0]:
@@ -1654,7 +1742,11 @@ func build_shrine(idx: int, center: Vector3, facing: float, with_bed: bool, bed_
 		var bo := absf(py) - SH
 		var bx_ := -bc.z * 100.0
 		_bed(bs_, bx_ - 96, bx_ + 96, bo - 47, bo + 47, center.y * 100.0, "Quilt")
-		_obox(b, "PlasticRed", bc + Vector3.UP * 0.02 + right * 0.6 - fwd * 0.4, fwd, right, 26, 10, 3, 0)
+		if absf(bed_out_cm) > 1.0:      # her slippers by its side, toes to the room
+			var sg := signf(bed_out_cm)
+			b.place(Transform3D(Basis(Vector3.UP, atan2(right.x * sg, right.z * sg)), bc - right * (sg * 0.66) - fwd * 0.3))
+			Small.slipper_pair(b, "PaintRed", "Quilt", "PlasticRed")
+			b.place(Transform3D.IDENTITY)
 	b.finalize(host)
 	# press use at the altar to throw the moon blocks (scares.gd)
 	var ask := StaticBody3D.new()
@@ -1669,7 +1761,7 @@ func build_shrine(idx: int, center: Vector3, facing: float, with_bed: bool, bed_
 	host.add_child(ask)
 	ask.position = P.call(14, 0, 62)
 	ask.set_meta("drop_local", P.call(70, 0, 0.5))
-	shrines.append({"host": host, "burner": P.call(8, 0, 100), "right": right, "fwd": fwd, "idx": idx})
+	shrines.append({"host": host, "burner": P.call(12, 0, 100), "right": right, "fwd": fwd, "idx": idx})
 	# the ancestor tablet and the portrait on the shelf: things you must not paint on
 	var tab := StaticBody3D.new()
 	tab.collision_layer = L_WORLD
@@ -1800,9 +1892,11 @@ func build_furniture(f: int, s: int, t: int) -> void:
 			uprop("Bleach", s, 1150, 1170, UW - 36, UW - 16, z0, -1, 0, 32, false, 1.0)
 		HH_FAMILY:
 			# the children's red basin with a yellow toy in it
-			cy("PlasticRed", 1120, UY(s, UW - 40), z0, 1120, UY(s, UW - 40), z0 + 14, 22, L_WORLD, null, 20)
-			cy("PlasticPink", 1120, UY(s, UW - 40), z0 + 13.5, 1120, UY(s, UW - 40), z0 + 14.2, 20, 0, null, 20)
-			sp("PlasticYellow", 1124, UY(s, UW - 44), z0 + 15.5, 3.2)
+			_put(s, 1122, UW - 40, z0, 0, -1, func(b: MeshBuilder) -> void:
+				Small.tub(b, "PlasticRed", Vector3.ZERO, 0.16, 0.21, 0.14, 0.62)
+				b.place(b.xf * Transform3D(Basis(Vector3.UP, 0.7), Vector3(0.05, 0.078, 0.03)))
+				Small.duck(b, Vector3.ZERO, 0.04))
+			_thing("ToyDuck", G(1101, UY(s, UW - 61), z0), G(1143, UY(s, UW - 19), z0 + 17))
 			uprop("Dustpan", s, 1160, 1190, UW - 36, UW - 14, z0, -1, 0, 30, false, 1.0)
 		HH_PIECEWORK:
 			# a bucket of cloth left soaking, the dustpan
@@ -1811,13 +1905,17 @@ func build_furniture(f: int, s: int, t: int) -> void:
 		HH_STUDENTS:
 			# a gallon of water for when the supply is cut, a plastic basket of toiletries
 			uprop("Gallon", s, 1096, 1131, UW - 46, UW - 14, z0, -1, 0, 32, false, 1.0)
-			urbox("PlasticBlue", s, 1150, 1185, UW - 40, UW - 16, z0, z0 + 12, 2.0, L_WORLD)
-			cy("White", 1160, UY(s, UW - 28), z0 + 12, 1160, UY(s, UW - 28), z0 + 26, 3, 0, null, 10)
-			cy("PlasticGreen", 1174, UY(s, UW - 28), z0 + 12, 1174, UY(s, UW - 28), z0 + 30, 2.6, 0, null, 10)
+			_put(s, 1168, UW - 29, z0, 0, -1, func(b: MeshBuilder) -> void:
+				Small.tub(b, "PlasticBlue", Vector3.ZERO, 0.11, 0.135, 0.11)
+				for q: Array in [["White", -0.045, 0.02, 0.028, 0.18, "PlasticBlue"], ["PlasticGreen", 0.03, -0.035, 0.026, 0.2, "PaintWhite"], ["PlasticPink", 0.045, 0.045, 0.022, 0.15, "PaintWhite"]]:
+					b.lathe(q[0], Vector3(q[1], 0.007, q[2]), Vector3.UP, [[0.0, 0.0], [q[3], 0.0], [q[3], q[4] * 0.72], [q[3] * 0.45, q[4] * 0.84], [0.0, q[4] * 0.84]], 18)
+					b.lathe(q[5], Vector3(q[1], 0.007 + float(q[4]) * 0.83, q[2]), Vector3.UP, [[0.0, 0.0], [q[3] * 0.5, 0.0], [q[3] * 0.46, q[4] * 0.16], [0.0, q[4] * 0.17]], 14))
 		HH_HOARDER:
 			# buckets stacked in buckets, a crate of empty bottles
 			for k in 3:
-				cy("PlasticBlue" if k % 2 == 0 else "PlasticRed", 1112, UY(s, UW - 32), z0 + k * 9.0, 1112, UY(s, UW - 32), z0 + k * 9.0 + 26.0, 15.0 - k * 0.6, L_WORLD if k == 0 else 0, null, 16)
+				_put(s, 1114, UW - 34, z0 + k * 7.0, 0, -1, func(b: MeshBuilder) -> void:
+					Small.tub(b, "PlasticBlue" if k % 2 == 0 else "PlasticRed", Vector3.ZERO, 0.115, 0.155, 0.27))
+			_thing("Bucket", G(1098, UY(s, UW - 50), z0), G(1130, UY(s, UW - 18), z0 + 41))
 			uprop("Bleach", s, 1150, 1170, UW - 36, UW - 16, z0, -1, 0, 32, false, 1.0)
 			uprop("Dustpan", s, 1176, 1206, UW - 36, UW - 14, z0, -1, 0, 30, false, 1.0)
 		_:
@@ -1826,9 +1924,16 @@ func build_furniture(f: int, s: int, t: int) -> void:
 
 	# --- kitchen ---
 	_kitchen(s, z0, hh, hr)
-	cy("PlasticBlue" if t == 0 else "Steel", 1400, UY(s, 160), z0, 1400, UY(s, 160), z0 + 70, 16, L_WORLD)
+	# by the fridge: the 米缸, or the blue drum that is kept full for when the water is cut
+	if hh in [HH_ELDERLY, HH_PIECEWORK, HH_HOARDER]:
+		_put(s, 1408, 160, z0, 0, 1, Small.rice_jar)
+		_thing("RiceJar", G(1388, UY(s, 140), z0), G(1428, UY(s, 180), z0 + 55))
+		world.col_box(L_WORLD, G(1390, UY(s, 142), z0).min(G(1426, UY(s, 178), z0 + 53)), G(1390, UY(s, 142), z0).max(G(1426, UY(s, 178), z0 + 53)))
+	else:
+		var wd := uprop("Drum", s, 1388, 1428, 140, 180, z0, 0, 1, 72)
+		if wd and things:
+			things.relabel(wd, "WaterDrum")
 	ubx("Mosaic", s, 1263, 1499, UW - 13, UW - 12, z0 + 86, z0 + 150, 0)
-	uprop("Jug", s, 1440, 1464, 228, 252, z0, 0, 1, 26, false, 1.0)   # the water jug on the floor by the fridge
 	uprop("Cleaner", s, 1370, 1396, UW - 56, UW - 26, z0 + 86, 0, -1, 30, false, 1.0)
 	if (f + s) % 2 == 0:
 		uprop("MetalStool", s, 1330, 1370, 230, 270, z0, 0, 1, 50)
@@ -1856,9 +1961,10 @@ func build_furniture(f: int, s: int, t: int) -> void:
 			ubx("Wood", s, 1700, 1776, 136, 166, z0, z0 + 150)
 	else:
 		_bed(s, 1570, 1770, UW - 108, UW - 14, z0, "Quilt")
-		var drawers := case_prop("Drawers", _chest_spec(hh), s, 1530, 1640, 296, UW - 118, z0, 0, -1)
+		# the chest stands against the kitchen wall, clear of the door's swing and of the foot of the bed
+		var drawers := case_prop("Drawers", _chest_spec(hh), s, 1513, 1549, 222, 332, z0, 1, 0)
 		if not drawers:
-			ubx("Wood", s, 1530, 1640, 300, UW - 120, z0, z0 + 76)
+			ubx("Wood", s, 1513, 1549, 222, 332, z0, z0 + 76)
 		if not uprop(vary("Wardrobe", f, s), s, 1660, 1770, 136, 184, z0, 0, 1, 190):
 			ubx("Wood", s, 1660, 1770, 136, 180, z0, z0 + 190)
 		if hh == HH_ELDERLY:
@@ -1867,27 +1973,9 @@ func build_furniture(f: int, s: int, t: int) -> void:
 				"wood": "PaintWhite", "trim": "PaintWhite", "inside": "Wood", "knob": "Chrome", "cross": true,
 				"rows": [[1.0, ["door_l"]]], "fill": ["medicine"],
 				"says": [["紅藥水、面速力達母、一包「斯斯」，還有一罐綠油精。都過期很久了。", "醫藥箱裡有一張紙條：「三餐飯後，不要讓阿嬤知道」。"]]},
-				s, 1545, 1595, 300, 336, top_of(drawers, z0 + 76), 0, -1)
+				s, 1515, 1540, 284, 324, top_of(drawers, z0 + 76), 1, 0)
 		else:
-			# the books stand on the chest's own top, inside its edges, whatever size the model came in
-			var bx0 := 1545.0
-			var bx1 := 1600.0
-			var bo0 := 304.0
-			var bo1 := 326.0
-			var dbb := _placed_bb(drawers)
-			if dbb.size != Vector3.ZERO:
-				var px0 := -dbb.end.z * 100.0 + 5.0
-				var px1 := -dbb.position.z * 100.0 - 5.0
-				var oa := s * dbb.position.x * 100.0 - SH
-				var ob := s * dbb.end.x * 100.0 - SH
-				var po0 := minf(oa, ob) + 3.0
-				var po1 := maxf(oa, ob) - 3.0
-				bx0 = px0
-				bx1 = minf(px1, px0 + 55.0)
-				bo1 = po1
-				bo0 = maxf(po0, po1 - 22.0)
-			if bx1 - bx0 > 12.0 and bo1 - bo0 > 12.0:
-				_book_row(s, bx0, bx1, bo0, bo1, top_of(drawers, z0 + 76), f * 7 + s)
+			_book_row(s, 1516, 1538, 262, 326, top_of(drawers, z0 + 76), f * 7 + s)
 		if hh == HH_HOARDER or hh == HH_PIECEWORK:
 			_box_wall(s, 1726, 1776, 196, 300, z0, 3 if hh == HH_HOARDER else 2, hr)
 	_floor_items(f, s, t, z0, hh)
@@ -1906,7 +1994,8 @@ func _living_room(f: int, s: int, t: int, z0: float, hh: int, hr: RandomNumberGe
 			_sofa(f, s, 300, z0)
 			_tea_table(f, s, 345, 455, z0)
 			_square_table(s, 200, 300, z0, hr)
-			_school_desk(s, 14, 74, 300, 372, z0, -1, 0)
+			_jug_and_cups(s, 200, 300, z0 + 76)
+			_school_desk(s, 24, 84, 300, 372, z0, -1, 0)
 			_toys(s, 250, 170, z0, hr)
 		HH_MAHJONG:
 			# the false back wall took the corner where the altar stood (t 1): a sideboard by the
@@ -1916,7 +2005,7 @@ func _living_room(f: int, s: int, t: int, z0: float, hh: int, hr: RandomNumberGe
 			uprop("Clock", s, 22, 46, 330, 356, z0 + 82, 1, 0, 16, false, 1.0)
 			_sofa(f, s, 200, z0)
 			_tea_table(f, s, 245, 355, z0)
-			_round_table(f, s, 150, 290, z0, abandoned)
+			_jug_and_cups(s, 150, 290, _round_table(f, s, 150, 290, z0, abandoned))
 		HH_PIECEWORK:
 			# the work table took the middle of the room by the light; no sofa, a long bench at the back
 			_altar_party(s, 360, z0)
@@ -1930,10 +2019,14 @@ func _living_room(f: int, s: int, t: int, z0: float, hh: int, hr: RandomNumberGe
 				_fill_shelves(shelf, f * 11 + s)
 			else:
 				ubx("Wood", s, 300, 420, UW - 42, UW - 12, z0, z0 + 160)
-			qd("Paper", 260, UY(s, UW - 12.6), z0 + 150, 42, 58, -90.0 * s)   # a poster, sun-faded
+			qd("PosterFolk", 230, UY(s, UW - 12.4), z0 + 152, 46, 65, -90.0 * s)   # a poster, sun-faded
 			for k in 3:
 				urbox("Fabric" if k != 1 else "PlasticBlue", s, 455 + k * 34, 485 + k * 34, 318, 348, z0, z0 + 9, 4)
-			urbox("RedWood", s, 96, 110, UW - 40, UW - 14, z0, z0 + 98, 5)   # the guitar against the wall
+			# the guitar, leaning back on the wall under the poster
+			world.place(_spot(s, 230, UW - 36, z0, 0, -1) * Transform3D(Basis(Vector3.RIGHT, -0.17), Vector3(0, 0.012, 0)))
+			Small.guitar(world)
+			world.place(Transform3D.IDENTITY)
+			_thing("Guitar", G(208, UY(s, UW - 42), z0), G(252, UY(s, UW - 12), z0 + 100))
 			_low_table(s, 500, 270, z0, hr)
 			_clothes_rack(s, 470, 590, 405, z0, hr)
 			_plastic_drawers(s, 548, 592, 318, 362, z0)
@@ -1958,7 +2051,7 @@ func _living_room(f: int, s: int, t: int, z0: float, hh: int, hr: RandomNumberGe
 			_sofa(f, s, 90, z0)
 			_tea_table(f, s, 135, 245, z0)
 			if t != 1:
-				_round_table(f, s, 500, 270, z0, abandoned)
+				_jug_and_cups(s, 500, 270, _round_table(f, s, 500, 270, z0, abandoned))
 	_tv_set(f, s, z0)
 	hang(uprop("CeilingFan", s, 260, 340, 190, 270, z0 + FH - 62, 0, -1, 45, false), z0 + FH - 15.0)
 	_standing_fan(s, 80, 40, z0, f + s)
@@ -1971,7 +2064,9 @@ func _altar_party(s: int, xc: float, z0: float) -> void:
 	qd("Couplet", xc - 70, UY(s, UW - 12.6), z0 + 160, 24, 96, -90.0 * s)
 	qd("Couplet", xc + 70, UY(s, UW - 12.6), z0 + 160, 24, 96, -90.0 * s)
 	offerings(s, xc, UW - 50, z0 + 92, 0, -1, 112)
-	uprop("Vase", s, xc + 32, xc + 50, UW - 36, UW - 16, z0 + 132, -1, 0, 30, false)
+	_put(s, xc, UW - 26, z0 + 132, 0, -1, Small.tablet)
+	_thing("tablet", G(xc - 8, UY(s, UW - 30), z0 + 132), G(xc + 8, UY(s, UW - 22), z0 + 156))
+	uprop("Vase", s, xc + 22, xc + 38, UW - 35, UW - 17, z0 + 132, -1, 0, 28, false)
 
 ## The same altar against the back wall (x 600), facing the front window, centred on o = oc.
 func _altar_back(s: int, oc: float, z0: float) -> void:
@@ -1980,7 +2075,9 @@ func _altar_back(s: int, oc: float, z0: float) -> void:
 	qd("Couplet", 587.4, UY(s, oc - 72), z0 + 160, 24, 96, 180.0)
 	qd("Couplet", 587.4, UY(s, oc + 72), z0 + 160, 24, 96, 180.0)
 	offerings(s, 550, oc, z0 + 92, -1, 0, 112)
-	uprop("Vase", s, 564, 584, oc + 32, oc + 50, z0 + 132, -1, 0, 30, false)
+	_put(s, 574, oc, z0 + 132, -1, 0, Small.tablet)
+	_thing("tablet", G(570, UY(s, oc - 8), z0 + 132), G(578, UY(s, oc + 8), z0 + 156))
+	uprop("Vase", s, 565, 583, oc + 22, oc + 38, z0 + 132, -1, 0, 28, false)
 
 ## 1980s three-seater against the party wall from x0 (190 long), facing into the room: the model if
 ## there is one, else a wooden frame, three seat cushions, back cushions, rolled arms, a doily.
@@ -2048,13 +2145,24 @@ func _tea_table(f: int, s: int, x0: float, x1: float, z0: float) -> void:
 		ubx("Wood", s, lx, lx + 4, lo, lo + 4, z0, z0 + 38)
 
 ## Round folding table (摺疊桌) and four red plastic stools, one knocked over in an empty flat.
-func _round_table(f: int, s: int, cx: float, co: float, z0: float, abandoned: bool) -> void:
-	if not uprop("DiningTable", s, cx - 55, cx + 55, co - 55, co + 55, z0, -1, 0, 76):
+func _round_table(f: int, s: int, cx: float, co: float, z0: float, abandoned: bool) -> float:
+	var tb := uprop("DiningTable", s, cx - 55, cx + 55, co - 55, co + 55, z0, -1, 0, 76)
+	if not tb:
 		cy("Wood", cx, UY(s, co), z0 + 72, cx, UY(s, co), z0 + 75, 55, L_WORLD, null, 16)
 		cy("Steel", cx, UY(s, co), z0, cx, UY(s, co), z0 + 72, 3)
 	for k in 4:
 		var ang := k * PI * 0.5 + 0.4
 		_plastic_stool(s, cx + cos(ang) * 75.0, co + sin(ang) * 75.0, z0, abandoned and k == 2)
+	return top_of(tb, z0 + 75)
+
+## What stands on the table where they eat: the water jug and two glasses, one with water in it.
+func _jug_and_cups(s: int, cx: float, co: float, z: float) -> void:
+	uprop("Jug", s, cx - 12, cx + 10, co - 11, co + 11, z, 0.6, -0.8, 21, false, 1.0)
+	for k in 2:
+		_put(s, cx + 4 + k * 13, co + (17 if k == 0 else 11), z, 0, 1, func(b: MeshBuilder) -> void:
+			b.lathe("Glass", Vector3.ZERO, Vector3.UP, [[0.0, 0.003], [0.028, 0.0], [0.034, 0.09], [0.032, 0.09], [0.027, 0.006], [0.0, 0.006]], 18)
+			if k == 0:
+				b.lathe("Water", Vector3(0, 0.05, 0), Vector3.UP, [[0.0295, -0.0001], [0.0, 0.0]], 18))
 
 ## A long plain wooden bench (長板凳) against the party wall, x0..x1.
 func _bench(s: int, x0: float, x1: float, z0: float) -> void:
@@ -2204,21 +2312,62 @@ func _fill_shelves(inst: Node3D, seed_: int) -> void:
 			mk.call("Paper", a + 0.002, a + bw - 0.002, y0 + bh, y0 + bh + 0.004, D1 - bd + 0.004, D1 - 0.003)
 			a += bw + 0.002
 
+## Books standing on a chest top, o0..o1 along it, their backs to the wall at x0 and their spines to
+## the room (x1): boards, a rounded spine with its bands, the pages a little in from the boards; the
+## last one leans, and a thick one lies flat at the end to hold them up.
 func _book_row(s: int, x0: float, x1: float, o0: float, o1: float, z: float, seed_: int) -> void:
 	_thing("books", G(x0, UY(s, o0), z), G(x1, UY(s, o1), z + 26))
 	var r := RandomNumberGenerator.new()
 	r.seed = seed_ * 31 + 5
-	var keys := ["RedWood", "PlasticBlue", "PaintRed", "CurtainGreen", "Paper", "WoodDark", "Linen", "PlasticYellow"]
-	var x := x0
-	while x < x1 - 8.0:
-		var w := r.randf_range(2.0, 4.2)
-		var hgt := r.randf_range(17.0, 25.0)
-		var d := r.randf_range(14.0, o1 - o0)
-		ubx(keys[r.randi() % keys.size()], s, x, x + w, o1 - d, o1, z, z + hgt, 0)
-		ubx("Paper", s, x + 0.3, x + w - 0.3, o1 - d - 0.2, o1 - d + 0.6, z + 0.6, z + hgt - 0.6, 0)
-		x += w + 0.15
-	ubx("WoodDark", s, x1 - 7.5, x1, o0 + 2, o1, z, z + 5, 0)
-	ubx("Paper", s, x1 - 7.2, x1 - 0.3, o0 + 1.6, o0 + 2.2, z + 0.4, z + 4.6, 0)
+	var keys := ["RedWood", "CurtainBlue", "PaintRed", "CurtainGreen", "Caipo", "WoodDark", "CurtainBeige", "Quilt"]
+	var o := o0 + 21.0
+	var last := -1
+	while o < o1 - 5.0:
+		var w := r.randf_range(2.2, 4.2)
+		var hgt := r.randf_range(17.0, 24.0)
+		var d := r.randf_range(12.5, 17.0)
+		var c := r.randi() % keys.size()
+		if c == last:
+			c = (c + 1) % keys.size()
+		last = c
+		_put(s, x1, o + w * 0.5, z, 1, 0, book.bind(keys[c], w * 0.01, hgt * 0.01, d * 0.01, r.randi()))
+		o += w + 0.12
+	# the flat one: a dictionary lying across the end of the row, its spine to the room too
+	world.place(_spot(s, x1, o0 + 10, z, 1, 0) * Transform3D(Basis(Vector3.BACK, -PI * 0.5), Vector3(-0.095, 0.031, 0.0)))
+	book(world, "WoodDark", 0.062, 0.19, 0.14, 3)
+	world.place(Transform3D.IDENTITY)
+
+## One book in its own space: standing on y = 0, w thick (x), the spine at z = 0 facing +Z, d deep.
+func book(b: MeshBuilder, key: String, w: float, h: float, d: float, seed_: int) -> void:
+	var hw := w * 0.5
+	var bt := 0.0022
+	b.box(key, Vector3(-hw, 0, -d), Vector3(-hw + bt, h, -0.004))
+	b.box(key, Vector3(hw - bt, 0, -d), Vector3(hw, h, -0.004))
+	b.box("Paper", Vector3(-hw + bt, 0.003, -d + 0.004), Vector3(hw - bt, h - 0.003, -0.003))
+	# the spine, rounded
+	var P: Array = []
+	for y: float in [0.0, h]:
+		var row: Array = []
+		for i in 7:
+			var u := float(i) / 6.0 * 2.0 - 1.0
+			row.append(Vector3(u * hw, y, -0.004 + 0.004 * sqrt(1.0 - u * u * 0.98)))
+		P.append(row)
+	for i in 6:
+		var a: Vector3 = P[0][i]; var c: Vector3 = P[0][i + 1]; var e: Vector3 = P[1][i + 1]; var g: Vector3 = P[1][i]
+		var n := Vector3((a.x + c.x) * 0.5 / hw * 0.6, 0, 1).normalized()
+		b.face(key, a, c, e, g, n, Vector3.RIGHT, Vector2(a.x, 0), Vector2(c.x, 0), Vector2(c.x, h), Vector2(a.x, h))
+	b.face("Paper", Vector3(-hw + bt, h - 0.003, -d + 0.004), Vector3(hw - bt, h - 0.003, -d + 0.004), Vector3(hw - bt, h - 0.003, -0.003), Vector3(-hw + bt, h - 0.003, -0.003), Vector3.UP, Vector3.RIGHT, Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN)
+	# a label or two gilt bands on the spine
+	var iw := hw * 0.62
+	if seed_ % 3 == 0:
+		b.box("Ivory", Vector3(-iw, h * 0.52, -0.002), Vector3(iw, h * 0.84, 0.0006))
+		for k in 3:
+			b.box("Black", Vector3(-iw * 0.4, h * (0.58 + k * 0.08), 0.0004), Vector3(iw * 0.4, h * (0.63 + k * 0.08), 0.0011))
+	else:
+		for q: float in [0.12, 0.8, 0.86]:
+			b.box("Brass", Vector3(-iw, h * q, -0.002), Vector3(iw, h * q + 0.0025, 0.0004))
+		for k in 3:
+			b.box("Brass", Vector3(-iw * 0.35, h * (0.52 + k * 0.075), -0.002), Vector3(iw * 0.35, h * (0.57 + k * 0.075), 0.0005))
 
 ## What people leave on the floor and the counters, different in every flat: a broom in the corridor,
 ## a water gallon, a basket, the rubbish bag by the back door, a bucket by the bath, tins and a kettle
@@ -2333,7 +2482,7 @@ func _kitchen(s: int, z0: float, hh: int, r: RandomNumberGenerator) -> void:
 		urbox("Black", s, 1312, 1346, o0 + 16, o0 + 46, zt + 4, zt + 11, 2)
 		cy("Iron", 1329, UY(s, o0 + 31), zt + 11, 1329, UY(s, o0 + 31), zt + 11.6, 10, 0, null, 18)
 		for k in 4:   # instant noodle cups
-			cy("PlasticYellow" if k % 2 == 0 else "PlasticRed", 1462 + (k % 2) * 13, UY(s, o1 - 22 - (k / 2) * 14), zt + 4, 1462 + (k % 2) * 13, UY(s, o1 - 22 - (k / 2) * 14), zt + 13, 5.5, 0, null, 14)
+			_put(s, 1462 + (k % 2) * 13, o1 - 22 - (k / 2) * 14, zt + 4, 0, -1, Small.noodle_cup.bind(Vector3.ZERO, "PlasticYellow" if k % 2 == 0 else "PlasticRed", false))
 	else:
 		urbox("Enamel", s, 1300, 1366, o0 + 14, o1 - 18, zt + 4, zt + 14, 2.5, L_WORLD)
 		for bx_ in [1316.0, 1350.0]:
@@ -2345,14 +2494,16 @@ func _kitchen(s: int, z0: float, hh: int, r: RandomNumberGenerator) -> void:
 			cy("Black", bx_, UY(s, o0 + 14), zt + 8, bx_, UY(s, o0 + 11), zt + 8, 2.2, 0, null, 10)
 		# hose down the side of the counter to the cylinder on the floor
 		cy("Rubber", 1300, UY(s, o0 + 30), zt + 8, 1290, UY(s, o0 + 6), zt - 10, 0.9)
-		cy("Rubber", 1290, UY(s, o0 + 6), zt - 10, 1288, UY(s, o0 - 18), z0 + 62, 0.9)
-		cy("Steel", 1288, UY(s, o0 - 22), z0, 1288, UY(s, o0 - 22), z0 + 52, 15, L_WORLD, null, 20)
-		cy("Steel", 1288, UY(s, o0 - 22), z0 + 52, 1288, UY(s, o0 - 22), z0 + 57, 9, 0, null, 16)
-		cy("Brass", 1288, UY(s, o0 - 22), z0 + 57, 1288, UY(s, o0 - 22), z0 + 62, 2.2, 0, null, 10)
+		cy("Rubber", 1290, UY(s, o0 + 6), zt - 10, 1288, UY(s, o0 - 8), z0 + 60, 0.9)
+		cy("Rubber", 1288, UY(s, o0 - 8), z0 + 60, 1288, UY(s, o0 - 18), z0 + 57.4, 0.9)
+		_put(s, 1288, o0 - 22, z0, 0, 1, Small.gas_cylinder)
+		_thing("GasBottle", G(1272, UY(s, o0 - 38), z0), G(1304, UY(s, o0 - 6), z0 + 67))
+		world.col_box(L_WORLD, G(1273, UY(s, o0 - 37), z0).min(G(1303, UY(s, o0 - 7), z0 + 62)), G(1273, UY(s, o0 - 37), z0).max(G(1303, UY(s, o0 - 7), z0 + 62)))
 		if hh != HH_PIECEWORK:   # the wok on the front ring
-			cy("Wok", 1316, UY(s, o0 + 33), zt + 17.5, 1316, UY(s, o0 + 33), zt + 19, 9, 0, null, 18)
-			cy("Wok", 1316, UY(s, o0 + 33), zt + 19, 1316, UY(s, o0 + 33), zt + 25, 15, 0, null, 22)
-			cy("WoodDark", 1316, UY(s, o0 + 18), zt + 24, 1316, UY(s, o0 - 2), zt + 28, 1.3)
+			world.lathe("Wok", G(1316, UY(s, o0 + 33), zt + 17.5), Vector3.UP, [[0.0, 0.0], [0.05, 0.004], [0.1, 0.028], [0.14, 0.066], [0.152, 0.086], [0.155, 0.086], [0.155, 0.083],
+				[0.15, 0.082], [0.136, 0.062], [0.096, 0.026], [0.045, 0.006], [0.0, 0.003]], 30)
+			cy("Wok", 1316, UY(s, o0 + 19), zt + 25, 1316, UY(s, o0 + 14), zt + 26.5, 0.8, 0, null, 10)
+			cy("WoodDark", 1316, UY(s, o0 + 14), zt + 26.5, 1316, UY(s, o0), zt + 30, 1.4, 0, null, 12)
 	# the fridge: rounded corners, a chrome handle, the freezer seam
 	var fk: String = ["Enamel", "PlasticBlue", "Enamel", "Enamel", "PlasticRed", "Enamel"][hh]
 	urbox(fk, s, 1436, 1496, 140, 205, z0 + 4, z0 + 165, 6, L_WORLD)
@@ -2361,38 +2512,35 @@ func _kitchen(s: int, z0: float, hh: int, r: RandomNumberGenerator) -> void:
 	cy("Chrome", 1442, UY(s, 138), z0 + 70, 1442, UY(s, 138), z0 + 112, 1.1)
 	cy("Chrome", 1442, UY(s, 138), z0 + 126, 1442, UY(s, 138), z0 + 150, 1.1)
 	if hh == HH_HOARDER:
-		urbox("Cardboard", s, 1440, 1494, 144, 200, z0 + 165, z0 + 200, 1)
+		_put(s, 1466, 172, z0 + 165, -1, 0, func(b: MeshBuilder) -> void: Small.carton(b, 0.54, 0.33, 0.5, 5))
 	# wall shelf with bowls and jars
 	ubx("Wood", s, 1280, 1400, o1 - 24, o1, z0 + 168, z0 + 171)
 	for k in 2:
 		ubx("Iron", s, 1290 + k * 96, 1292 + k * 96, o1 - 20, o1, z0 + 156, z0 + 168, 0)
 	var nb := r.randi_range(2, 4)
 	for k in nb:
-		cy("White", 1294, UY(s, o1 - 12), z0 + 171 + k * 3.2, 1294, UY(s, o1 - 12), z0 + 174 + k * 3.2, 7 - k * 0.2, 0, null, 16)
+		_put(s, 1294, o1 - 12, z0 + 171 + k * 2.2, 0, -1, Small.bowl.bind("White", Vector3.ZERO, 0.07, 0.058))
 	for k in r.randi_range(1, 3):
-		cy("Glass", 1318 + k * 13, UY(s, o1 - 12), z0 + 171, 1318 + k * 13, UY(s, o1 - 12), z0 + 186, 5, 0, null, 14)
-		cy("PlasticRed" if k % 2 else "Brass", 1318 + k * 13, UY(s, o1 - 12), z0 + 186, 1318 + k * 13, UY(s, o1 - 12), z0 + 188, 5.2, 0, null, 14)
+		_put(s, 1318 + k * 13, o1 - 12, z0 + 171, 0, -1, Small.jar.bind(Vector3.ZERO, 0.05, 0.17, ["Rice", "Caipo", "PaintRed"][k], "PlasticRed" if k % 2 else "Brass"))
 	match hh:
 		HH_ELDERLY:   # the clay pot for herbal medicine
-			cy("RedWood", 1382, UY(s, o1 - 12), z0 + 171, 1382, UY(s, o1 - 12), z0 + 184, 8, 0, null, 16)
-			cy("RedWood", 1374, UY(s, o1 - 12), z0 + 180, 1364, UY(s, o1 - 12), z0 + 184, 1.4)
+			_put(s, 1382, o1 - 13, z0 + 171, 0, -1, Small.medicine_pot)
 		HH_FAMILY:   # baby bottles, a rice cooker on the worktop
 			for k in 2:
-				cy("Glass", 1366 + k * 9, UY(s, o1 - 12), z0 + 171, 1366 + k * 9, UY(s, o1 - 12), z0 + 187, 3)
-			cy("White", 1462, UY(s, o1 - 30), zt + 4, 1462, UY(s, o1 - 30), zt + 26, 12, L_WORLD, null, 22)
-			cy("White", 1462, UY(s, o1 - 30), zt + 26, 1462, UY(s, o1 - 30), zt + 29, 10, 0, null, 22)
-			cy("Black", 1462, UY(s, o1 - 30), zt + 29, 1462, UY(s, o1 - 30), zt + 31, 2.5, 0, null, 10)
+				_put(s, 1370 + k * 9, o1 - 12, z0 + 171, 0, -1, Small.baby_bottle.bind(Vector3.ZERO))
+			_put(s, 1470, o1 - 24, zt + 4, 0, -1, Small.rice_cooker)
+			_thing("RiceCooker", G(1457, UY(s, o1 - 38), zt + 4), G(1484, UY(s, o1 - 10), zt + 31))
 		HH_MAHJONG:   # a tray of tea cups and the big thermos for the players
 			ubx("RedWood", s, 1456, 1488, o0 + 16, o0 + 40, zt + 4, zt + 5.5, 0)
 			for k in 4:
-				cy("White", 1462 + (k % 2) * 14, UY(s, o0 + 22 + (k / 2) * 12), zt + 5.5, 1462 + (k % 2) * 14, UY(s, o0 + 22 + (k / 2) * 12), zt + 10, 2.6, 0, null, 12)
-			cy("PlasticRed", 1380, UY(s, o1 - 12), z0 + 171, 1380, UY(s, o1 - 12), z0 + 204, 6, 0, null, 18)
+				_put(s, 1465 + (k % 2) * 14, o0 + 22 + (k / 2) * 12, zt + 5.5, 0, -1, Small.tea_cup.bind(Vector3.ZERO, 0.027))
+			_put(s, 1380, o1 - 12, z0 + 171, 0, -1, Small.thermos)
 		HH_PIECEWORK:   # stacked steel lunch boxes
 			for k in 3:
 				urbox("Steel", s, 1366, 1392, o1 - 22, o1 - 4, z0 + 171 + k * 6.2, z0 + 177 + k * 6.2, 2)
 		HH_HOARDER:   # plastic bags of plastic bags
 			for k in 3:
-				sp(["PlasticPink", "PlasticRed", "White"][k], 1462 + k * 9, UY(s, o0 - 10 - k * 7), z0 + 12, 12)
+				_trash_bag(G(1450 + k * 17, UY(s, o0 - 16 - (k % 2) * 24), z0), 0.105 + 0.012 * (k % 2), ["PlasticPink", "PlasticRed", "White"][k])
 
 static func _spow(v: float, e: float) -> float:
 	return signf(v) * pow(absf(v), e)
@@ -2530,17 +2678,20 @@ func _school_desk(s: int, x0: float, x1: float, o0: float, o1: float, z0: float,
 	var com := (o0 + o1) * 0.5 - fo * 45.0
 	if not uprop("DeskChair", s, cxm - 20, cxm + 20, com - 20, com + 20, z0, fx, fo, 80):
 		_chair(s, cxm, com, z0, Vector2(fx, fo))
-	qd("Paper", (x0 + x1) * 0.5, UY(s, (o0 + o1) * 0.5), z0 + 70.3, 21, 30, 0)
-	urbox("PlasticRed", s, x1 - 4, x1 + 10, o0 + 6, o0 + 34, z0, z0 + 30, 3)   # the schoolbag on the floor
+	var child := absf(fx) > 0.5      # the family's; the others are lodgers', a letter home half written
+	# homework lying open on the desk, read from the chair
+	_put(s, (x0 + x1) * 0.5 - fx * 6.0, (o0 + o1) * 0.5 - fo * 6.0, z0 + 70.0, -fx, -fo, Small.homework.bind("Homework" if child else "Letter"))
+	_thing("homework" if child else "letter", G((x0 + x1) * 0.5 - 20, UY(s, (o0 + o1) * 0.5 - 20), z0 + 69), G((x0 + x1) * 0.5 + 20, UY(s, (o0 + o1) * 0.5 + 20), z0 + 73))
+	# the satchel dropped beside the desk, clear of the chair and the drawers
+	if absf(fx) > 0.5:
+		_built("Schoolbag", s, x1 - 16, o1 + 13, z0, -fx, 0.25, Small.satchel)
+	else:
+		_built("Schoolbag", s, x1 + 20, o1 - 16, z0, 0.2, -fo, Small.satchel)
 
-## A ball and a toy truck where a child left them.
+## A rubber ball and a tin lorry where a child left them.
 func _toys(s: int, x: float, o: float, z0: float, r: RandomNumberGenerator) -> void:
-	sp("PlasticYellow", x + r.randf_range(-20, 20), UY(s, o + r.randf_range(-8, 8)), z0 + 9, 9)
-	var tx := x + 40.0
-	urbox("PlasticRed", s, tx, tx + 18, o - 6, o + 6, z0 + 3, z0 + 10, 2)
-	urbox("PlasticBlue", s, tx + 11, tx + 18, o - 5, o + 5, z0 + 10, z0 + 16, 2)
-	for k in 4:
-		cy("Black", tx + 3 + (k % 2) * 12, UY(s, o - 6.5 + (k / 2) * 13), z0 + 3, tx + 3 + (k % 2) * 12, UY(s, o - 7.5 + (k / 2) * 15), z0 + 3, 3, 0, null, 10)
+	_built("ToyBall", s, x + r.randf_range(-20, 20), o + r.randf_range(-8, 8), z0, 1, r.randf_range(-1, 1), Small.ball)
+	_built("ToyTruck", s, x + 46, o + 2, z0, 0.8, 0.55, Small.toy_truck)
 
 ## 家庭代工: a long table with two sewing machines, baskets of pieces, sacks of finished work.
 func _work_table(s: int, x0: float, x1: float, o0: float, o1: float, z0: float, r: RandomNumberGenerator) -> void:
@@ -2559,17 +2710,35 @@ func _work_table(s: int, x0: float, x1: float, o0: float, o1: float, z0: float, 
 		var bk := uprop("Basket", s, bxp, bxp + 40, o1 + 10, o1 + 50, z0, 0, -1, 30, true, 1.3)
 		if not bk:
 			urbox("PlasticBlue", s, bxp, bxp + 40, o1 + 10, o1 + 46, z0, z0 + 28, 3, L_WORLD)
-		elif things:
-			things.relabel(bk, "BasketCloth")
-		# what is in it: cut pieces of cloth, folded flat and stacked, lying in the basket
-		var ztop := top_of(bk, z0 + 28) - 3.0
-		for q in 6:
-			var px := bxp + 7 + r.randf() * 14
-			var po := o1 + 17 + r.randf() * 12
-			var w := r.randf_range(10, 15)
-			var d := r.randf_range(7, 11)
-			var zq := ztop - 2.0 + q * 0.9
-			ubx(["PlasticRed", "PaintWhite", "PlasticBlue", "PaintYellow", "Fabric", "CurtainGreen"][q % 6], s, px, px + w, po, po + d, zq, zq + 0.8, 0)
+		# what is in it: finished shirts folded and stacked; cut cloth in a heap; cones of thread
+		var at := _spot(s, bxp + 20, o1 + (30 if bk else 28), z0, 0, -1)
+		if bk:
+			var bb := _placed_bb(bk)
+			at.origin = Vector3(bb.get_center().x, bb.position.y + 0.012, bb.get_center().z)
+		world.place(at)
+		var hb := (_placed_bb(bk).size.y if bk else 0.28)
+		var hw := (minf(_placed_bb(bk).size.x, _placed_bb(bk).size.z) * 0.5 if bk else 0.17)
+		match k:
+			0:
+				for q in 6:
+					var fh := hb / 5.4
+					world.folded(["ClothWhite", "ClothBlue", "ClothWhite", "ClothRose", "ClothBlue", "ClothWhite"][q], Vector3(0.004 * (q % 3), q * fh, 0.004 * ((q + 1) % 3)),
+						Vector3(hw * 0.6, 0, 0), Vector3(0, 0, hw * 0.66), fh, q + 3, q == 5)
+			1:
+				for q in 6:
+					var a := q * 2.1
+					world.crumple(["ClothRed", "ClothBlue", "ClothCream", "ClothGreen", "ClothRose", "ClothWhite"][q],
+						Vector3(cos(a) * hw * 0.27, hb * (0.42 if q < 3 else 0.62), sin(a) * hw * 0.27) if q < 5 else Vector3(0, hb * 0.72, 0), hw * 0.45, hb * 0.36, q * 11 + 2)
+				world.soft("ClothCream", Vector3(0, 0, 0), Vector3(hw * 0.68, 0, 0), Vector3(0, 0, hw * 0.68), hb * 0.6, 4, 0.6)
+			_:
+				world.soft("ClothOlive", Vector3(0, 0, 0), Vector3(hw * 0.68, 0, 0), Vector3(0, 0, hw * 0.68), hb * 0.45, 9, 0.6)
+				for q in 5:
+					var a2 := q * TAU / 5.0 + 0.3
+					Small.thread_cone(world, Vector3(cos(a2) * hw * 0.4, hb * 0.47, sin(a2) * hw * 0.4), ["PaintRed", "CurtainBlue", "PlasticYellow", "PaintWhite", "PlasticGreen"][q])
+				Small.thread_cone(world, Vector3(-hw * 0.3, hb * 0.47 + 0.135, 0.0), "Black", Vector3(1, 0.05, 0.25))
+		world.place(Transform3D.IDENTITY)
+		if things and bk:
+			things.relabel(bk, ["BasketCloth", "BasketScraps", "BasketThread"][k])
 	# sacks of finished pieces waiting for the boss's scooter: in the corner past the altar,
 	# off the path from the front door
 	for k in 2:
@@ -2598,8 +2767,7 @@ func _low_table(s: int, cx: float, co: float, z0: float, r: RandomNumberGenerato
 	for k in 2:
 		var nx := cx - 14 + k * 22 + r.randf_range(-3, 3)
 		var no := co + r.randf_range(-10, 10)
-		world.lathe("PaintWhite", G(nx, UY(s, no), z0 + 35), Vector3.UP, [[0.0, 0.0], [0.045, 0.0], [0.055, 0.1], [0.0, 0.1]], 16)
-		cy("PaintRed", nx, UY(s, no), z0 + 41, nx, UY(s, no), z0 + 44, 5.3, 0, null, 16)
+		_put(s, nx, no, z0 + 35, 0.3, 1, Small.noodle_cup.bind(Vector3.ZERO, "PaintRed", k == 0))
 	# floor cushions to sit on
 	for k in 3:
 		var a := k * 2.1 + 0.4
@@ -2641,6 +2809,8 @@ func _box_wall(s: int, x0: float, x1: float, o0: float, o1: float, z0: float, le
 	var along_o := (o1 - o0) > (x1 - x0)
 	var L := (o1 - o0) if along_o else (x1 - x0)
 	var n := int(L / 52.0)
+	# their labels to the room: away from the wall they stand against
+	var front := (1.0 if x0 < 100.0 else -1.0) if along_o else (1.0 if o0 < 225.0 else -1.0)
 	for k in n:
 		var z := z0
 		for lv in levels:
@@ -2650,10 +2820,14 @@ func _box_wall(s: int, x0: float, x1: float, o0: float, o1: float, z0: float, le
 			var j := r.randf_range(-3, 3)
 			var a0 := (o0 if along_o else x0) + k * 52.0 + j + 1
 			if along_o:
-				ubx("Cardboard", s, x0 + 1 + j * 0.5, x1 - 1 + j * 0.5, a0, a0 + 48, z, z + hgt, L_WORLD if lv == 0 else 0)
+				_put(s, (x0 + x1) * 0.5 + j * 0.5, a0 + 24, z, front, 0, Small.carton.bind(0.48, hgt * 0.01, (x1 - x0 - 2.0) * 0.01, k * 5 + lv + int(x0)))
 			else:
-				ubx("Cardboard", s, a0, a0 + 48, o0 + 1 + j * 0.5, o1 - 1 + j * 0.5, z, z + hgt, L_WORLD if lv == 0 else 0)
+				_put(s, a0 + 24, (o0 + o1) * 0.5 + j * 0.5, z, 0, front, Small.carton.bind(0.48, hgt * 0.01, (o1 - o0 - 2.0) * 0.01, k * 5 + lv + int(x0)))
 			z += hgt
+		if along_o:
+			_thing("Box", G(x0, UY(s, o0 + k * 52.0), z0), G(x1, UY(s, o0 + k * 52.0 + 50), z))
+		else:
+			_thing("Box", G(x0 + k * 52.0, UY(s, o0), z0), G(x0 + k * 52.0 + 50, UY(s, o1), z))
 		if along_o:
 			world.col_box(L_WORLD, G(x0, UY(s, o0 + k * 52.0), z0).min(G(x1, UY(s, o0 + k * 52.0 + 50), z)), G(x0, UY(s, o0 + k * 52.0), z0).max(G(x1, UY(s, o0 + k * 52.0 + 50), z)))
 		else:
@@ -2666,7 +2840,9 @@ func _newspaper_bundles(s: int, x0: float, x1: float, o0: float, o1: float, z0: 
 		var j := r.randf_range(-5, 5)
 		var bx0 := x0 + 5 + j
 		var bo0 := o0 + 10 - j
-		ubx("Paper", s, bx0, bx0 + 40, bo0, bo0 + 56, z, z + 11, L_WORLD if k == 0 else 0)
+		for q in 9:      # the folded edges of the papers, no two quite in line
+			var e := r.randf_range(-0.6, 0.6)
+			ubx("Paper" if q % 2 == 0 else "Linen", s, bx0 + e, bx0 + 40 + e, bo0 - e, bo0 + 56 - e * 0.5, z + q * 1.2222, z + (q + 1) * 1.2222 - 0.12, 0)
 		ubx("Newspaper", s, bx0 + 0.5, bx0 + 39.5, bo0 + 0.5, bo0 + 55.5, z + 11, z + 11.2, 0)
 		ubx("PaintWhite", s, bx0 + 18, bx0 + 20, bo0 - 0.3, bo0 + 56.3, z - 0.2, z + 11.4, 0)   # the string
 		z += 11.0
@@ -3111,7 +3287,17 @@ func build_roof() -> void:
 			bx("PlasticRed" if k % 2 == 0 else "PlasticBlue", cx + px - 1, cx + px + 1, UY(ys, 118.6), UY(ys, 121.4), rz + 172, rz + 182, 0)   # clothes pegs
 	for k in 5:
 		pot_plant(60.0 + k * 55.0, UY(ys, UW - 45), rz)
-	cy("Steel", 470, UY(ys, 340), rz, 470, UY(ys, 340), rz + 70, 24)   # 金爐 burn can
+	# 金爐: the can paper money is burnt in, holes punched round its foot, ash and a sheet left in it
+	world.lathe("Iron", G(470, UY(ys, 340), rz), Vector3.UP, [[0.21, 0.0], [0.215, 0.01], [0.215, 0.2], [0.221, 0.205], [0.221, 0.215], [0.215, 0.22], [0.225, 0.6], [0.232, 0.61], [0.232, 0.625],
+		[0.222, 0.625], [0.21, 0.24], [0.0, 0.24]], 28)
+	for k in 9:
+		var ga := k * TAU / 9.0
+		var gd := Vector3(cos(ga), 0, sin(ga))
+		world.lathe("Black", G(470, UY(ys, 340), rz + 11) + gd * 0.2145, gd, [[0.024, 0.0], [0.024, 0.0012], [0.0, 0.0014]], 14)
+	world.lathe("Rubber", G(470, UY(ys, 340), rz + 24.5), Vector3.UP, [[0.208, 0.0], [0.13, 0.03], [0.05, 0.045], [0.0, 0.05]], 20)
+	world.soft("PaintYellow", G(476, UY(ys, 336), rz + 28.5), Vector3(0.05, 0.004, 0.02), Vector3(-0.02, 0, 0.05), 0.003, 3, 0.4)
+	world.col_box(L_WORLD, G(470, UY(ys, 340), rz) - Vector3(0.22, 0, 0.22), G(470, UY(ys, 340), rz) + Vector3(0.22, 0.62, 0.22))
+	_thing("BurnCan", G(446, UY(ys, 316), rz), G(494, UY(ys, 364), rz + 64))
 	uprop("PlasticChair", ys, 370, 430, 290, 350, rz, -1, 0, 85)
 	uprop("Jerrycan", ys, 560, 590, 380, 420, rz, -1, 0, 45, true, 1.0)
 	uprop("WateringCan", ys, 330, 372, UW - 70, UW - 30, rz, 1, 0.3, 32, false, 1.2)
@@ -3130,6 +3316,8 @@ func build_roof() -> void:
 	var tb := [[600.0, 1700.0, 30.0, 420.0]]
 	for r in tb:
 		var x0: float = r[0]; var x1: float = r[1]; var o0: float = r[2]; var o1: float = r[3]
+		var rng_shack := RandomNumberGenerator.new()
+		rng_shack.seed = 41
 		wall_y("TinBlue", x0, x0 + 4, UY(ys, o0), UY(ys, o1), rz, rz + 240, [[UY(ys, 150), UY(ys, 230), rz, rz + 205]], -1, L_WORLD)
 		wall_y("TinBlue", x1 - 4, x1, UY(ys, o0), UY(ys, o1), rz, rz + 240, [], -1, L_WORLD)
 		wall_x("TinBlue", UY(ys, o0), UY(ys, o0 + 4), x0, x1, rz, rz + 240, [], -1, L_WORLD)
@@ -3146,11 +3334,9 @@ func build_roof() -> void:
 			bx("Wood", wx, wx + 5, wy - 3, wy + 3, rz + 106, rz + 185)
 		bars(900, 1000, wy, wy, rz + 110, rz + 180, true)
 		ubx("TinBlue", ys, x0 - 20, x1 + 20, o0 - 15, o1 + 15, rz + 240, rz + 246)
-		ubx("Wood", ys, x0 + 60, x0 + 250, o0 + 30, o0 + 125, rz, rz + 40)
-		ubx("Quilt", ys, x0 + 70, x0 + 245, o0 + 32, o0 + 122, rz + 40, rz + 48)
-		ubx("Cardboard", ys, x1 - 200, x1 - 140, o1 - 80, o1 - 30, rz, rz + 60)
-		ubx("Cardboard", ys, x1 - 190, x1 - 150, o1 - 75, o1 - 40, rz + 60, rz + 95)
-		cy("PlasticRed", x0 + 400, UY(ys, 300), rz, x0 + 400, UY(ys, 300), rz + 45, 15)
+		_bed(ys, x0 + 60, x0 + 254, o0 + 20, o0 + 114, rz, "Quilt")
+		_box_wall(ys, x1 - 210, x1 - 104, o1 - 60, o1 - 12, rz, 2, rng_shack)
+		_plastic_stool(ys, x0 + 400, 300, rz, false)
 		var gm := lib.unique_glow("GlowWarm")
 		var bulb := MeshInstance3D.new()
 		var sm := SphereMesh.new()

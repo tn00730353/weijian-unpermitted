@@ -27,14 +27,30 @@ const KINDS := {
 	"Suitcase": ["皮箱", "open", "Click", ["皮箱沒鎖。裡面摺著一套嫁妝的被單，還是新的。", "裡面是一張船票，基隆到那霸，沒有用過。"]],
 	"MedBox": ["醫藥箱", "open", "Click", ["紅藥水、面速力達母、一包「斯斯」。都過期很久了。", "醫藥箱裡有一張紙條：「三餐飯後，不要讓阿嬤知道」。"]],
 	"Basket": ["竹籃", "look", "Paper", ["竹籃裡曬著菜脯，一條一條乾乾皺皺的，聞起來還很香。", "菜脯曬到一半，像是有人明天還要回來收。"]],
-	"BasketCloth": ["竹籃", "look", "Paper", ["竹籃裡是車好的布片，一片一片疊整齊，還沒交貨。", "布片底下壓著一張工錢單，最後一筆沒有簽名。"]],
+	"BasketCloth": ["一籃襯衫", "look", "Paper", ["竹籃裡是車好的襯衫，一件一件摺整齊，還沒交貨。", "襯衫底下壓著一張工錢單，最後一筆沒有簽名。"]],
+	"BasketScraps": ["一籃碎布", "look", "Paper", ["剪剩的碎布。有一塊大紅的，比別的都舊，不是這批貨的顏色。", "碎布翻到底，是一件嬰兒的肚兜，繡到一半。"]],
+	"BasketThread": ["一籃線筒", "look", "Click", ["車衣服的線筒。黑線用得最快，已經換過好幾捲了。", "有一條線拉得很長，一路牽到門口，在門把上繞了三圈。"]],
+	"RiceJar": ["米缸", "look", "WoodDrop", ["米缸貼著紅紙，過年才換過。米還剩半缸，上面有五根手指抓過的印子。", "掀開木蓋，米是滿的。你明明記得剛才只剩半缸。"]],
+	"WaterDrum": ["儲水桶", "look", "Knock", ["停水的時候用的儲水桶。你敲了一下，裡面也敲了一下。", "桶子是滿的，水面剛剛才停下來。"]],
+	"GasBottle": ["瓦斯桶", "look", "Click", ["二十公斤的瓦斯桶，開關轉到底了。掛牌上的檢驗日期是民國六十五年。"]],
+	"RiceCooker": ["電鍋", "look", "Click", ["電鍋的開關跳起來了。蓋子摸起來是熱的。", "鍋裡是一鍋白飯，中間直直插著一雙筷子。"]],
+	"Schoolbag": ["書包", "lift", "Paper", ["帆布書包，背帶縫過兩次。名條上的字被水泡開了。", "書包裡有一把鑰匙，用紅線綁著，吊牌寫著「頂樓」。"]],
+	"homework": ["作業簿", "look", "Paper", ["生字作業，寫到一半。最後兩行的字，跟前面不是同一個人寫的。", "「他說他也沒有家。」老師沒有改到這一頁。"]],
+	"letter": ["沒寫完的信", "look", "Paper", ["「爸、媽：我在高雄很好。房租很便宜，因為隔壁那間沒有人敢住。」", "「晚上隔壁會有人搬椅子。我去問房東，房東說，隔壁沒有門。」信寫到這裡就沒了。"]],
+	"ToyBall": ["皮球", "lift", "Thud", ["小孩的皮球，還很有彈性。放回去的時候，它自己滾了半圈。", "皮球上用原子筆寫著一個名字，擦過，又寫了一次。"]],
+	"ToyTruck": ["玩具車", "lift", "Click", ["鐵皮的玩具卡車，車斗裡放著一塊小小的水泥。", "輪子還會轉。你沒有碰它的時候也在轉。"]],
+	"ToyDuck": ["臉盆", "look", "Drip", ["小孩洗澡的臉盆，水還是溫的。小鴨慢慢轉過來，看著你。"]],
+	"Guitar": ["吉他", "look", "Click", ["吉他少了一條弦。你手指碰到的時候，響的是少掉的那一條。", "琴頭上夾著一張歌譜，《外婆的澎湖灣》，後面兩段被塗黑了。"]],
+	"TeaCups": ["茶杯", "look", "Click", ["三杯敬神的茶，早上才換的。中間那杯少了一口。"]],
+	"BurnCan": ["金爐", "look", "Paper", ["燒金紙的鐵桶，灰還是溫的。上面留著一張沒燒完的，寫著這裡的門牌。"]],
+	"tablet": ["神主牌", "look", "Muyu", ["祖先牌位。金漆的字描過很多次，最新的那一筆還沒乾。"]],
 	"Sofa": ["沙發", "sit", "Creak", ["你坐下來。沙發的彈簧響了一聲，旁邊的位子也陷了下去。", "沙發縫裡摸到一個一塊錢銅板，還有一根長頭髮。", "椅墊是溫的。"]],
 	"Sofa2": ["沙發", "sit", "Creak", ["木頭沙發很硬，坐上去才知道為什麼每家都鋪著涼蓆。", "扶手上有菸頭燙的洞，排成一直線。"]],
 	"Sofa3": ["沙發", "sit", "Creak", ["你坐了一下。從這裡剛好看得到門口。他們以前一定也是這樣等人回家。"]],
 	"Armchair": ["扶手椅", "sit", "Creak", ["這是阿公的位子。扶手被摸得發亮。", "你一坐下，電視那邊傳來「啪」的一聲。"]],
 	"Stool": ["板凳", "sit", "WoodDrop", ["木頭板凳，椅面被坐得發亮，四隻腳不一樣長，坐下去會晃。", "你坐下來。對面的板凳，好像有人剛站起來。"]],
 	"MetalStool": ["鐵椅", "sit", "Click", ["鐵椅很冰。椅腳下墊著摺起來的紙板，還是不穩。"]],
-	"PlasticChair": ["塑膠椅", "sit", "Click", ["紅色塑膠椅，辦桌借來的，椅背後面寫著「福德宮」。"]],
+	"PlasticChair": ["塑膠椅", "sit", "Click", ["白色塑膠椅，辦桌借來的，椅背後面寫著「福德宮」。"]],
 	"DeskChair": ["椅子", "sit", "Creak", ["椅子轉了半圈，停在面對你的方向。"]],
 	"DiningTable": ["飯桌", "look", "WoodDrop", ["飯桌上的菜罩下面，是一盤炒好的高麗菜。還在冒煙。", "桌上擺著六副碗筷。這戶只有五個人。", "桌腳下壓著一張符，紙都黃了。"]],
 	"DiningTable2": ["圓桌", "look", "WoodDrop", ["圓桌的轉盤轉了一下。你沒有碰它。", "桌面上有一圈一圈的杯印，像有人每天都坐在同一個位子。"]],
@@ -71,7 +87,7 @@ const KINDS := {
 	"CementBag": ["水泥袋", "look", "Thud", ["台泥的水泥袋，硬掉了。有人要再砌一面牆，砌到一半。"]],
 	"Jerrycan": ["油桶", "lift", "Click", ["油桶是空的，聞得到汽油味。"]],
 	"Can": ["鐵罐", "lift", "Click", ["鐵罐裡是一罐的鐵釘，都彎了。"]],
-	"Tins": ["餅乾盒", "lift", "Click", ["餅乾盒裡不是餅乾，是一疊照片，每一張都是這棟樓。"]],
+	"Tins": ["罐頭", "look", "Click", ["幾罐罐頭和一盒牛奶。拜拜用過的，罐頭上還黏著紅紙。", "罐頭的保存期限都是同一天。就是今天。"]],
 	"Gallon": ["水桶", "lift", "Click", ["塑膠桶裡的水是混的，底下沉著沙。"]],
 	"Bucket": ["水桶", "lift", "Click", ["水桶裡泡著一條抹布，水還是溫的。"]],
 	"WateringCan": ["澆水壺", "lift", "Click", ["澆水壺裡還有水。這些盆栽有人一直在澆。"]],
@@ -107,7 +123,7 @@ var _busy := {}          # node -> true while it is animating
 var _held := {}
 ## Things with a handle are held by it, in a fist, not set on the palm: a bail or top handle hangs
 ## the thing under the hand (top), a jug's handle is gripped upright with the jug beside it (side).
-const GRIPS := {"Kettle": "top", "Bucket": "top", "Jerrycan": "top", "Gallon": "top", "WateringCan": "top", "Jug": "side"}
+const GRIPS := {"Kettle": "top", "Bucket": "top", "Jerrycan": "top", "Gallon": "top", "WateringCan": "top", "Jug": "side", "Bananas": "top"}
 
 ## Call what was placed as node by another name (the same model, something else in it).
 func relabel(node: Node3D, name: String) -> void:
@@ -167,6 +183,8 @@ func hint(it: Dictionary) -> String:
 	var k: Array = KINDS[it.name]
 	if k[1] == "fan":
 		return ("關掉" if _fans.get(it.node, false) else "打開") + str(k[0])
+	if k[1] == "open" and it.node != null and (_doors_open.get(it.node, false) or int(_part_open.get(it.node, -1)) >= 0):
+		return "關上" + str(k[0])
 	return str(VERBS[k[1]]) % str(k[0])
 
 ## 互動 with it: the sound, the motion, and what you find. Returns the line to show.
@@ -198,7 +216,7 @@ func use(it: Dictionary) -> String:
 		"sit":
 			var p = building.player if "player" in building else null
 			if p and p.has_method("sit_on"):
-				p.sit_on(it.bb)
+				p.sit_on(it.bb, n, str(it.name))
 			elif n:
 				_rattle(n, 0.006)
 		"lift":
@@ -341,6 +359,12 @@ func can_hold(it: Dictionary) -> bool:
 	if GRIPS.has(str(it.name)):
 		return true
 	var sz := bb.size - Vector3(0.04, 0.04, 0.04)     # the box was grown 2 cm each side
+	# a thing standing askew has a wider box than itself: go by its own measure
+	var n: Node3D = it.node if it.node != null and is_instance_valid(it.node) else null
+	if n and n.global_basis.y.normalized().dot(Vector3.UP) > 0.99:
+		var own := _local_aabb(n).size * n.global_basis.get_scale()
+		if own.length() > 0.01:
+			sz = Vector3(minf(sz.x, maxf(own.x, own.z)), minf(sz.y, own.y), minf(sz.z, maxf(own.x, own.z)))
 	return maxf(sz.x, sz.z) <= 0.22 and sz.y <= 0.28
 
 ## Picked up and brought to the eyes: it comes up into the right hand, is turned over slowly in
@@ -395,6 +419,18 @@ func _squeeze(n: Node3D, on: bool) -> void:
 	for m in [n] + n.find_children("*", "MeshInstance3D", true, false):
 		var mi := m as MeshInstance3D
 		if mi == null or mi.mesh == null:
+			continue
+		# a model made in code wears one material over the whole mesh (mesh_builder.gd)
+		if on and mi.material_override is BaseMaterial3D:
+			mi.set_meta("held_over", mi.material_override)
+			var over := mi.material_override.duplicate() as BaseMaterial3D
+			over.use_z_clip_scale = true
+			over.z_clip_scale = 0.3
+			mi.material_override = over
+			continue
+		if not on and mi.has_meta("held_over"):
+			mi.material_override = mi.get_meta("held_over")
+			mi.remove_meta("held_over")
 			continue
 		if on:
 			var keep: Array = []

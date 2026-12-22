@@ -7,10 +7,17 @@ extends RefCounted
 ##   style 0: dark teak, a full-length mirror on the right door, two drawers in the base
 ##   style 1: red lacquered, panelled doors under a top cupboard (天花櫃), brass knobs
 
+const Small := preload("res://scripts/small_things.gd")
+
+static func _mb(lib) -> MeshBuilder:
+	var b := MeshBuilder.new(lib)
+	b.whole = true      # one mesh a material: a piece of furniture is not split at its own middle
+	return b
+
 static func wardrobe(lib, style: int) -> PackedScene:
 	var root := Node3D.new()
 	root.name = "Wardrobe%d" % style
-	var b := MeshBuilder.new(lib)
+	var b := _mb(lib)
 	var wood := "WoodDark" if style == 0 else "RedWood"
 	var trim := "Wood" if style == 0 else "WoodDark"
 	var W := 0.5
@@ -41,7 +48,7 @@ static func wardrobe(lib, style: int) -> PackedScene:
 	for sy: float in shelves:
 		b.box(IN, Vector3(0.036, sy - 0.018, Z0 + 0.012), Vector3(W - 0.03, sy, ZF - 0.01))
 	# what is kept inside goes in a node of its own, drawn only while the doors stand open
-	var cb := MeshBuilder.new(lib)
+	var cb := _mb(lib)
 	_contents(cb, W, Z0, ZF, door_lo, rail_y, shelves, style)
 	b.box(trim, Vector3(-W - 0.02, 1.86, Z0 - 0.01), Vector3(W + 0.02, 1.9, ZF + 0.035))
 	b.box(wood, Vector3(-W - 0.005, 1.9, Z0), Vector3(W + 0.005, 1.95, ZF + 0.02))
@@ -67,7 +74,7 @@ static func wardrobe(lib, style: int) -> PackedScene:
 	for sx: float in [-1.0, 1.0]:
 		var x0 := 0.004 if sx > 0 else -W + 0.02
 		var x1 := W - 0.02 if sx > 0 else -0.004
-		b = MeshBuilder.new(lib)
+		b = _mb(lib)
 		doors[sx] = b
 		b.box(wood, Vector3(x0, door_lo, ZF), Vector3(x1, door_hi, ZF + 0.022))
 		# the inside face
@@ -158,7 +165,7 @@ static func _own(n: Node, root: Node) -> void:
 ## mothballs, and a 平安符 pouch hanging off the end of the rail.
 static func _contents(b: MeshBuilder, W: float, Z0: float, ZF: float, lo: float, rail_y: float, shelves: Array, style: int) -> void:
 	var zc := (Z0 + ZF) * 0.5
-	var cloth := ["CurtainBlue", "Fabric", "CurtainBeige", "Quilt", "CurtainGreen", "Linen"]
+	var cloth := ["ClothBlue", "ClothWhite", "ClothCream", "ClothRose", "ClothOlive", "ClothTowel", "ClothGrey", "ClothGreen", "ClothDenim"]
 	# (the clothes on the rail are real cloth, hung in _hang_clothes)
 	# folded clothes on the shelves, a mothball tin and a shoe box at the bottom
 	var floor_y := lo
@@ -167,20 +174,29 @@ static func _contents(b: MeshBuilder, W: float, Z0: float, ZF: float, lo: float,
 	for i in tops.size():
 		var y0: float = tops[i]
 		if i == 0:
-			b.box("Cardboard", Vector3(0.07, y0, Z0 + 0.05), Vector3(0.4, y0 + 0.13, ZF - 0.06))
-			b.box("CurtainRed", Vector3(0.07, y0 + 0.13, Z0 + 0.06), Vector3(0.4, y0 + 0.135, ZF - 0.07))
+			# a shoe box with its lid on, a towel folded on top; a pair of cloth shoes beside it
+			var sbz := ZF - 0.2
+			b.box("Cardboard", Vector3(0.06, y0, sbz - 0.15), Vector3(0.26, y0 + 0.1, sbz + 0.15))
+			b.box("PaintRed", Vector3(0.056, y0 + 0.075, sbz - 0.154), Vector3(0.264, y0 + 0.108, sbz + 0.154))
+			b.quad("Paper", Vector3(0.16, y0 + 0.04, sbz + 0.1505), 0.09, 0.045, Vector3.BACK)
+			b.folded("ClothTowel", Vector3(0.16, y0 + 0.108, sbz), Vector3(0.09, 0, 0), Vector3(0, 0, 0.125), 0.05, 8)
+			for q in 2:
+				Small.slipper(b, Vector3(0.325 + q * 0.09, y0, ZF - 0.17), -1.0 if q == 0 else 1.0, "Black", "Linen", "CurtainRed")
 			continue
-		var n := 3 + (i + style) % 3
-		var y := y0
+		# folded clothes in a pile, each its own cloth and thickness, none quite square to the next
+		var n := 4 + (i + style) % 3
+		var y := y0 + 0.001
 		for j in n:
-			var key: String = cloth[(i * 3 + j + style) % cloth.size()]
-			var inset := 0.006 * ((j * 7) % 3)
-			# a folded garment: the stack's layer, its folded front edge rounded over
-			b.box(key, Vector3(0.08 + inset, y, Z0 + 0.06 + inset), Vector3(0.36 - inset, y + 0.045, ZF - 0.075))
-			b.cyl(key, Vector3(0.08 + inset, y + 0.0225, ZF - 0.075), Vector3(0.36 - inset, y + 0.0225, ZF - 0.075), 0.0225, 10)
-			y += 0.045
+			var key: String = cloth[(i * 4 + j * 2 + style * 3) % cloth.size()]
+			var fh := 0.032 + 0.007 * ((j * 5 + i) % 3)
+			if y + fh > (float(tops[i + 1]) if i + 1 < tops.size() else rail_y) - 0.05:
+				break
+			var dx := 0.007 * (((j * 7 + i) % 3) - 1)
+			var tw := 0.03 * (((j * 5 + i) % 3) - 1)
+			b.folded(key, Vector3(0.215 + dx, y, zc + 0.03), Vector3(0.135 - absf(dx), 0, 0).rotated(Vector3.UP, tw), Vector3(0, 0, 0.17).rotated(Vector3.UP, tw), fh, i * 9 + j + style, j == n - 1 and i != 2)
+			y += fh * 0.97
 		if i == 1:
-			b.cyl("PlasticYellow", Vector3(0.42, y0, zc), Vector3(0.42, y0 + 0.09, zc), 0.03, 12)
+			Small.jar(b, Vector3(0.415, y0, zc + 0.12), 0.032, 0.09, "PaintWhite", "PlasticYellow")      # mothballs
 	# the 平安符: a small red pouch on a red string off the end of the rail
 	var px := -0.01
 	b.cyl("PaintRed", Vector3(px, rail_y, zc + 0.05), Vector3(px, rail_y - 0.12, zc + 0.05), 0.0015, 4)
@@ -383,7 +399,7 @@ static func case_scene(lib, o: Dictionary) -> PackedScene:
 	var X1 := w * 0.5
 	var Z0 := -d * 0.5
 	var ZF := d * 0.5 - 0.02 - over      # the carcass front; drawer fronts and doors stand on it
-	var b := MeshBuilder.new(lib)
+	var b := _mb(lib)
 	# legs or a plinth
 	if legs:
 		for sx: float in [-1.0, 1.0]:
@@ -458,7 +474,7 @@ static func case_scene(lib, o: Dictionary) -> PackedScene:
 				pv.set_meta("slide", (ZF - Z0) * 0.72)
 				pv.set_meta("says", lines)
 				root.add_child(pv)
-				var db := MeshBuilder.new(lib)
+				var db := _mb(lib)
 				var g := 0.003
 				db.box(wood, Vector3(x0 + g, y0 + g, ZF), Vector3(x1 - g, y1 - g, ZF + 0.018))
 				# a thin bead round the front, as on old drawers
@@ -466,7 +482,7 @@ static func case_scene(lib, o: Dictionary) -> PackedScene:
 				# the drawer box behind the front: two sides, a back, a bottom
 				# the drawer box behind the front, and what is in it: drawn only while it is open
 				# (shut, the front hides it), so a room full of chests costs no more to draw
-				var ib := MeshBuilder.new(lib)
+				var ib := _mb(lib)
 				var dz0 := Z0 + 0.03
 				var top := y1 - 0.018
 				ib.box(IN, Vector3(x0 + 0.006, y0 + 0.006, dz0), Vector3(x0 + 0.016, top, ZF))
@@ -503,7 +519,7 @@ static func case_scene(lib, o: Dictionary) -> PackedScene:
 					var hinge := Vector3(a0 if sw < 0 else a1, 0.0, ZF + 0.009)
 					pv.position = hinge
 					root.add_child(pv)
-					var dbd := MeshBuilder.new(lib)
+					var dbd := _mb(lib)
 					var g := 0.003
 					dbd.box(wood, Vector3(a0 + g, y0 + g, ZF), Vector3(a1 - g, y1 - g, ZF + 0.018))
 					dbd.box(IN, Vector3(a0 + 0.012, y0 + 0.012, ZF - 0.004), Vector3(a1 - 0.012, y1 - 0.012, ZF))
@@ -530,7 +546,7 @@ static func case_scene(lib, o: Dictionary) -> PackedScene:
 					for ch in pv.get_children():
 						(ch as Node3D).position = -hinge
 				# a shelf half-way up a tall cupboard, and what is kept on both: drawn while it is open
-				var ib := MeshBuilder.new(lib)
+				var ib := _mb(lib)
 				if y1 - y0 > 0.36:
 					var sy := y0 + (y1 - y0) * 0.5
 					ib.box(IN, Vector3(x0, sy - 0.012, Z0 + 0.008), Vector3(x1, sy, ZF - 0.01))
@@ -638,12 +654,13 @@ static func _stuff(b: MeshBuilder, kind: String, x0: float, x1: float, y: float,
 				var xa := x0 + k * (W / n) + 0.01
 				var xb := xa + W / n - 0.02
 				var hh := 0.0
+				var zh := minf((z1 - z0) * 0.5 - 0.015, 0.17)
 				for j in 3:
-					var t := minf(0.03, (lim - hh) / 3.0)
-					if t <= 0.004:
+					var t := minf(0.036, lim / 3.0)
+					if t <= 0.008:
 						break
-					b.box(["Quilt", "Linen", "CurtainBlue", "Fabric", "CurtainBeige"][(k + j) % 5], Vector3(xa + j * 0.004, y + hh, z0 + 0.02), Vector3(xb - j * 0.004, y + hh + t, z1 - 0.02))
-					hh += t
+					b.folded(["ClothRose", "ClothWhite", "ClothBlue", "ClothCream", "ClothOlive", "ClothGrey"][(k * 2 + j) % 6], Vector3((xa + xb) * 0.5, y + hh, cz), Vector3((xb - xa) * 0.5, 0, 0), Vector3(0, 0, zh), t, k * 5 + j, j == 2)
+					hh += t * 0.97
 		"medicine":
 			# a little green bottle of 綠油精, a folded prescription, a strip of pills
 			b.cyl("PlasticGreen", Vector3(cx - 0.05, y, cz), Vector3(cx - 0.05, y + 0.05, cz), 0.011, 10)

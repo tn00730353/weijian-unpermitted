@@ -67,6 +67,17 @@ var _sit_t := 0.0                 # 0 standing .. 1 sat down
 var _sit_from := Vector3.ZERO     # where you stood
 var _sit_to := Vector3.ZERO       # on the seat (feet on the floor in front of it)
 var _sit_eye := EYE
+var _seat_yaw := 0.0              # the way the seat faces
+var _seat_turn := 0.0             # the way your knees point (a stool turns with you)
+var _seat_h := 0.45
+var _seat_backed := false
+var _yaw_from := 0.0
+var _pitch_from := 0.0
+var _lap: Node3D                  # your own body from the chest down, seen when you look down
+var _lap_sk: Skeleton3D
+var _lap_pose := -1.0
+const Person := preload("res://scripts/person.gd")
+const L_VIEW := 1 << 17           # hands.gd: seen by your own eyes only, never in a mirror
 
 func _ready() -> void:
 	collision_layer = 0
@@ -305,22 +316,43 @@ func use_hint() -> String:
 	var t := _thing(h)
 	return building.things.hint(t) if not t.is_empty() else ""
 
-## Sit down on what this box is (things.gd "sit"): on the middle of the seat, a little toward
-## you (away from the back), at the height of its seat.
-func sit_on(bb: AABB) -> void:
+## The things you sit on that have a back: you sit facing the way they do.
+const SEAT_BACKS := ["Sofa", "Sofa2", "Sofa3", "Armchair", "PlasticChair", "DeskChair"]
+
+## Sit down on what this box is (things.gd "sit"): on the middle of the seat, or on a long sofa the
+## place nearest you. On a chair with a back you turn round and sit against it; on a stool or a
+## bench you keep facing the way you came from it.
+func sit_on(bb: AABB, node: Node3D = null, kind: String = "") -> void:
 	if seated or frozen:
 		return
 	var floor_y := global_position.y
-	var seat_h: float = bb.size.y if bb.size.y < 0.55 else clampf(bb.size.y * 0.5, 0.38, 0.48)
+	var backed: bool = node != null and kind in SEAT_BACKS
+	var seat_h: float = bb.size.y if (bb.size.y < 0.55 and not backed) else clampf(bb.size.y * 0.5, 0.36, 0.46)
 	var c := bb.get_center()
-	var to_me := Vector3(global_position.x - c.x, 0.0, global_position.z - c.z)
-	if to_me.length() > 0.01:
-		var nudge := to_me.normalized() * minf(0.14, minf(bb.size.x, bb.size.z) * 0.25)
-		c += nudge
+	var me := Vector3(global_position.x - c.x, 0.0, global_position.z - c.z)
+	var front := me.normalized() if me.length() > 0.01 else Vector3(-sin(yaw), 0, -cos(yaw))
+	if backed:
+		front = node.global_basis.z
+		front.y = 0.0
+		front = front.normalized()
+	else:
+		# square to the seat: a bench is sat on across its length
+		front = Vector3(signf(front.x), 0, 0) if absf(front.x) / maxf(bb.size.x, 0.1) > absf(front.z) / maxf(bb.size.z, 0.1) else Vector3(0, 0, signf(front.z))
+	var side := Vector3(front.z, 0, -front.x)
+	var half := (absf(side.x) * bb.size.x + absf(side.z) * bb.size.z) * 0.5
+	var deep := (absf(front.x) * bb.size.x + absf(front.z) * bb.size.z) * 0.5
+	c += side * clampf(me.dot(side), -maxf(0.0, half - 0.36), maxf(0.0, half - 0.36))
+	c += front * (0.02 if backed and deep < 0.36 else minf(0.06, deep * 0.2))
+	_seat_yaw = atan2(-front.x, -front.z)
+	_seat_turn = _seat_yaw
+	_seat_h = bb.position.y + seat_h - floor_y
+	_seat_backed = backed
 	_sit_from = global_position
-	_sit_to = Vector3(c.x, floor_y, c.z)
-	# a seated eye is about 0.75 m above the seat
-	_sit_eye = clampf(bb.position.y + seat_h - floor_y + 0.75, 0.85, 1.35)
+	# the eye is a little ahead of the hips, about 0.75 m above the seat
+	_sit_to = Vector3(c.x, floor_y, c.z) + front * 0.1
+	_sit_eye = clampf(_seat_h + 0.75, 0.85, 1.35)
+	_yaw_from = yaw
+	_pitch_from = pitch
 	seated = true
 	velocity = Vector3.ZERO
 	crouch_toggled = false
@@ -343,9 +375,62 @@ func _update_seat(dt: float) -> void:
 	velocity = Vector3.ZERO
 	head.position.y = lerpf(EYE, _sit_eye, e)
 	head.position.x = 0.0
+	if seated and _sit_t < 1.0:
+		# you turn round as you go down, and end up looking out from the seat, not at it
+		yaw = lerp_angle(_yaw_from, _seat_yaw if _seat_backed else yaw, e) if _seat_backed else yaw
+		pitch = lerpf(_pitch_from, clampf(_pitch_from, -0.22, 0.3), e)
+	if not _seat_backed:
+		# knees swing round after you on a stool
+		var off := wrapf(yaw - _seat_turn, -PI, PI)
+		if absf(off) > 0.6:
+			_seat_turn += (off - signf(off) * 0.6) * minf(1.0, dt * 6.0)
+	_update_lap(e)
 	if not seated and _sit_t <= 0.0:
 		global_position = _sit_from
 		snap()
+
+## Where your body is while seated (the reflection uses it too): feet-origin of the person model.
+func seat_root() -> Transform3D:
+	var e := _sit_t * _sit_t * (3.0 - 2.0 * _sit_t)
+	var fr := Vector3(-sin(_seat_turn), 0, -cos(_seat_turn))
+	var turn := lerp_angle(yaw, _seat_turn, e)
+	var at := global_position - fr * (0.1 * e)
+	at.y += (_seat_h + 0.1 - Person.HIP) * e
+	return Transform3D(Basis(Vector3.UP, turn), at)
+
+func seat_pose() -> Dictionary:
+	var e := _sit_t * _sit_t * (3.0 - 2.0 * _sit_t)
+	return {"sit": e, "hip": _seat_h + 0.1}
+
+## Your own chest, lap, legs and shoes on the chair: without them a chair you sit on looks empty.
+func _update_lap(e: float) -> void:
+	if e <= 0.0:
+		if _lap:
+			_lap.visible = false
+		_lap_pose = -1.0
+		return
+	if _lap == null:
+		_lap = Node3D.new()
+		_lap.name = "Lap"
+		_lap.top_level = true
+		add_child(_lap)
+		Person.build(_lap, L_VIEW)
+		var sks := _lap.find_children("*", "Skeleton3D", true, false)
+		if sks.is_empty():
+			return
+		_lap_sk = sks[0]
+		# no head in front of your own eyes, and the arms are the ones in hands.gd
+		for nm: String in ["Bip01 Neck", "Bip01 L UpperArm", "Bip01 R UpperArm"]:
+			var b := _lap_sk.find_bone(nm)
+			if b >= 0:
+				_lap_sk.set_bone_pose_scale(b, Vector3.ONE * 0.001)
+	_lap.visible = _lap_sk != null
+	_lap.global_transform = seat_root()
+	if _lap_sk and _lap_sk.is_inside_tree() and absf(_lap_pose - e) > 0.0005:
+		_lap_pose = e
+		var live := seat_pose()
+		live["r_down"] = true
+		Person.pose_live(_lap_sk, live)
 
 ## 蹲 on phones: one tap down, one tap up.
 func toggle_crouch() -> void:

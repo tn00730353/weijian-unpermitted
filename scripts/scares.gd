@@ -215,16 +215,12 @@ func _take_envelope() -> String:
 
 func _make_slippers() -> Node3D:
 	var n := Node3D.new()
-	var m := _flat_mat(Color(0.6, 0.06, 0.05), 0.55)
-	for s in [-1.0, 1.0]:
-		var sole := BoxMesh.new()
-		sole.size = Vector3(0.095, 0.022, 0.26)
-		_mi(sole, m, Vector3(s * 0.065, 0.011, 0), n)
-		var strap := CylinderMesh.new()
-		strap.top_radius = 0.05; strap.bottom_radius = 0.05; strap.height = 0.1; strap.radial_segments = 12
-		var st := _mi(strap, m, Vector3(s * 0.065, 0.024, -0.06), n)
-		st.rotation.z = PI * 0.5
-		st.scale = Vector3(0.5, 1.0, 0.6)
+	# real slippers (small_things.gd), red, toes toward -Z
+	var b := MeshBuilder.new(building.lib)
+	b.whole = true
+	preload("res://scripts/small_things.gd").slipper_pair(b, "PaintRed", "Quilt", "PlasticRed")
+	for body in b.finalize(n):
+		(body as Node).free()
 	add_child(n)
 	return n
 

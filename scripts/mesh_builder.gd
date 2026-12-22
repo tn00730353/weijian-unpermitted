@@ -15,13 +15,33 @@ var col := {}    # collision layer bits -> PackedVector3Array (triangles)
 func _init(material_library: MatLib) -> void:
 	lib = material_library
 
+## Something small built round its own origin (a wardrobe, a ball): one mesh per material, not one
+## per cell corner that happens to meet there.
+var whole := false
+
 func _s(key: String, at: Vector3 = Vector3.ZERO) -> Dictionary:
+	if whole:
+		at = Vector3(0.1, 0.1, 0.1)
+	elif moved:
+		at = xf * at
 	var id := "%s|%d|%d|%d" % [key, floori(at.x / CELL_H), floori(at.y / CELL_V), floori(at.z / CELL_H)]
 	if not surf.has(id):
 		surf[id] = {"key": key, "v": PackedVector3Array(), "n": PackedVector3Array(), "t": PackedFloat32Array(), "uv": PackedVector2Array()}
 	return surf[id]
 
+## Where what is drawn next goes: small_things.gd models a thing round its own origin, and place()
+## sets it down somewhere in the building.
+var xf := Transform3D.IDENTITY
+var moved := false
+func place(t: Transform3D) -> void:
+	xf = t
+	moved = t != Transform3D.IDENTITY
+
 func _vert(s: Dictionary, p: Vector3, n: Vector3, t: Vector3, uv: Vector2) -> void:
+	if moved:
+		p = xf * p
+		n = xf.basis * n
+		t = xf.basis * t
 	s.v.append(p)
 	s.n.append(n)
 	s.t.append_array([t.x, t.y, t.z, 1.0])
@@ -38,6 +58,18 @@ func face(key: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector
 	else:
 		_vert(s, a, n, t, ua); _vert(s, b, n, t, ub); _vert(s, c, n, t, uc)
 		_vert(s, a, n, t, ua); _vert(s, c, n, t, uc); _vert(s, d, n, t, ud)
+
+## The same quad with a normal of its own at each corner (round things shade smoothly).
+func face_n(key: String, p: Array, n: Array, t: Vector3, uv: Array) -> void:
+	var a: Vector3 = p[0]; var b: Vector3 = p[1]; var c: Vector3 = p[2]; var d: Vector3 = p[3]
+	var s := _s(key, (a + c) * 0.5)
+	var fn: Vector3 = (n[0] as Vector3) + (n[1] as Vector3) + (n[2] as Vector3) + (n[3] as Vector3)
+	var cr := (b - a).cross(c - a)
+	if cr.length_squared() < 1e-16:
+		cr = (c - a).cross(d - a)
+	var order := [0, 2, 1, 0, 3, 2] if cr.dot(fn) > 0.0 else [0, 1, 2, 0, 2, 3]
+	for i: int in order:
+		_vert(s, p[i], n[i], t, uv[i])
 
 func tri(key: String, a: Vector3, b: Vector3, c: Vector3, n: Vector3, t: Vector3, ua: Vector2, ub: Vector2, uc: Vector2) -> void:
 	var s := _s(key, (a + b + c) / 3.0)
@@ -147,8 +179,12 @@ func cyl(key: String, a: Vector3, b: Vector3, r: float, segs: int = 12, layer: i
 		var t := (n1 - n0).normalized()
 		var u0 := circ * i / segs * k
 		var u1 := circ * (i + 1) / segs * k
-		face(key, a + n0 * r, a + n1 * r, b + n1 * r, b + n0 * r, nm, t,
-			Vector2(u0, 0), Vector2(u1, 0), Vector2(u1, -L * k), Vector2(u0, -L * k))
+		if segs >= 8:
+			face_n(key, [a + n0 * r, a + n1 * r, b + n1 * r, b + n0 * r], [n0, n1, n1, n0], t,
+				[Vector2(u0, 0), Vector2(u1, 0), Vector2(u1, -L * k), Vector2(u0, -L * k)])
+		else:
+			face(key, a + n0 * r, a + n1 * r, b + n1 * r, b + n0 * r, nm, t,
+				Vector2(u0, 0), Vector2(u1, 0), Vector2(u1, -L * k), Vector2(u0, -L * k))
 		if caps:
 			tri(key, b, b + n0 * r, b + n1 * r, d, u, Vector2(0.5, 0.5), Vector2(0.5 + cos(a0) * 0.5, 0.5 + sin(a0) * 0.5), Vector2(0.5 + cos(a1) * 0.5, 0.5 + sin(a1) * 0.5))
 			tri(key, a, a + n1 * r, a + n0 * r, -d, u, Vector2(0.5, 0.5), Vector2(0.5 + cos(a1) * 0.5, 0.5 + sin(a1) * 0.5), Vector2(0.5 + cos(a0) * 0.5, 0.5 + sin(a0) * 0.5))
@@ -162,7 +198,10 @@ func cyl(key: String, a: Vector3, b: Vector3, r: float, segs: int = 12, layer: i
 		for f in [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [3, 2, 6, 7], [0, 3, 7, 4], [1, 2, 6, 5]]:
 			col_quad(layer, p[f[0]], p[f[1]], p[f[2]], p[f[3]])
 
-func sphere(key: String, c: Vector3, r: float, rings: int = 6, segs: int = 10) -> void:
+func sphere(key: String, c: Vector3, r: float, rings: int = 0, segs: int = 0) -> void:
+	if rings <= 0:
+		rings = 6 if r < 0.025 else 10
+		segs = 10 if r < 0.025 else 20
 	for j in rings:
 		var t0 := PI * j / rings - PI * 0.5
 		var t1 := PI * (j + 1) / rings - PI * 0.5
@@ -173,11 +212,10 @@ func sphere(key: String, c: Vector3, r: float, rings: int = 6, segs: int = 10) -
 			var p10 := Vector3(cos(t0) * cos(a1), sin(t0), cos(t0) * sin(a1))
 			var p11 := Vector3(cos(t1) * cos(a1), sin(t1), cos(t1) * sin(a1))
 			var p01 := Vector3(cos(t1) * cos(a0), sin(t1), cos(t1) * sin(a0))
-			var nm := (p00 + p10 + p11 + p01).normalized()
 			var t := Vector3(-sin(a0), 0, cos(a0))
-			face(key, c + p00 * r, c + p10 * r, c + p11 * r, c + p01 * r, nm, t,
-				Vector2(float(i) / segs, 1.0 - float(j) / rings), Vector2(float(i + 1) / segs, 1.0 - float(j) / rings),
-				Vector2(float(i + 1) / segs, 1.0 - float(j + 1) / rings), Vector2(float(i) / segs, 1.0 - float(j + 1) / rings))
+			face_n(key, [c + p00 * r, c + p10 * r, c + p11 * r, c + p01 * r], [p00, p10, p11, p01], t,
+				[Vector2(float(i) / segs, 1.0 - float(j) / rings), Vector2(float(i + 1) / segs, 1.0 - float(j) / rings),
+				Vector2(float(i + 1) / segs, 1.0 - float(j + 1) / rings), Vector2(float(i) / segs, 1.0 - float(j + 1) / rings)])
 
 ## Surface of revolution round the axis from a toward a + axis: profile is [[radius_m, along_m], ...]
 ## from one end to the other (knobs, roses, brass pots). Smooth normals from the profile's slope.
@@ -200,6 +238,8 @@ func lathe(key: String, a: Vector3, axis: Vector3, profile: Array, segs: int = 2
 			var e1 := u * cos(a1) + v * sin(a1)
 			var em := (e0 + e1).normalized()
 			var n := (em * pn.x + d * pn.y).normalized()
+			var m0 := (e0 * pn.x + d * pn.y).normalized()
+			var m1 := (e1 * pn.x + d * pn.y).normalized()
 			var p00 := a + d * t0 + e0 * r0
 			var p01 := a + d * t0 + e1 * r0
 			var p11 := a + d * t1 + e1 * r1
@@ -211,8 +251,137 @@ func lathe(key: String, a: Vector3, axis: Vector3, profile: Array, segs: int = 2
 			elif r1 < 1e-5:
 				tri(key, p00, p01, p10, n, (e1 - e0).normalized(), Vector2(uv0, t0 * 8), Vector2(uv1, t0 * 8), Vector2(uv0, t1 * 8))
 			else:
-				face(key, p00, p01, p11, p10, n, (e1 - e0).normalized(),
-					Vector2(uv0, t0 * 8), Vector2(uv1, t0 * 8), Vector2(uv1, t1 * 8), Vector2(uv0, t1 * 8))
+				face_n(key, [p00, p01, p11, p10], [m0, m1, m1, m0], (e1 - e0).normalized(),
+					[Vector2(uv0, t0 * 8), Vector2(uv1, t0 * 8), Vector2(uv1, t1 * 8), Vector2(uv0, t1 * 8)])
+
+## A ball sewn (or moulded) in gores: keys go round it in turn, caps in the last key.
+func ball(keys: Array, c: Vector3, r: float, gores: int = 8) -> void:
+	var rings := 14
+	var sub := 4
+	var segs := gores * sub
+	for j in rings:
+		var t0 := PI * j / rings - PI * 0.5
+		var t1 := PI * (j + 1) / rings - PI * 0.5
+		for i in segs:
+			var a0 := TAU * i / segs
+			var a1 := TAU * (i + 1) / segs
+			var key: String = keys[-1] if (j == 0 or j == rings - 1) else keys[int(float(i) / sub) % (keys.size() - 1)]
+			var q := [Vector3(cos(t0) * cos(a0), sin(t0), cos(t0) * sin(a0)), Vector3(cos(t0) * cos(a1), sin(t0), cos(t0) * sin(a1)),
+				Vector3(cos(t1) * cos(a1), sin(t1), cos(t1) * sin(a1)), Vector3(cos(t1) * cos(a0), sin(t1), cos(t1) * sin(a0))]
+			face_n(key, [c + q[0] * r, c + q[1] * r, c + q[2] * r, c + q[3] * r], q, Vector3(-sin(a0), 0, cos(a0)),
+				[Vector2.ZERO, Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+
+## A soft slab of cloth or paper lying on c (the middle of its underside): ux and uz are its half
+## width and half depth as vectors, h how thick. The edges are rounded over and wander a little,
+## the top sags and ripples (rough, 0..1), so it reads as something folded, never as a brick.
+func soft(key: String, c: Vector3, ux: Vector3, uz: Vector3, h: float, seed_: int, rough: float = 0.5) -> void:
+	var up := Vector3.UP
+	var hx := ux.length()
+	var hz := uz.length()
+	var ex := ux / hx
+	var ez := uz / hz
+	var k := 1.0 / lib.tile(key)
+	var n := 32
+	var ph := float(seed_ % 97) * 0.37
+	var e := minf(h * 0.5, minf(hx, hz) * 0.4)
+	var ripple := func(x: float, z: float) -> float:
+		return rough * minf(0.006, h * 0.3) * (sin(x * 41.0 + ph) * cos(z * 33.0 + ph * 1.7) + 0.6 * sin(x * 17.0 + z * 23.0 + ph * 2.3))
+	var P: Array = []
+	for sec: Array in [[0.0, e * 0.6], [h * 0.22, e * 0.12], [h * 0.5, 0.0], [h * 0.8, e * 0.12], [h * 0.97, e * 0.6], [h, e * 1.6]]:
+		var row: Array = []
+		for i in n:
+			var a := TAU * i / n
+			var cs := cos(a)
+			var sn := sin(a)
+			var wob := rough * minf(0.004, h * 0.18) * sin(a * 5.0 + ph + float(sec[0]) * 90.0)
+			var x := (hx - float(sec[1]) + wob) * signf(cs) * pow(absf(cs), 0.22)
+			var z := (hz - float(sec[1]) + wob) * signf(sn) * pow(absf(sn), 0.22)
+			var y: float = sec[0]
+			if y > h * 0.7:
+				y += ripple.call(x, z)
+			row.append(c + ex * x + ez * z + up * y)
+		P.append(row)
+	_grid_uv(key, P, c, ex, ez, k)
+	# the top: rings in to the middle, sagging and rippling
+	var T: Array = [P[-1]]
+	for q: float in [0.66, 0.33, 0.02]:
+		var row2: Array = []
+		for i in n:
+			var o: Vector3 = (P[-1][i] as Vector3) - c
+			var x2 := o.dot(ex) * q
+			var z2 := o.dot(ez) * q
+			row2.append(c + ex * x2 + ez * z2 + up * (h + ripple.call(x2, z2)))
+		T.append(row2)
+	_grid_uv(key, T, c, ex, ez, k)
+
+## Rings of points joined into a smooth skin, textured flat from above (sides from the side).
+func _grid_uv(key: String, P: Array, c: Vector3, ex: Vector3, ez: Vector3, k: float) -> void:
+	var rows := P.size()
+	var n: int = (P[0] as Array).size()
+	var N: Array = []
+	for j in rows:
+		var row: Array = []
+		for i in n:
+			var du: Vector3 = (P[j][(i + 1) % n] as Vector3) - (P[j][(i - 1 + n) % n] as Vector3)
+			var dv: Vector3 = (P[mini(j + 1, rows - 1)][i] as Vector3) - (P[maxi(j - 1, 0)][i] as Vector3)
+			var nn := du.cross(dv).normalized()
+			var out: Vector3 = (P[j][i] as Vector3) - c + Vector3.UP * 0.001
+			if nn.length() < 0.5:
+				nn = Vector3.UP
+			elif nn.dot(out) < 0.0:
+				nn = -nn
+			row.append(nn)
+		N.append(row)
+	for j in rows - 1:
+		for i in n:
+			var i1 := (i + 1) % n
+			var q := [P[j][i], P[j][i1], P[j + 1][i1], P[j + 1][i]]
+			var uv: Array = []
+			var level: bool = absf((N[j][i] as Vector3).y + (N[j + 1][i1] as Vector3).y) > 1.1
+			for w: Vector3 in q:
+				var o := w - c
+				uv.append((Vector2(o.dot(ex), o.dot(ez)) if level else Vector2(o.dot(ex) + o.dot(ez), -o.y)) * k)
+			face_n(key, q, [N[j][i], N[j][i1], N[j + 1][i1], N[j + 1][i]], ex, uv)
+
+## A folded garment lying flat, its folded edge toward uz: layers of one cloth, each folded back on
+## itself, a collar and a placket on top when it is a shirt.
+func folded(key: String, c: Vector3, ux: Vector3, uz: Vector3, h: float, seed_: int, shirt: bool = false) -> void:
+	var layers := clampi(roundi(h / 0.012), 2, 4)
+	var th := h / layers
+	for j in layers:
+		var g := 0.004 * float((seed_ + j * 3) % 3)
+		soft(key, c + Vector3.UP * th * j * 0.96 + uz.normalized() * (0.002 * ((seed_ + j) % 2) - g * 0.5),
+			ux - ux.normalized() * g, uz - uz.normalized() * g, th * 1.12, seed_ * 7 + j, 0.6)
+	if shirt:
+		var top := c + Vector3.UP * (h + 0.001)
+		var ex := ux.normalized()
+		var ez := uz.normalized()
+		var back := top - uz * 0.62
+		for sd: float in [-1.0, 1.0]:
+			# the two points of the collar, meeting at the button
+			soft(key, back + ex * sd * minf(0.036, ux.length() * 0.3) + ez * 0.012, (ex * 0.034 + ez * 0.016 * -sd), (ez * 0.015 + ex * 0.007 * sd), 0.007, seed_ + int(sd) + 5, 0.3)
+		for q in 3:
+			var at := top + ez * (0.035 * q - 0.01)
+			if (at - top).dot(ez) < uz.length() - 0.02:
+				cyl("Ivory", at + Vector3.UP * 0.001, at + Vector3.UP * 0.004, 0.0042, 8)
+
+## A piece of cloth dropped in a heap: a low mound of soft folds.
+func crumple(key: String, c: Vector3, r: float, h: float, seed_: int) -> void:
+	var ph := float(seed_ % 89) * 0.53
+	var n := 30
+	var P: Array = []
+	for j in 8:
+		var t := float(j) / 7.0
+		var row: Array = []
+		for i in n:
+			var a := TAU * i / n
+			var lobes := 1.0 + 0.16 * sin(a * 3.0 + ph) + 0.09 * sin(a * 5.0 + ph * 2.0) + 0.05 * sin(a * 9.0 + ph * 3.0 + t * 4.0)
+			var rr := r * (1.0 - t) * lobes
+			var folds := 0.28 * sin(a * 4.0 + t * 7.0 + ph) + 0.2 * sin(a * 7.0 - t * 9.0 + ph * 1.3)
+			var y := h * (1.0 - pow(1.0 - t, 2.2)) * (1.0 + folds * (1.0 - t) * minf(1.0, t * 5.0))
+			row.append(c + Vector3(cos(a) * rr, y, sin(a) * rr))
+		P.append(row)
+	_grid_uv(key, P, c, Vector3.RIGHT, Vector3.BACK, 1.0 / lib.tile(key))
 
 ## A smooth surface through a grid of points (rows of columns), normals averaged per vertex.
 ## closed_u joins each row's last point to its first. inward flips which side is the front

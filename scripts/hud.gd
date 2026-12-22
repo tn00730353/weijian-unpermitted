@@ -67,6 +67,8 @@ var tut_step := -1
 var _tut_t := 0.0
 var _tut_seen_mismatch := false
 var _tut_plan_opened := false
+var _tut_shown := ""
+var _tut_age := 0.0
 
 const VIGNETTE := """
 shader_type canvas_item;
@@ -144,6 +146,9 @@ func _ready() -> void:
 	msg_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 	msg_label.add_theme_constant_override("shadow_offset_x", 2)
 	msg_label.add_theme_constant_override("shadow_offset_y", 2)
+
+	for l: Label in [use_hint, objective, range_label, hint_label, msg_label]:
+		_readable(l)
 
 	# how-to-play cards: dark lacquer so the words stay readable, with a red talisman tab 須知
 	var tp := Panel.new()
@@ -302,6 +307,49 @@ func _label(t: String, size: int, c: Color, parent: Control = null) -> Label:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	(parent if parent else root).add_child(l)
 	return l
+
+const CJK := preload("res://scripts/cjk.gd")
+const Device := preload("res://scripts/device_info.gd")
+
+## Words over the game: a dark outline, so they read over a lit wall as well as in the dark.
+func _readable(l: Label) -> void:
+	l.add_theme_constant_override("outline_size", 7)
+	l.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.02, 0.85))
+
+## text broken into lines for l the way Chinese is set: no 。 alone at the start of a line.
+func _fit(l: Label, text: String, width: float) -> String:
+	return CJK.wrap(text, l.get_theme_font("font"), l.get_theme_font_size("font_size"), width)
+
+## 裝置負載通知: the frames have stayed far below what was asked for. Said twice at most, with
+## minutes between, and never when switched off (設定 → 負載通知).
+var _slow_t := 0.0
+var _slow_n := 0
+var _slow_sum := 0.0
+var _slow_said := 0
+var _slow_wait := 25.0
+
+func _watch_load(dt: float) -> void:
+	if not started or _ending or settings == null or not bool(settings.v.get("load_note", true)) or _slow_said >= 2 or dt > 0.5:
+		return
+	_slow_wait -= dt
+	if _slow_wait > 0.0:
+		return
+	_slow_sum += dt
+	_slow_n += 1
+	if _slow_sum < 12.0:
+		return
+	var got := _slow_n / _slow_sum
+	_slow_sum = 0.0
+	_slow_n = 0
+	if got >= minf(Device.target_fps(settings.v) * 0.7, 42.0):
+		return
+	var mode: String = settings.mode()
+	if mode == "smooth" and float(settings.v.scale) <= 0.55:
+		return
+	_slow_said += 1
+	_slow_wait = 180.0
+	var d: Dictionary = Device.find(mobile)
+	show_message("裝置負載過高：%s 目前約 %d FPS。\n可以到「設定」把一鍵模式改成「%s」。" % [d.chip, roundi(got), "流暢" if mode == "balance" or got < 24.0 else "平衡"], 7.0)
 
 func _build_title() -> void:
 	title_layer = ColorRect.new()
@@ -579,7 +627,7 @@ func _input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func show_message(t: String, seconds: float = 3.0) -> void:
-	msg_label.text = t
+	msg_label.text = _fit(msg_label, t, 980.0)
 	_msg_t = seconds
 	msg_label.modulate.a = 1.0
 
@@ -587,7 +635,7 @@ func show_message(t: String, seconds: float = 3.0) -> void:
 func subtitle(speaker: String, text: String, seconds: float) -> void:
 	if not subtitles_on:
 		return
-	sub_label.text = ("%s：%s" % [speaker, text]) if speaker != "" else text
+	sub_label.text = _fit(sub_label, ("%s：%s" % [speaker, text]) if speaker != "" else text, 1100.0)
 	sub_label.modulate.a = 1.0
 	_sub_t = seconds
 
@@ -618,6 +666,7 @@ func _process(dt: float) -> void:
 		fps_label.visible = show_fps and started
 		if fps_label.visible:
 			fps_label.text = "%d FPS" % Engine.get_frames_per_second()
+	_watch_load(dt)
 	if touch_ui and safe_override.x < 0.0:
 		_safe_poll -= dt
 		if _safe_poll <= 0.0:
@@ -738,9 +787,20 @@ func _update_tutorial(dt: float) -> void:
 		tut_panel.visible = false
 		return
 	var t := _tut_text(tut_step)
-	if tut_label.text != t:
-		tut_label.text = t
+	if _tut_shown != t:
+		_tut_shown = t
+		tut_label.text = _fit(tut_label, t, tut_label.size.x - 8.0)
+		_tut_age = 0.0
+		# the card is as tall as its words
+		var lines := tut_label.text.count("\n") + 1
+		tut_panel.size.y = maxf(160.0, 30.0 + lines * tut_label.get_theme_font("font").get_height(tut_label.get_theme_font_size("font_size")) * 1.12)
+		tut_label.size.y = tut_panel.size.y - 24.0
 	tut_panel.visible = true
+	# read once, it goes; it comes back for a while if a minute later you still have not done it
+	_tut_age += dt
+	if _tut_age > 90.0:
+		_tut_age = 0.0
+	tut_panel.modulate.a = move_toward(tut_panel.modulate.a, 1.0 if _tut_age < 18.0 else 0.0, dt * 1.5)
 
 func _update_range() -> void:
 	if player == null or not player.ranging or _ending:

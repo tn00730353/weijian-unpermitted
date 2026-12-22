@@ -13,7 +13,10 @@ render_mode unshaded, cull_back, shadows_disabled, fog_disabled;
 uniform sampler2D refl : source_color, filter_linear, repeat_disable;
 uniform float live = 0.0;
 uniform float flip = 1.0;
-uniform float fog = 0.0;          // 0 clear .. 1 steamed over and cracked
+uniform float fog = 0.0;          // 0 clear .. 1 steamed over
+uniform float cracked = 0.0;      // 1: broken into shards, each at its own small angle
+uniform vec2 size = vec2(0.48, 0.88);
+uniform vec2 hit = vec2(0.38, 0.4);   // where it was struck
 uniform float dim = 1.18;         // the reflection lifted a little: a dark hall in old silvering read as black glass
 uniform vec3 tint : source_color = vec3(0.92, 0.95, 0.97);
 uniform vec3 glass : source_color = vec3(0.035, 0.038, 0.042);
@@ -22,9 +25,43 @@ float vnoise(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y);
 }
+// The break: long cracks out from the blow, short ones across them. Gives the shard's own number
+// and how far (metres) the nearest crack is.
+vec2 shard(vec2 uv) {
+	vec2 p = (uv - hit) * size;
+	float r = length(p);
+	float a = atan(p.y, p.x);
+	const int N = 11;
+	float best = 99.0;
+	float line = 99.0;
+	int id = 0;
+	for (int i = 0; i < N; i++) {
+		float s = float(i);
+		float ang = (s + 0.6 * h21(vec2(s, 3.0))) / float(N) * 6.28319;
+		ang += 0.09 * sin(r * 17.0 + s * 2.3) + 0.03 * sin(r * 61.0 + s * 5.1);
+		float d = mod(a - ang, 6.28319);
+		if (d < best) { best = d; id = i; }
+		line = min(line, min(d, 6.28319 - d) * r);
+	}
+	float s2 = float(id);
+	float w = cos((best - 0.28) * 1.0);                       // a straight crack across, not an arc
+	float r1 = (0.05 + 0.06 * h21(vec2(s2, 11.0))) / w;
+	float r2 = (0.17 + 0.16 * h21(vec2(s2, 23.0))) / w;
+	line = min(line, min(abs(r - r1), abs(r - r2)));
+	float ring = step(r1, r) + step(r2, r);
+	return vec2(s2 * 3.0 + ring + 1.0, line);
+}
+
 void fragment() {
 	vec2 uv = vec2(flip > 0.5 ? 1.0 - UV.x : UV.x, UV.y);
 	vec3 c = glass;
+	vec2 sh = vec2(0.0, 1.0);
+	float lift = 1.0;
+	if (cracked > 0.5) {
+		sh = shard(UV);
+		uv += (vec2(h21(vec2(sh.x, 1.7)), h21(vec2(sh.x, 9.2))) - 0.5) * vec2(0.075, 0.05);
+		lift = 0.86 + 0.3 * h21(vec2(sh.x, 4.4));
+	}
 	if (live > 0.5) {
 		vec3 r = texture(refl, uv).rgb;
 		if (fog > 0.0) {
@@ -38,7 +75,7 @@ void fragment() {
 			r = mix(r, acc / 10.0, steam);
 			r = mix(r, vec3(0.07, 0.075, 0.08), steam * 0.3);
 		}
-		c = r * tint * dim;
+		c = r * tint * dim * lift;
 	}
 	// the silvering goes at the edges and in spots: darker, a little brown
 	vec2 e = min(UV, 1.0 - UV);
@@ -48,6 +85,16 @@ void fragment() {
 	c += vec3(0.02, 0.014, 0.008) * (1.0 - edge);
 	// a faint film of dust and fingerprints that catches the light
 	c += vec3(0.006) * vnoise(UV * vec2(40.0, 60.0)) * live;
+	if (cracked > 0.5) {
+		// the crack: black where the silver is gone, a bright edge where the glass catches light
+		float px = fwidth(UV.x) * size.x;
+		float wd = 0.0009 + px * 0.6;
+		c = mix(c, c * 1.5 + vec3(0.035, 0.038, 0.04), smoothstep(wd * 3.2, wd * 1.4, sh.y));
+		c = mix(c, vec3(0.004), smoothstep(wd * 1.3, wd * 0.6, sh.y));
+		// the piece at the blow itself has fallen out
+		float r = length((UV - hit) * size);
+		c = mix(c, vec3(0.006, 0.005, 0.004), smoothstep(0.017, 0.013, r + 0.004 * vnoise(UV * 60.0)));
+	}
 	ALBEDO = c;
 }
 """
@@ -63,6 +110,13 @@ var web := OS.has_feature("web")
 var _tick := 0
 var torch: SpotLight3D = null  # the player's torch: shone at a live mirror, the beam comes back off it
 var _bounce: SpotLight3D = null
+
+## How many pixels high a mirror's picture is (settings.gd 鏡面反射).
+func set_res(r: int) -> void:
+	if r == res:
+		return
+	res = r
+	_active = null      # the next update sizes the picture anew
 
 func _ready() -> void:
 	_shader = Shader.new()

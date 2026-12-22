@@ -198,12 +198,69 @@ func _slider(key: String, label: String, lo: float, hi: float, step: float, fmt:
 	h.add_child(val)
 	_rows[key] = {"kind": "slider", "ctl": s, "val": val, "fmt": fmt}
 
+const Device := preload("res://scripts/device_info.gd")
+var _load_label: Label
+var _load_t := 0.0
+
+## 一鍵模式: four mixes from the best picture (at 30 frames) to the plainest and fastest.
+func _mode_row() -> void:
+	var h := _row("一鍵模式")
+	var btns: Array = []
+	for i in GameSettings.MODES.size():
+		var b := Button.new()
+		b.text = GameSettings.MODE_NAMES[i]
+		b.toggle_mode = true
+		b.add_theme_font_size_override("font_size", _fs)
+		b.custom_minimum_size = Vector2(134 if touch_ui else 116, 56 if touch_ui else 40)
+		var m: String = GameSettings.MODES[i]
+		b.pressed.connect(func():
+			settings.set_mode(m)
+			_refresh()
+			_changed())
+		h.add_child(b)
+		btns.append(b)
+	_rows["_mode"] = {"kind": "mode", "btns": btns}
+	_note("最高畫質：全部開到最滿，30 幀。流暢：畫面精簡，幀數跟著螢幕衝到最高。下面每一項也都可以自己調。")
+
+func _note(t: String) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.add_theme_font_size_override("font_size", _fs - 5)
+	l.add_theme_color_override("font_color", Color(0.72, 0.71, 0.66))
+	l.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list.add_child(l)
+	return l
+
+## 裝置負載: the chip, its class, and what the settings are expected to ask of it.
+func _update_load() -> void:
+	if _load_label == null:
+		return
+	var d: Dictionary = Device.find(settings.mobile)
+	var l: float = Device.load_of(settings.v, d.tier, settings.mobile)
+	var w: Array = Device.load_word(l)
+	var name_: String = d.chip
+	if d.gpu != "" and d.gpu != d.chip:
+		name_ += "　" + str(d.gpu)
+	_load_label.text = "你的裝置：%s（%s）\n預估負載：約 %d%%，%s　目前 %d FPS" % [name_, Device.CLASS_NAMES[d.tier], roundi(l * 100.0), w[0], Engine.get_frames_per_second()]
+	_load_label.add_theme_color_override("font_color", w[1])
+
+func _process(dt: float) -> void:
+	if not visible:
+		return
+	_load_t -= dt
+	if _load_t <= 0.0:
+		_load_t = 0.5
+		_update_load()
+
 func _pct(x: float) -> String:
 	return "%d%%" % roundi(x * 100.0)
 
 func _build_rows() -> void:
 	var m := settings.mobile
 	_section("畫面")
+	_load_label = _note("")
+	_mode_row()
 	if m:
 		# 極致: the furniture casts shadows and the torch has its full beam; heavier on the phone
 		_choice("quality", "畫質", ["低", "中", "高", "極致"], [0, 1, 2, 3], _on_preset)
@@ -211,7 +268,9 @@ func _build_rows() -> void:
 		_choice("quality", "畫質", ["低", "中", "高"], [0, 1, 2], _on_preset)
 	_slider("scale", "解析度", 0.5, 1.0, 0.05, _pct)
 	_slider("brightness", "亮度", -1.0, 1.0, 0.05, func(x: float) -> String: return "%+d" % roundi(x * 10.0))
-	_toggle("shadows", "陰影")
+	_choice("shadow_q", "陰影", ["關", "低", "中", "高"], [0, 1, 2, 3])
+	_choice("lights", "光線效果", ["精簡", "標準", "完整"], [0, 1, 2])
+	_choice("mirror", "鏡面反射", ["低", "中", "高"], [0, 1, 2])
 	_toggle("fog", "霧氣")
 	if not m:
 		_toggle("gi", "全域光照")
@@ -226,7 +285,8 @@ func _build_rows() -> void:
 	if not m:
 		_toggle("vsync", "垂直同步")
 	_slider("fov", "視野", 55.0, 100.0, 1.0, func(x: float) -> String: return "%d°" % roundi(x))
-	_toggle("show_fps", "幀數（FPS）")
+	_toggle("show_fps", "顯示幀數")
+	_toggle("load_note", "負載通知")
 	if settings.web or not m:
 		# in a browser: the page goes full screen (the browser asks to confirm; Esc leaves it)
 		_toggle("fullscreen", "瀏覽器全螢幕" if settings.web else "全螢幕")
@@ -249,6 +309,10 @@ func _refresh() -> void:
 	for key in _rows:
 		var r: Dictionary = _rows[key]
 		match r.kind:
+			"mode":
+				var now := settings.mode()
+				for i in r.btns.size():
+					r.btns[i].set_pressed_no_signal(GameSettings.MODES[i] == now)
 			"choice":
 				for i in r.btns.size():
 					r.btns[i].set_pressed_no_signal(settings.v[key] == r.values[i])
@@ -267,6 +331,11 @@ func _reset() -> void:
 func _changed() -> void:
 	settings.apply(main)
 	settings.save()
+	var r: Dictionary = _rows["_mode"]
+	var now := settings.mode()
+	for i in r.btns.size():
+		r.btns[i].set_pressed_no_signal(GameSettings.MODES[i] == now)
+	_update_load()
 
 func open(game_running: bool) -> void:
 	in_game = game_running

@@ -9,6 +9,7 @@ const DIR := "res://assets/person/"
 const RB := "res://assets/rocketbox/"
 const RB_HEIGHT := 1.823
 const HEIGHT := 1.71
+const HIP := 0.88               # the hip joints above the soles, standing
 
 static var _rb_pts := {}
 
@@ -246,8 +247,21 @@ static func _rb_pose(sk: Skeleton3D, relaxed: bool = false, live: Dictionary = {
 		var ks: float = live["sit"]
 		for sd in ["R", "L"]:
 			var x := -0.05 if sd == "R" else 0.05
-			aims[id.call("Bip01 %s Thigh" % sd)] = [id.call("Bip01 %s Calf" % sd), Vector3(x * ks, -1.0 + ks, ks * 1.05)]
-			aims[id.call("Bip01 %s Calf" % sd)] = [id.call("Bip01 %s Foot" % sd), Vector3(x * 0.5 * ks, -1.0, 0.08 * ks)]
+			# a low seat puts the feet further out, a high one lets the knees drop, so the soles are
+			# on the floor either way
+			var thigh := (rest_g[id.call("Bip01 %s Thigh" % sd)] as Transform3D).origin
+			var knee := (rest_g[id.call("Bip01 %s Calf" % sd)] as Transform3D).origin
+			var ankle := (rest_g[id.call("Bip01 %s Foot" % sd)] as Transform3D).origin
+			var lt := thigh.distance_to(knee)
+			var ls := knee.distance_to(ankle)
+			var up_: float = float(live.get("hip", 0.55)) * k - ankle.y      # hip above the ankle, in the model's units
+			var fall := clampf((up_ - ls) / lt, -0.25, 0.9)
+			var reach := sqrt(maxf(0.0, 1.0 - pow(clampf((up_ - fall * lt) / ls, -1.0, 1.0), 2.0)))
+			aims[id.call("Bip01 %s Thigh" % sd)] = [id.call("Bip01 %s Calf" % sd), Vector3(x * 2.0 * ks, -1.0, 0.0).lerp(Vector3(x * 2.0, -fall, sqrt(1.0 - fall * fall)), ks)]
+			aims[id.call("Bip01 %s Calf" % sd)] = [id.call("Bip01 %s Foot" % sd), Vector3(x * 0.5 * ks, -sqrt(1.0 - reach * reach * ks * ks), maxf(0.06, reach) * ks)]
+			var toe: int = id.call("Bip01 %s Toe0" % sd)
+			if toe >= 0:
+				aims[id.call("Bip01 %s Foot" % sd)] = [toe, (rest_g[toe] as Transform3D).origin - ankle]
 	var curls := {}
 	for f in [1, 2, 3, 4]:
 		for seg in ["", "1", "2"]:

@@ -29,11 +29,33 @@ const SURFACES := {
 	"Asphalt": ["T_Asphalt", 3.0, Color(1, 1, 1), 1.0, 0.0],
 	"Iron": ["T_Iron", 1.0, Color(1, 1, 1), 1.0, 0.5],
 	"Steel": ["T_Iron", 1.0, Color(2.4, 2.4, 2.5), 0.45, 0.85],
+	"Cardboard": ["T_Cardboard", 0.5, Color(1, 1, 1), 0.95, 0.0],
 	"Shutter": ["T_Shutter", 1.0, Color(1, 1, 1), 1.0, 0.4],
+}
+
+# woven cloth (assets/clothes/tex): [weave, metres a repeat, tint]
+const CLOTHS := {
+	"ClothWhite": ["cotton_jersey", 0.26, Color(1.0, 0.98, 0.93)],
+	"ClothBlue": ["cotton_jersey", 0.26, Color(0.4, 0.53, 0.78)],
+	"ClothCream": ["cotton_jersey", 0.26, Color(0.9, 0.8, 0.6)],
+	"ClothOlive": ["poly_wool_herringbone", 0.27, Color(0.75, 0.78, 0.55)],
+	"ClothRose": ["cotton_jersey", 0.26, Color(0.82, 0.45, 0.48)],
+	"ClothRed": ["cotton_jersey", 0.26, Color(0.62, 0.1, 0.09)],
+	"ClothGreen": ["cotton_jersey", 0.26, Color(0.3, 0.5, 0.38)],
+	"ClothGrey": ["poly_wool_herringbone", 0.27, Color(0.9, 0.9, 0.95)],
+	"ClothDenim": ["denim_fabric_03", 0.27, Color(1, 1, 1)],
+	"ClothTowel": ["terry_cloth", 0.25, Color(0.95, 0.9, 0.8)],
+	"Canvas": ["denim_fabric_03", 0.16, Color(1.5, 1.5, 0.85)],   # the khaki canvas of a school satchel
 }
 
 # key: [colour, roughness, metallic]
 const FLATS := {
+	"GasGrey": [Color(0.4, 0.43, 0.42), 0.5, 0.2],               # a gas cylinder's paint
+	"Glaze": [Color(0.17, 0.085, 0.04), 0.22, 0.0],               # brown-glazed stoneware (米缸)
+	"GuitarWood": [Color(0.62, 0.34, 0.12), 0.25, 0.0],
+	"Rice": [Color(0.8, 0.78, 0.7), 0.95, 0.0],
+	"Tea": [Color(0.3, 0.14, 0.03), 0.08, 0.0],
+	"Water": [Color(0.12, 0.16, 0.16), 0.04, 0.1],
 	"Black": [Color(0.015, 0.015, 0.016), 0.6, 0.0],
 	"TrashPlastic": [Color(0.035, 0.038, 0.042), 0.3, 0.0],   # a black bin bag: shiny, so its folds catch the light
 	"Fabric": [Color(0.32, 0.27, 0.24), 1.0, 0.0],
@@ -45,7 +67,6 @@ const FLATS := {
 	"PaintWhite": [Color(0.75, 0.75, 0.72), 0.7, 0.0],
 	"PaintYellow": [Color(0.75, 0.55, 0.05), 0.7, 0.0],
 	"PaintRed": [Color(0.55, 0.04, 0.03), 0.7, 0.0],
-	"Cardboard": [Color(0.46, 0.33, 0.2), 0.95, 0.0],
 	"Leaf": [Color(0.06, 0.16, 0.05), 0.8, 0.0],
 	"Rubber": [Color(0.03, 0.03, 0.03), 0.85, 0.0],
 	"Brass": [Color(0.55, 0.4, 0.15), 0.35, 0.9],
@@ -104,6 +125,9 @@ const PICTURES := {
 	"NoticeSurvey": ["T_Notice_Survey_D.jpg", 0.0],
 	"Flyers": ["T_Flyers_D.png", 0.0],
 	"Meter": ["T_Meter_D.jpg", 0.0],
+	"Homework": ["T_Homework_D.jpg", 0.0],
+	"Letter": ["T_Letter_D.jpg", 0.0],
+	"PosterFolk": ["T_PosterFolk_D.jpg", 0.0],
 }
 
 const HD_INDEX := "res://hd/index.json"
@@ -112,6 +136,16 @@ const NO_HD := ["Steel"]   # stainless water tanks keep the clean procedural met
 var _cache := {}
 var _scenes := {}
 var mobile := false
+## Phones: the relief of every surface (normal maps), on at the high quality levels.
+var fine := false
+var _plain: Array = []
+func set_fine(on: bool) -> void:
+	if on == fine:
+		return
+	fine = on
+	for m: StandardMaterial3D in _plain:
+		m.normal_enabled = on
+
 var hd := {"textures": {}, "models": {}}
 
 func _init(is_mobile: bool) -> void:
@@ -138,7 +172,53 @@ func tile(key: String) -> float:
 		return float(h.get("tile", 1.0))
 	if SURFACES.has(key):
 		return SURFACES[key][1]
+	if CLOTHS.has(key):
+		return CLOTHS[key][1]
 	return 1.0
+
+## One piece picked out of a fetched set (the pears come five to a model, the bananas as a bunch and
+## four loose ones, the tea set laid out in a row): name -> [the model, the start of the part's name].
+const PARTS := {
+	"Pear": ["Pear", ["food_pears_asian_01_b"]],
+	"Bananas": ["Bananas", ["bananas_bunch"]],
+	"TeaPot": ["TeaSet", ["tea_set_01_teapot_01"]],
+	"SprayCans": ["SprayCans", ["spray_paint_bottles_dirty"]],
+	"Boots": ["Boots", ["rubber_boots_dirty_l", "rubber_boots_dirt_r"]],
+}
+
+func _part_scene(name: String, model: PackedScene) -> PackedScene:
+	var root := model.instantiate() as Node3D
+	var want: Array = PARTS[name][1]
+	var kept: Array = []
+	for m in root.find_children("*", "MeshInstance3D", true, false):
+		var hit := false
+		for w: String in want:
+			hit = hit or str(m.name) == w
+		if hit:
+			kept.append(m)
+	if kept.is_empty():
+		root.free()
+		return model
+	var out := Node3D.new()
+	out.name = name
+	for m: MeshInstance3D in kept:
+		var xf := Transform3D.IDENTITY
+		var q: Node = m
+		while q is Node3D:
+			xf = (q as Node3D).transform * xf
+			q = q.get_parent()
+		var c := m.duplicate() as MeshInstance3D
+		for ch in c.get_children():
+			c.remove_child(ch)
+			ch.free()
+		c.transform = Transform3D(Basis(Vector3.RIGHT, PI)) * xf if name == "Pear" else xf      # its stalk up
+		out.add_child(c)
+		c.owner = out
+	root.free()
+	var ps := PackedScene.new()
+	ps.pack(out)
+	out.free()
+	return ps
 
 ## A Poly Haven model fetched at build time, or null when the build has none.
 func hd_scene(name: String) -> PackedScene:
@@ -150,11 +230,11 @@ func hd_scene(name: String) -> PackedScene:
 		ps = preload("res://scripts/furniture.gd").wardrobe(self, 0 if name == "Wardrobe" else 1)
 		_scenes[name] = ps
 		return ps
-	var m: Variant = hd["models"].get(name)
+	var m: Variant = hd["models"].get(PARTS[name][0] if PARTS.has(name) else name)
 	if m is Dictionary and ResourceLoader.exists(str(m.get("file", ""))):
 		var r := load(str(m["file"]))
 		if r is PackedScene:
-			ps = r
+			ps = _part_scene(name, r) if PARTS.has(name) else r
 	_scenes[name] = ps
 	return ps
 
@@ -192,8 +272,8 @@ func get_mat(key: String) -> Material:
 		var base: String = d[0]
 		m.albedo_texture = _tex(base + "_D.jpg")
 		m.albedo_color = d[2]
-		m.normal_enabled = true
 		m.normal_texture = _tex(base + "_N.png")
+		m.normal_enabled = m.normal_texture != null
 		m.normal_scale = 1.0
 		m.roughness_texture = _tex(base + "_R.png")
 		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
@@ -212,9 +292,20 @@ func get_mat(key: String) -> Material:
 				var tr := _load_any(str(fl.get("_R", "")))
 				if tn:
 					m.normal_texture = tn
+					m.normal_enabled = true
 				if tr:
 					m.roughness_texture = tr
 					m.roughness = 1.0
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	elif CLOTHS.has(key):
+		var w: Array = CLOTHS[key]
+		var cb := "res://assets/clothes/tex/%s_" % w[0]
+		m.albedo_texture = _load_any(cb + "diff.jpg")
+		m.albedo_color = w[2]
+		m.normal_enabled = true
+		m.normal_texture = _load_any(cb + "nor.jpg")
+		m.roughness_texture = _load_any(cb + "rough.jpg")
+		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	elif FLATS.has(key):
 		var f: Array = FLATS[key]
@@ -252,7 +343,8 @@ func get_mat(key: String) -> Material:
 	else:
 		m.albedo_color = Color(0.5, 0.5, 0.5)
 	if mobile and m.normal_enabled and not (key in ["Tile2", "Terrazzo", "Concrete", "TinBlue", "Plaster", "PlasterGreen"]):
-		m.normal_enabled = false   # save bandwidth on phones
+		m.normal_enabled = fine    # phones: only at the high quality levels (set_fine)
+		_plain.append(m)
 	_cache[key] = m
 	return m
 
