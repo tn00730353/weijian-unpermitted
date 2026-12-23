@@ -393,29 +393,46 @@ static func thread_cone(b: MeshBuilder, at: Vector3, key: String, axis: Vector3 
 	b.lathe(key, at + axis.normalized() * 0.004, axis, [[0.028, 0.0], [0.03, 0.008], [0.019, 0.105], [0.016, 0.112], [0.0, 0.112]], 18)
 	b.lathe("PaintWhite", at + axis.normalized() * 0.116, axis, [[0.012, 0.0], [0.009, 0.014], [0.0, 0.014]], 12)
 
-## 祖先牌位: a red-lacquered ancestor tablet on its stand, the gold panel down the middle.
+## 公媽牌: the ancestors' tablet, about a foot and a half high. The carved and gilded front
+## (T_Tablet_D, tools/make_couplets.py) on a board cut to the same line, between two turned posts, on
+## a waisted stand with a lotus moulding and a step.
+const TABLET_LINE := [[0.03, 0.0], [0.036, 0.07], [0.06, 0.125], [0.10, 0.16], [0.135, 0.22], [0.165, 0.31], [0.19, 0.39], [0.21, 0.445], [0.25, 0.475], [0.30, 0.49], [1.0, 0.49]]
+
 static func tablet(b: MeshBuilder) -> void:
-	b.box("RedWood", Vector3(-0.07, 0.0, -0.035), Vector3(0.07, 0.022, 0.035))
-	b.box("PaintRed", Vector3(-0.06, 0.022, -0.028), Vector3(0.06, 0.036, 0.028))
-	b.box("RedWood", Vector3(-0.047, 0.036, -0.012), Vector3(0.047, 0.21, 0.012))
-	var P: Array = []
-	for z: float in [-0.014, 0.014]:           # the curved crest
-		var row: Array = []
-		for i in 13:
-			var u := float(i) / 12.0 * 2.0 - 1.0
-			row.append(Vector3(u * 0.062, 0.21 + 0.028 * cos(u * 1.4) - 0.004, z))
-		P.append(row)
-	b.grid_surface("Brass", P, false)
-	for i in 12:
-		for q: Array in [[1, Vector3.BACK], [0, Vector3.FORWARD]]:
-			var a: Vector3 = P[q[0]][i]; var c: Vector3 = P[q[0]][i + 1]
-			b.face("Brass", Vector3(a.x, 0.2, a.z), Vector3(c.x, 0.2, c.z), c, a, q[1], Vector3.RIGHT, Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN)
-	b.box("Brass", Vector3(-0.024, 0.045, 0.012), Vector3(0.024, 0.2, 0.0135))
-	b.box("PaintRed", Vector3(-0.019, 0.05, 0.0135), Vector3(0.019, 0.195, 0.015))
-	for k in 7:
-		b.box("Brass", Vector3(-0.007, 0.06 + k * 0.019, 0.015), Vector3(0.007, 0.071 + k * 0.019, 0.0158))
+	var W := 0.165
+	var H := 0.33
+	var y0 := 0.078
+	# the stand: a step, a waist with gilded edges, a shelf the board is let into
+	b.box("RedWood", Vector3(-0.115, 0.0, -0.05), Vector3(0.115, 0.014, 0.05))
+	b.box("Brass", Vector3(-0.108, 0.014, -0.045), Vector3(0.108, 0.019, 0.045))
+	b.box("RedWood", Vector3(-0.094, 0.019, -0.034), Vector3(0.094, 0.05, 0.034))
+	for k in 5:                                # little panels cut in the waist
+		var x := (k - 2) * 0.036
+		b.box("Brass", Vector3(x - 0.0145, 0.026, 0.034), Vector3(x + 0.0145, 0.043, 0.0352))
+		b.box("PaintRed", Vector3(x - 0.0115, 0.029, 0.0352), Vector3(x + 0.0115, 0.040, 0.0358))
+	b.box("Brass", Vector3(-0.104, 0.05, -0.042), Vector3(0.104, 0.056, 0.042))
+	b.box("RedWood", Vector3(-0.112, 0.056, -0.047), Vector3(0.112, 0.07, 0.047))
+	b.box("Brass", Vector3(-0.1, 0.07, -0.036), Vector3(0.1, y0, 0.036))
+	# the board
+	var zf := 0.012
+	var zb := -0.012
+	for i in TABLET_LINE.size() - 1:
+		var v0: float = TABLET_LINE[i][0]; var v1: float = TABLET_LINE[i + 1][0]
+		var h0: float = TABLET_LINE[i][1]; var h1: float = TABLET_LINE[i + 1][1]
+		var ya := y0 + (1.0 - v0) * H
+		var yc := y0 + (1.0 - v1) * H
+		b.face("Tablet", Vector3(-h0 * W, ya, zf), Vector3(h0 * W, ya, zf), Vector3(h1 * W, yc, zf), Vector3(-h1 * W, yc, zf), Vector3.BACK, Vector3.RIGHT,
+			Vector2(0.5 - h0, v0), Vector2(0.5 + h0, v0), Vector2(0.5 + h1, v1), Vector2(0.5 - h1, v1))
+		b.face("RedWood", Vector3(h0 * W, ya, zb), Vector3(-h0 * W, ya, zb), Vector3(-h1 * W, yc, zb), Vector3(h1 * W, yc, zb), Vector3.FORWARD, Vector3.LEFT,
+			Vector2(0.5 - h0, v0), Vector2(0.5 + h0, v0), Vector2(0.5 + h1, v1), Vector2(0.5 - h1, v1))
+		for sx: float in [-1.0, 1.0]:
+			var e := Vector3(sx * (ya - yc), (h1 - h0) * W, 0.0).normalized()
+			b.face("Brass", Vector3(sx * h0 * W, ya, zb), Vector3(sx * h0 * W, ya, zf), Vector3(sx * h1 * W, yc, zf), Vector3(sx * h1 * W, yc, zb), e, Vector3.BACK,
+				Vector2(0, v0), Vector2(0.07, v0), Vector2(0.07, v1), Vector2(0, v1))
+	# the two posts either side, a lotus bud on each
 	for sx: float in [-1.0, 1.0]:
-		b.box("Brass", Vector3(sx * 0.04 - 0.003, 0.04, 0.012), Vector3(sx * 0.04 + 0.003, 0.205, 0.0135))
+		b.lathe("Brass", Vector3(sx * 0.0925, y0, 0.0), Vector3.UP, [[0.0095, 0.0], [0.0095, 0.006], [0.006, 0.011], [0.0052, 0.05], [0.0068, 0.058], [0.0052, 0.066], [0.0052, 0.128], [0.0068, 0.136], [0.0052, 0.144],
+			[0.0052, 0.196], [0.009, 0.202], [0.009, 0.207], [0.0055, 0.211], [0.0085, 0.222], [0.006, 0.233], [0.0, 0.243]], 14)
 
 ## A moving box: slightly bulged sides, the flaps meeting under a strip of tape, a label. Size w, h, d.
 static func carton(b: MeshBuilder, w: float, h: float, d: float, seed_: int) -> void:

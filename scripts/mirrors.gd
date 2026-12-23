@@ -258,8 +258,13 @@ func update(cam: Camera3D) -> void:
 	# is live, and on the web that halves the frame rate (and the sound, mixed on the same thread,
 	# breaks up)
 	_tick += 1
+	# at 120 or 165 frames a second the glass still moves at about 60, a window pane at 30: nobody
+	# can tell, and the scene is not drawn twice in every one of them
+	var every := clampi(roundi(Engine.get_frames_per_second() / 60.0), 1, 3) if mobile else 1
 	if web or (glass_only(best) and mobile):
-		_sub.render_target_update_mode = SubViewport.UPDATE_ONCE if _tick % 2 == 0 else SubViewport.UPDATE_DISABLED
+		every = maxi(2, every * 2)
+	if every > 1:
+		_sub.render_target_update_mode = SubViewport.UPDATE_ONCE if _tick % every == 0 else SubViewport.UPDATE_DISABLED
 	else:
 		_sub.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	var n2: Vector3 = best.n

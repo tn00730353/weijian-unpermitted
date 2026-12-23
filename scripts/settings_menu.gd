@@ -217,16 +217,16 @@ const Device := preload("res://scripts/device_info.gd")
 var _load_label: Label
 var _load_t := 0.0
 
-## 一鍵模式: four mixes from the best picture (at 30 frames) to the plainest and fastest.
+## 快速設定: five mixes from the best picture (at 30 frames) to the plainest and fastest.
 func _mode_row() -> void:
-	var h := _row("一鍵模式")
+	var h := _row("快速設定")
 	var btns: Array = []
 	for i in GameSettings.MODES.size():
 		var b := Button.new()
 		b.text = GameSettings.MODE_NAMES[i]
 		b.toggle_mode = true
 		b.add_theme_font_size_override("font_size", _fs)
-		b.custom_minimum_size = Vector2(134 if touch_ui else 116, 56 if touch_ui else 40)
+		b.custom_minimum_size = Vector2(118 if touch_ui else 100, 56 if touch_ui else 40)
 		var m: String = GameSettings.MODES[i]
 		b.pressed.connect(func():
 			settings.set_mode(m)
@@ -235,7 +235,7 @@ func _mode_row() -> void:
 		h.add_child(b)
 		btns.append(b)
 	_rows["_mode"] = {"kind": "mode", "btns": btns}
-	_note("最高畫質：全部開到最滿，30 幀。流暢：畫面精簡，幀數跟著螢幕衝到最高。下面每一項也都可以自己調。")
+	_note("最高畫質：全部開到最滿，30 FPS。流暢：畫面精簡，影格數跟著螢幕衝到最高。極速：給 144、165Hz 的螢幕，3D 畫面再縮小，全力衝影格率。下面每一項也都可以自己調。")
 
 func _note(t: String) -> Label:
 	var l := Label.new()
@@ -257,7 +257,7 @@ func _update_load() -> void:
 	var name_: String = d.chip
 	if d.gpu != "" and d.gpu != d.chip:
 		name_ += "　" + str(d.gpu)
-	_load_label.text = "你的裝置：%s（%s）\n預估負載：約 %d%%，%s　目前 %d FPS" % [name_, Device.CLASS_NAMES[d.tier], roundi(l * 100.0), w[0], Engine.get_frames_per_second()]
+	_load_label.text = "你的裝置：%s（%s）\n預估負載：約 %d%%，%s　目前 %d FPS（螢幕 %d Hz）" % [name_, Device.CLASS_NAMES[d.tier], roundi(l * 100.0), w[0], Engine.get_frames_per_second(), roundi(Device.screen_hz())]
 	_load_label.add_theme_color_override("font_color", w[1])
 
 func _process(dt: float) -> void:
@@ -281,9 +281,9 @@ func _build_rows() -> void:
 		_choice("quality", "畫質", ["低", "中", "高", "極致"], [0, 1, 2, 3], _on_preset)
 	else:
 		_choice("quality", "畫質", ["低", "中", "高"], [0, 1, 2], _on_preset)
-	_slider("scale", "解析度", 0.5, 1.0, 0.05, _pct)
-	_toggle("dyn", "穩定幀率")
-	_note("幀數掉下來時，把 3D 畫面暫時縮小一點（最多到八成），順了再變回來。關掉就固定在上面的解析度。")
+	_slider("scale", "解析度", 0.4, 1.0, 0.05, _pct)
+	_toggle("dyn", "穩定影格率")
+	_note("影格數掉下來時，把 3D 畫面暫時縮小一點（最多到八成），順了再變回來。關掉就固定在上面的解析度。")
 	if settings.metalfx() > 0:
 		_toggle("metalfx", "MetalFX 升頻")
 		_note("Apple 晶片專用：先畫少一點的點，再由 MetalFX 補成螢幕的完整解析度，特效都保留。關掉就每一點都直接畫，最吃效能。")
@@ -295,19 +295,19 @@ func _build_rows() -> void:
 	_choice("mirror", "鏡面反射", ["低", "中", "高"], [0, 1, 2])
 	_toggle("fog", "霧氣")
 	if not m:
-		_toggle("gi", "全域光照")
+		_toggle("gi", "全域照明")
 		_toggle("ssao", "環境光遮蔽")
 		_toggle("reflections", "地面反光")
-	# 跟螢幕: as fast as the screen refreshes (60, 90, 120, 144 Hz...); 無上限: no cap and no
+	# 跟螢幕: as fast as the screen refreshes (60, 90, 120, 144, 165 Hz...); 無上限: no cap and no
 	# vertical sync, as many frames as the device can draw. A browser always paces to the screen.
 	if settings.web:
-		_choice("fps", "幀率上限", ["30", "60", "90", "120", "144", "跟螢幕"], [30, 60, 90, 120, 144, 0])
+		_choice("fps", "影格率上限", ["30", "60", "90", "120", "144", "165", "跟螢幕"], [30, 60, 90, 120, 144, 165, 0])
 	else:
-		_choice("fps", "幀率上限", ["30", "60", "90", "120", "144", "跟螢幕", "無上限"], [30, 60, 90, 120, 144, 0, -1])
+		_choice("fps", "影格率上限", ["30", "60", "90", "120", "144", "165", "跟螢幕", "無上限"], [30, 60, 90, 120, 144, 165, 0, -1])
 	if not m:
 		_toggle("vsync", "垂直同步")
 	_slider("fov", "視野", 55.0, 100.0, 1.0, func(x: float) -> String: return "%d°" % roundi(x))
-	_toggle("show_fps", "顯示幀數")
+	_toggle("show_fps", "顯示影格數")
 	_toggle("load_note", "負載通知")
 	if settings.web or not m:
 		# in a browser: the page goes full screen (the browser asks to confirm; Esc leaves it)

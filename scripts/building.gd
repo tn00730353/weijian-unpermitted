@@ -264,6 +264,7 @@ func _thing(kind: String, a: Vector3, b: Vector3) -> void:
 		things.add(kind, AABB(a.min(b), (a - b).abs()))
 
 const Small := preload("res://scripts/small_things.gd")
+const Chun := preload("res://scripts/chunlian.gd")
 
 ## Where a thing standing at plan (x, o) on side s goes, its front toward (fx, fo).
 func _spot(s: int, x: float, o: float, z: float, fx: float, fo: float) -> Transform3D:
@@ -1610,8 +1611,13 @@ func build_unit(f: int, s: int) -> void:
 	var di := add_door("RedWood", 310, UY(s, 8), z0, 0.0, 80, 208, 5, 85.0 * s, rng.randf() < 0.3, -1, false)
 	var hinge: Node3D = doors[di].hinge
 	var cb := MeshBuilder.new(lib)
-	cb.quad("Couplet", G(40, -s * 3.2, 150), 0.22, 0.86, yaw_dir(-90.0 * s))
+	var fk: int = (f * 2 + (0 if s < 0 else 1)) % Chun.DOOR_PAIRS
+	# last New Year's pair down the two edges of the leaf, a 斗方 between, the 橫批 over the door
+	var ck := "Chunlian" if fk % 2 == 0 else "ChunlianOld"
+	Chun.pair(cb, ck, fk, G(40, -s * 3.2, 163), 0.6, 0.105, yaw_dir(-90.0 * s))
+	Chun.diamond(cb, ck, fk, G(40, -s * 3.2, 162), 0.235, yaw_dir(-90.0 * s))
 	cb.finalize(hinge)
+	Chun.paste(world, ck, Chun.piece(fk, 2), G(350, UY(s, -0.35), z0 + 226), 0.62, 0.153, yaw_dir(-90.0 * s), 0.005)
 	for r in rooms:
 		add_door("Wood", r + 30.0, UY(s, 126), z0, 0.0, 80, 206, 4, 88.0 * s, rng.randf() < 0.55, -1, false)
 
@@ -1664,8 +1670,7 @@ func _anomaly(f: int, s: int, t: int, z0: float, zc: float) -> void:
 		2: build_shrine(idx, G(975, UY(s, 285), z0), 180.0, false, 0.0)
 		3:
 			_board_up(s, z0)
-			build_shrine(idx, G(1757, UY(s, 375), z0), 180.0, true, 0.0)
-			qd("Newspaper", DEPTH - 17.4, UY(s, 346), z0 + 155, 68, 130, 180)
+			build_shrine(idx, G(1757, UY(s, 375), z0), 180.0, true, 0.0, null, 0.86)
 
 ## The back window of a sealed room, planked over from the inside so nobody would see the light:
 ## boards nailed across two uprights, none of them quite straight, one with a gap under it.
@@ -1705,7 +1710,7 @@ const PORTRAITS := ["Portrait", "Portrait2", "Portrait3", "Portrait4", "Portrait
 var _shrines := 0                             # each altar has a different dead man on it
 
 ## 神明桌 with red lamps, a portrait, and sometimes a bed that was slept in.
-func build_shrine(idx: int, center: Vector3, facing: float, with_bed: bool, bed_out_cm: float, parent: Node3D = null) -> void:
+func build_shrine(idx: int, center: Vector3, facing: float, with_bed: bool, bed_out_cm: float, parent: Node3D = null, gap: float = 1.42) -> void:
 	var host: Node3D = parent if parent else self
 	var b := MeshBuilder.new(lib)
 	var fwd := yaw_dir(facing)
@@ -1743,8 +1748,8 @@ func build_shrine(idx: int, center: Vector3, facing: float, with_bed: bool, bed_
 	b.quad(PORTRAITS[_shrines % PORTRAITS.size()], P.call(-24, 0, 168), 0.36, 0.48, fwd)
 	_shrines += 1
 	var wall_ := -26.1 if with_bed else -24.5      # pasted on the boards, or on the wall itself
-	b.quad("Couplet", P.call(wall_, -72, 160), 0.24, 0.96, fwd)
-	b.quad("Couplet", P.call(wall_, 72, 160), 0.24, 0.96, fwd)
+	Chun.pair(b, "ChunlianOld", Chun.ALTAR, P.call(wall_, 0, 156 if gap > 1.0 else 173), gap, 0.17 if gap > 1.0 else 0.105, fwd)
+	Chun.paste(b, "ChunlianOld", Chun.piece(Chun.ALTAR, 2), P.call(wall_, 0, 214 if gap > 1.0 else 220), 0.72, 0.178, fwd, -0.01)
 	b.quad("Calendar", P.call(-30.6 if with_bed else -24.5, 122, 150), 0.3, 0.43, fwd)   # stopped in 1977
 	# 神明燈: a pair of red glass tulip lamps on brass stems, a small bulb glowing inside
 	var gm := lib.unique_glow("GlowRedDim")
@@ -2106,22 +2111,20 @@ func _living_room(f: int, s: int, t: int, z0: float, hh: int, hr: RandomNumberGe
 func _altar_party(s: int, xc: float, z0: float) -> void:
 	ubx("RedWood", s, xc - 60, xc + 60, UW - 62, UW - 12, z0, z0 + 92)
 	ubx("RedWood", s, xc - 50, xc + 50, UW - 40, UW - 12, z0 + 92, z0 + 132)
-	qd("Couplet", xc - 70, UY(s, UW - 12.6), z0 + 160, 24, 96, -90.0 * s)
-	qd("Couplet", xc + 70, UY(s, UW - 12.6), z0 + 160, 24, 96, -90.0 * s)
+	Chun.pair(world, "Chunlian", 4 + (roundi(z0 / FH) % 2), G(xc, UY(s, UW - 12.6), z0 + 158), 1.4, 0.18, yaw_dir(-90.0 * s))
 	offerings(s, xc, UW - 50, z0 + 92, 0, -1, 112)
 	_put(s, xc, UW - 26, z0 + 132, 0, -1, Small.tablet)
-	_thing("tablet", G(xc - 8, UY(s, UW - 30), z0 + 132), G(xc + 8, UY(s, UW - 22), z0 + 156))
+	_thing("tablet", G(xc - 12, UY(s, UW - 31), z0 + 132), G(xc + 12, UY(s, UW - 21), z0 + 173))
 	uprop("Vase", s, xc + 22, xc + 38, UW - 35, UW - 17, z0 + 132, -1, 0, 28, false)
 
 ## The same altar against the back wall (x 600), facing the front window, centred on o = oc.
 func _altar_back(s: int, oc: float, z0: float) -> void:
 	ubx("RedWood", s, 538, 588, oc - 60, oc + 60, z0, z0 + 92)
 	ubx("RedWood", s, 560, 588, oc - 50, oc + 50, z0 + 92, z0 + 132)
-	qd("Couplet", 587.4, UY(s, oc - 72), z0 + 160, 24, 96, 180.0)
-	qd("Couplet", 587.4, UY(s, oc + 72), z0 + 160, 24, 96, 180.0)
+	Chun.pair(world, "Chunlian", 4 + (roundi(z0 / FH) % 2), G(587.4, UY(s, oc), z0 + 158), 1.42, 0.18, yaw_dir(180.0))
 	offerings(s, 550, oc, z0 + 92, -1, 0, 112)
 	_put(s, 574, oc, z0 + 132, -1, 0, Small.tablet)
-	_thing("tablet", G(570, UY(s, oc - 8), z0 + 132), G(578, UY(s, oc + 8), z0 + 156))
+	_thing("tablet", G(569, UY(s, oc - 12), z0 + 132), G(579, UY(s, oc + 12), z0 + 173))
 	uprop("Vase", s, 565, 583, oc + 22, oc + 38, z0 + 132, -1, 0, 28, false)
 
 ## 1980s three-seater against the party wall from x0 (190 long), facing into the room: the model if
@@ -3466,8 +3469,7 @@ func build_roof() -> void:
 			bx("Brass", mid + 21, mid + 29, UY(ya, o1 + 4.5), UY(ya, o1 + 7.5), rz + 104, rz + 112, 0, b)   # the padlock
 			b.quad("Doorplate", G(mid, UY(ya, o1 + 3.8), rz + 178), 0.26, 0.13, yaw_dir(-90.0))
 			if m % 2 == 0:
-				b.quad("Couplet", G(mid - 58, UY(ya, o1 + 0.8), rz + 130), 0.2, 0.8, yaw_dir(-90.0))
-				b.quad("Couplet", G(mid + 58, UY(ya, o1 + 0.8), rz + 130), 0.2, 0.8, yaw_dir(-90.0))
+				Chun.pair(b, "ChunlianOld", (m / 2) % Chun.DOOR_PAIRS, G(mid, UY(ya, o1 + 0.8), rz + 138), 1.16, 0.15, yaw_dir(-90.0))
 			bx("Concrete", mid - 50, mid + 50, UY(ya, o1), UY(ya, o1 + 22), rz, rz + 8, L_WORLD, b)   # door step
 			if m % 2 == 1:
 				b.quad("WindowDim", G(mid + 70, UY(ya, o1 + 0.8), rz + 150), 0.5, 0.4, yaw_dir(-90.0 * ya * -1.0 + 0.0))
@@ -3482,8 +3484,8 @@ func build_roof() -> void:
 			ubx("Plaster", ya, x0, x1, o1 - 12, o1, rz, rz + h, L_WALL, wb)
 			var mid := (x0 + x1) * 0.5
 			wb.quad("Doorplate", G(mid, UY(ya, o1 + 0.6), rz + 175), 0.4, 0.2, yaw_dir(-90.0))
-			wb.quad("Couplet", G(mid - 60, UY(ya, o1 + 0.6), rz + 130), 0.22, 0.86, yaw_dir(-90.0))
-			wb.quad("Couplet", G(mid + 60, UY(ya, o1 + 0.6), rz + 130), 0.22, 0.86, yaw_dir(-90.0))
+			# a new pair, this year's: somebody is moving in
+			Chun.pair(wb, "Chunlian", 3, G(mid, UY(ya, o1 + 0.6), rz + 130), 1.2, 0.16, yaw_dir(-90.0))
 			var bodies := wb.finalize(wn)
 			var idx := anomalies.size()
 			for body in bodies:

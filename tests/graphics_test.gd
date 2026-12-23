@@ -16,12 +16,16 @@ func _initialize() -> void:
 	for m: String in st.MODES:
 		st.set_mode(m)
 		st.apply(main)
-		check(st.mode() == m, "一鍵模式 %s is recognised again" % m)
+		check(st.mode() == m, "快速設定 %s is recognised again" % m)
 	st.set_mode("best")
 	check(st.v.fps == 30 and st.v.shadow_q == 3 and st.v.lights == 2 and st.v.scale == 1.0, "最高畫質: everything on, 30 frames")
 	st.set_mode("smooth")
 	st.apply(main)
 	check(st.v.fps == 0 and not st.v.shadows and st.v.scale < 0.8 and not main.player.flash.shadow_enabled, "流暢: plain, shadows off, no frame cap")
+	var plain: float = st.v.scale
+	st.set_mode("fast")
+	st.apply(main)
+	check(st.v.fps == 0 and st.v.scale < plain and st.v.scale >= 0.4 and main.get_viewport().msaa_3d == Viewport.MSAA_DISABLED, "極速: fewer dots still, as fast as the screen")
 	st.v.shadow_q = 2
 	check(st.mode() == "", "a mix of one's own is no preset")
 	var D = load("res://scripts/device_info.gd")
@@ -40,7 +44,7 @@ func _initialize() -> void:
 	check(ok, "no line starts with 。 or ends with 「")
 	check(not C.wrap("圖上沒有的就是違建。", f, 18, 18.0 * 9.4).split("\n")[-1] in ["建。", "違建。"], "no word is left alone on the last line")
 
-	# 穩定幀率: a step down when frames drop, back when that did not help, never under 80 %
+	# 穩定影格率: a step down when frames drop, back when that did not help, never under 80 %
 	var vp: Viewport = root
 	st.v.scale = 1.0
 	st._dyn_now = 1.0; st._dyn_wait = 0.0; st._dyn_base = -1.0
@@ -146,11 +150,11 @@ func _initialize() -> void:
 		if it.name == "Cassette":
 			sets.append(it)
 	check(sets.size() >= 2, "recorders to switch on (%d)" % sets.size())
-	check(th.hint(sets[0]) == "打開錄放音機", "the hint says it switches on")
+	check(th.hint(sets[0]) == "打開收錄音機", "the hint says it switches on")
 	for i in ra.SONGS.size():
 		th.use(sets[0])
 		check(ra.song == i and ra._pl.playing and ra._pl.stream.get_length() > 40.0, "song %d plays" % (i + 1))
-	check(th.hint(sets[0]) == "關掉錄放音機", "after the last one it can be switched off")
+	check(th.hint(sets[0]) == "關掉收錄音機", "after the last one it can be switched off")
 	th.use(sets[1])
 	check(ra.song == 3 and ra._pl.global_position.distance_to((sets[1].bb as AABB).get_center()) < 0.1, "another set takes the music over")
 	th.use(sets[1])

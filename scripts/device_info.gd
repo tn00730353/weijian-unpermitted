@@ -103,10 +103,13 @@ static func target_fps(v: Dictionary) -> float:
 	var f := int(v.fps)
 	if f > 0:
 		return float(f)
-	var hz := DisplayServer.screen_get_refresh_rate() if DisplayServer.get_name() != "headless" else 60.0
-	if not is_finite(hz) or hz < 30.0 or hz > 500.0:
-		hz = 60.0
+	var hz := screen_hz()
 	return hz if f == 0 else maxf(hz, 120.0)
+
+## How often the screen refreshes now.
+static func screen_hz() -> float:
+	var hz := DisplayServer.screen_get_refresh_rate() if DisplayServer.get_name() != "headless" else 60.0
+	return hz if is_finite(hz) and hz >= 30.0 and hz <= 500.0 else 60.0
 
 ## 0..: how much of the device the settings are expected to take (1 = all of it).
 static func load_of(v: Dictionary, tier: int, mobile: bool) -> float:

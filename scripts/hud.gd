@@ -357,7 +357,7 @@ func _watch_load(dt: float) -> void:
 	_slow_said += 1
 	_slow_wait = 180.0
 	var d: Dictionary = Device.find(mobile)
-	show_message("裝置負載過高：%s 目前約 %d FPS。\n可以到「設定」把一鍵模式改成「%s」。" % [d.chip, roundi(got), "流暢" if mode == "balance" or got < 24.0 else "平衡"], 7.0)
+	show_message("裝置負載過高：%s 目前約 %d FPS。\n可以到「設定」把快速設定改成「%s」。" % [d.chip, roundi(got), "流暢" if mode == "balance" or got < 24.0 else "平衡"], 7.0)
 
 func _build_title() -> void:
 	title_layer = ColorRect.new()
@@ -373,16 +373,15 @@ func _build_title() -> void:
 	title_layer.add_child(box)
 	# a door couplet on either side, and the cross banner above, as on any old flat's door
 	for side in [-1, 1]:
-		var cp := FolkUI.Couplet.new("此屋有主莫擅入" if side > 0 else "違者必拆不留情", 76, 500)
+		var cp := FolkUI.Couplet.new("向陽門第春常在" if side > 0 else "積善人家慶有餘", 76, 500)
 		cp.set_anchors_preset(Control.PRESET_CENTER_RIGHT if side > 0 else Control.PRESET_CENTER_LEFT)
 		_offsets(cp, Vector2(-132 if side > 0 else 56, -250), Vector2(76, 500))
 		cp.rotation = 0.012 * side
 		_title_couplets.append([cp, side])
 		title_layer.add_child(cp)
-	var banner := _label("百　無　禁　忌", 26, FolkUI.GOLD_INK, box)
-	banner.add_theme_stylebox_override("normal", FolkUI.red_paper(Vector4(40, 6, 40, 10)))
+	var banner := FolkUI.Banner.new("五福臨門", 270, 62)
 	banner.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(banner)
 	var t := _label("違　建", 96, Color(0.82, 0.08, 0.06), box)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.add_theme_color_override("font_shadow_color", Color(0.3, 0.0, 0.0, 0.8))
@@ -1207,7 +1206,7 @@ class PlanView extends Control:
 		_word(330, 20, "樓梯間", 18)
 		# the meters by the door, the letter boxes on the stairwell wall
 		_box(279, -147, 288, -113)
-		_word(248, -205, "電表", 16)
+		_word(248, -205, "電錶", 16)
 		_box(450, 122, 610, 146)
 		_word(530, 215, "信箱", 16)
 

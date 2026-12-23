@@ -37,10 +37,11 @@ func _init(is_mobile: bool) -> void:
 			v.mirror = 0 if web or q == 0 else (1 if q < 3 else 2)
 	v.ver = 12
 
-## 一鍵模式: from the best picture at a calm frame rate to a plain picture as fast as it goes.
-## The player can still change every line afterwards (then none of the four is lit).
-const MODES := ["best", "high", "balance", "smooth"]
-const MODE_NAMES := ["最高畫質", "高畫質", "平衡", "流暢"]
+## 快速設定: from the best picture at a calm frame rate to a plain picture as fast as it goes.
+## The player can still change every line afterwards (then none of them is lit).
+const MODES := ["best", "high", "balance", "smooth", "fast"]
+const MODE_NAMES := ["最高畫質", "高畫質", "平衡", "流暢", "極速"]
+const FAST_LINES := 760.0      # 極速: the 3D picture has about this many lines, whatever the screen has
 
 func set_mode(m: String) -> void:
 	match m:
@@ -56,6 +57,13 @@ func set_mode(m: String) -> void:
 		"smooth":
 			set_preset(0)
 			v.fps = 0
+		"fast":
+			# 144 or 165 frames a second: 6 ms for a whole picture. Every light still lights; no
+			# shadows, no glow, and only as many dots as a graphics core of 2025 fills in that time
+			# (the words and buttons keep the screen's full sharpness)
+			set_preset(0)
+			v.fps = 0
+			v.scale = snappedf(clampf(FAST_LINES / _lines(), 0.4, 0.55), 0.01)
 
 ## Which of them the settings stand at now ("" when it is the player's own mix).
 func mode() -> String:
@@ -194,6 +202,8 @@ func apply(main: Node) -> void:
 	if not web and DisplayServer.get_name() != "headless":
 		var sync := bool(v.get("vsync", true)) if not mobile else true
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED if unlimited or not sync else DisplayServer.VSYNC_ENABLED)
+	if mobile and not web:
+		ScreenRate.ask(maxf(0.0, float(v.fps)))
 	if main == null or not main.is_inside_tree():
 		return
 	v.shadows = int(v.shadow_q) > 0
@@ -267,6 +277,7 @@ func apply(main: Node) -> void:
 
 # ---- a Mac with an Apple chip (M4, M5, M6 and their Pro and Max) ----
 const Device := preload("res://scripts/device_info.gd")
+const ScreenRate := preload("res://scripts/screen_rate.gd")
 var _fx := 1.0           # how much of the screen's lines are drawn before MetalFX fills in the rest
 var _fx_mode := 0        # 0 none, 1 MetalFX spatial, 2 MetalFX temporal
 
@@ -314,11 +325,15 @@ func drawn() -> Dictionary:
 	d.scale = float(v.scale) * _fx
 	return d
 
-func _short_side() -> int:
+## The screen's short side in dots.
+static func _lines() -> int:
 	if DisplayServer.get_name() == "headless":
 		return 1080
 	var s := DisplayServer.window_get_size()
-	return int(mini(s.x, s.y) * clampf(float(v.scale), 0.5, 1.0))
+	return maxi(1, mini(s.x, s.y))
+
+func _short_side() -> int:
+	return int(_lines() * clampf(float(v.scale), 0.4, 1.0))
 
 ## Edge smoothing on a phone. On 高 four samples, but two on a screen drawn 1300 lines or finer:
 ## its dots are too small to tell, and four samples no longer fit such a picture in the tile
@@ -332,7 +347,7 @@ static func aa_for(q: int, chosen: int, lines: int) -> Viewport.MSAA:
 		return Viewport.MSAA_DISABLED
 	return Viewport.MSAA_4X if q >= 3 or (q == 2 and lines < 1300) else Viewport.MSAA_2X
 
-# ---- 穩定幀率: the 3D picture a step smaller while the frames drop, back when there is room ----
+# ---- 穩定影格率: the 3D picture a step smaller while the frames drop, back when there is room ----
 const DYN_LOW := 0.8               # never under four fifths of the chosen resolution
 var _dyn_now := 1.0
 var _dyn_t := 0.0

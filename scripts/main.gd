@@ -281,6 +281,9 @@ func _notification(what: int) -> void:
 				settings.save()
 		NOTIFICATION_APPLICATION_RESUMED:
 			_set_running(true)
+			# the picture's surface is made anew when the app comes back: ask for its rate again
+			if settings and settings.mobile and not settings.web:
+				get_tree().create_timer(1.0).timeout.connect(func() -> void: GameSettings.ScreenRate.ask(maxf(0.0, float(settings.v.fps))))
 
 func _setup_environment() -> void:
 	env = Environment.new()

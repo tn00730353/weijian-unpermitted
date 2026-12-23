@@ -46,8 +46,8 @@ func _here(it: Dictionary) -> bool:
 
 func hint(it: Dictionary) -> String:
 	if not _here(it):
-		return "打開錄放音機"
-	return "換下一首歌" if song < SONGS.size() - 1 else "關掉錄放音機"
+		return "打開收錄音機"
+	return "換下一首歌" if song < SONGS.size() - 1 else "關掉收錄音機"
 
 func press(it: Dictionary) -> String:
 	if _here(it):
@@ -120,4 +120,4 @@ func _process(dt: float) -> void:
 		var p = building.player if "player" in building else null
 		if p and p.has_method("_say"):
 			building.play_at("Whisper", p.global_position - (-p.global_basis.z) * 0.8 + Vector3.UP * 1.5, -6.0, 0.85)
-			p._say("哼歌的聲音停下來換氣。\n換氣聲不是從錄放音機裡來的。", 4.5)
+			p._say("哼歌的聲音停下來換氣。\n換氣聲不是從收錄音機裡來的。", 4.5)

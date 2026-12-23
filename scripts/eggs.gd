@@ -287,6 +287,13 @@ func _quad(parent: Node3D, mat: Material, at: Vector3, w: float, h: float, n: Ve
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 
+## A piece of 春聯 (chunlian.gd) on a thing of ours.
+func _chun(parent: Node3D, key: String, r: Rect2, at: Vector3, w: float, h: float, n: Vector3, turn: float) -> void:
+	var b := MeshBuilder.new(building.lib)
+	b.whole = true
+	building.Chun.paste(b, key, r, at, w, h, n, turn)
+	b.finalize(parent)
+
 func _label(parent: Node3D, text: String, at: Vector3, n: Vector3, size: int, px: float, c: Color) -> Label3D:
 	var l := Label3D.new()
 	l.text = text
@@ -798,7 +805,7 @@ func _build_meters() -> void:
 		_needles.append(spin)
 		_label(_meters, names[k], G(lx, wy + 0.7, z0 + 80), N(0, 1, 0), 26, 0.0009, Color(0.9, 0.88, 0.8))
 	# painted on the wall above them, so you can tell what they are from the stairs
-	_label(_meters, "自來水表", G(750, wy + 0.7, z0 + 160), N(0, 1, 0), 64, 0.0011, Color(0.75, 0.12, 0.08))
+	_label(_meters, "自來水錶", G(750, wy + 0.7, z0 + 160), N(0, 1, 0), 64, 0.0011, Color(0.75, 0.12, 0.08))
 	_body(_meters, 1, 706, 794, wy, wy + 14, z0 + 84, z0 + 140, "meter")
 	_f35_normal.append(_meters)
 	_foot_mat = _tex_mat(_footprint_tex(), true, 0.15)
@@ -819,7 +826,7 @@ func _build_sealed_door() -> void:
 	var plate := _mat(Color(0.12, 0.25, 0.55), 0.5)
 	_box(n, plate, 735, 765, wy - 4.5, wy - 2.5, z0 + 178, z0 + 190)
 	_label(n, "永泰街77號3樓之1", G(750, wy - 4.6, z0 + 184), N(0, -1, 0), 22, 0.0008, Color(0.95, 0.95, 0.95))
-	_quad(n, _lib("Couplet"), G(720, wy - 4.2, z0 + 130), 0.1, 0.5, N(0, -1, 0), 0.06)
+	_chun(n, "ChunlianOld", building.Chun.piece(0, 1), G(726, wy - 2.8, z0 + 128), 0.13, 0.13 * building.Chun.TALL, N(0, -1, 0), 0.05)   # one strip of the pair, coming away
 	building.decal("T_Grime_D.png", 750, wy, z0 + 90, Vector3(0, -1, 0), 90, 170, 0.8)
 	_f35_normal.append(n)
 
@@ -949,7 +956,7 @@ func _build_peephole_door() -> void:
 	_mi(lens, _mat(Color(0.02, 0.02, 0.03), 0.05, 0.3), G(750, wy + 7.2, z0 + 152), _peep_door)
 	_box(_peep_door, _lib("Steel"), 770, 784, wy + 6.0, wy + 9.0, z0 + 96, z0 + 99)
 	_quad(_peep_door, _lib("Doorplate"), G(750, wy + 6.7, z0 + 182), 0.2, 0.1, N(0, 1, 0))
-	_quad(_peep_door, _lib("Couplet"), G(750, wy + 6.8, z0 + 120), 0.22, 0.22, N(0, 1, 0), PI * 0.25)
+	_chun(_peep_door, "Chunlian", building.Chun.square(1), G(750, wy + 6.8, z0 + 122), 0.22, 0.22, N(0, 1, 0), PI * 0.25)
 	_body(_peep_door, 1, 708, 792, wy, wy + 10, z0, z0 + 212, "peephole")
 
 func _start_peephole() -> void:
@@ -1531,7 +1538,7 @@ func use(what: String, body: Node) -> String:
 		"tv":
 			return _use_tv(int(body.get_meta("tv")))
 		"meter":
-			return "一排生鏽的老水表。\n「三樓之一」那一戶，門早就被水泥封死，斷水斷電。"
+			return "一排生鏽的老水錶。\n「三樓之一」那一戶，門早就被水泥封死，斷水斷電。"
 		"peephole":
 			_start_peephole()
 			return ""

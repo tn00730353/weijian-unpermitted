@@ -1,5 +1,5 @@
 extends CharacterBody3D
-## The surveyor (測量員). Rangefinder, flashlight, spray can, the permit drawing.
+## The surveyor (稽查員). Rangefinder, flashlight, spray can, the permit drawing.
 
 signal caught_by_resident
 
@@ -310,7 +310,7 @@ func _thing(h: Dictionary) -> Dictionary:
 	var wall_d: float = from.distance_to(h.position) if not h.is_empty() else INF
 	return building.things.pick(from, -cam.global_transform.basis.z, 2.2, wall_d)
 
-const USE_NAMES := {"mailbox": "信箱", "intercom": "對講機", "meter": "水表", "peephole": "門上的貓眼",
+const USE_NAMES := {"mailbox": "信箱", "intercom": "對講機", "meter": "水錶", "peephole": "門上的貓眼",
 	"newspaper": "舊報紙", "photo": "全家福", "tablet": "神主牌", "roofmirror": "鏡子",
 	"shrine": "擲筊問神", "envelope": "紅包", "save": "稽查日誌（存檔）", "tv": "電視",
 	"charms": "門上的符", "wallclock": "掛鐘", "rice": "地上那碗飯"}

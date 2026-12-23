@@ -218,8 +218,8 @@ class Seal extends Control:
 
 ## A vertical strip of red paper with gold characters: a door couplet (春聯).
 class Couplet extends Control:
+	const BRUSH := preload("res://fonts/WeijianBrush.ttf")     # only the characters of the couplets
 	var text := ""
-	var base := FolkUI.RED
 	var ink := FolkUI.GOLD_INK
 
 	func _init(t: String = "", w: float = 74.0, h: float = 520.0) -> void:
@@ -231,17 +231,31 @@ class Couplet extends Control:
 	func _draw() -> void:
 		var tex := FolkUI.paper("red", FolkUI.RED, FolkUI.GOLD, FolkUI.GOLD)
 		draw_style_box(FolkUI.box(tex, 20), Rect2(Vector2.ZERO, size))
-		var font := get_theme_default_font()
+		var font: Font = BRUSH
 		var chars := text.split("")
 		if chars.is_empty():
 			return
-		var fs := int(minf(size.x * 0.62, (size.y - 40.0) / chars.size() * 0.86))
+		var fs := int(minf(size.x * 0.76, (size.y - 40.0) / chars.size() * 0.94))
 		var step := (size.y - 40.0) / chars.size()
 		for i in chars.size():
 			var w := font.get_string_size(chars[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 			var y := 20.0 + step * (i + 0.5) + fs * 0.36
 			draw_string(font, Vector2((size.x - w.x) * 0.5 + 1.5, y + 1.5), chars[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.15, 0.0, 0.0, 0.6))
 			draw_string(font, Vector2((size.x - w.x) * 0.5, y), chars[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
+
+
+## 橫批: the short strip over the door, read from right to left.
+class Banner extends Couplet:
+	func _draw() -> void:
+		draw_style_box(FolkUI.box(FolkUI.paper("red", FolkUI.RED, FolkUI.GOLD, FolkUI.GOLD), 20), Rect2(Vector2.ZERO, size))
+		var chars := text.split("")
+		var step := (size.x - 36.0) / maxi(1, chars.size())
+		var fs := int(minf(size.y * 0.74, step * 0.9))
+		for i in chars.size():
+			var w := BRUSH.get_string_size(chars[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+			var at := Vector2(size.x - 18.0 - step * (i + 0.5) - w.x * 0.5, size.y * 0.5 + fs * 0.36)
+			draw_string(BRUSH, at + Vector2(1.5, 1.5), chars[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.15, 0.0, 0.0, 0.6))
+			draw_string(BRUSH, at, chars[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
 
 
 ## A diamond of red paper (斗方) with one character, as pasted on doors at New Year.
