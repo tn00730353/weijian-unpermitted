@@ -113,6 +113,9 @@ Apple 晶片（M4、M5、M6 與 Pro、Max）另外調過：3D 畫面依晶片等
 - `scripts/scares.gd`：民俗事件（紙紮人、紅包、神桌與擲筊、停電）和紅衣女（走廊逼近到貼臉尖叫、鏡中站在身後、拆開的房間裡面壁站著）。
 - `scripts/ghost.gd`、`tools/make_ghost.py`：紅衣女，用 Microsoft Rocketbox 角色庫的 Female_Adult_11（MIT）重新上色：紅衣、死灰的皮膚、混濁的眼睛和血淚。
 - `scripts/eggs.gd`：十個彩蛋、四段記憶和五個結局。
+- `scripts/papers.gd`：樓裡三十一份可以拿起來看的紙本（六〇年代的鉛字晚報、鋼板講義、聯絡簿、麻將帳單、代工單、電話帳單、施工日誌……），每一份符合自己的年代；按「互動」靠近看、翻下一張。讀過哪些會存檔，主任也會知道。
+- `scripts/stand_fan.gd`：立扇。有三台不太對勁。
+- `scripts/dialogue.gd`：主任的無線電。他說什麼，看你在哪一層、拿起了什麼、坐下、關燈、翻櫃子、噴錯牆。
 - `scripts/folk.gd`：七個彩蛋（腳尾飯、倒貼的符、倒著走的掛鐘、椅仔姑、多一階的樓梯、背後有人叫你、自己亮的車燈）。
 - `tools/make_bones.py`：真結局的白骨，每一根骨頭都是用程式雕出來的（`assets/bones/remains.glb`）。
 - `scripts/scooter.gd`：騎樓下停的 125cc 機車。
@@ -123,6 +126,8 @@ Apple 晶片（M4、M5、M6 與 Pro、Max）另外調過：3D 畫面依晶片等
 - `scripts/dialogue.gd`、`dialogue/lines.json`：對話、字幕、語音。
 - `tests/smoke.gd`：自動試玩，打包前先跑一遍。
 - `tests/layout_test.gd`：檢查每層樓的物件沒有穿牆、浮空或擋路。
+- `tests/plan_test.gd`：站在每層樓梯間拿測距儀轉一圈，建照圖要跟真的牆一致，不能誤報「不符」。
+- `tests/papers_test.gd`：每份紙本都放在樓裡、都打得開也放得回去；主任的每句新台詞都有配音，不會連著說。
 - `tests/eggs_test.gd`：七條路線各玩一遍，每個彩蛋和結局都要觸發得到。
 - `tests/ui_test.gd`：測設定選單、暫停、字幕和對話。
 - `tests/touch_test.gd`：模擬手指點擊開始畫面、設定、開場劇情和暫停。
@@ -140,6 +145,7 @@ Apple 晶片（M4、M5、M6 與 Pro、Max）另外調過：3D 畫面依晶片等
 - 高解析度材質和家具模型來自 Poly Haven，CC0（公共領域）。
 - 電視畫面用的是台灣、中國等地的真實照片（CC BY 2.0，裁切、調色、加字幕，臉部都打了馬賽克；照片裡的人和故事無關），作者與出處見 `tv-credits.txt`；監視器和最後那張臉是在遊戲裡拍的（`tools/make_tv.py`、`tools/tv_render.gd`）。
 - 符咒由 `tools/make_fu.py` 依民間符令的一般格式畫成，不是照抄哪一間廟的符；字型是 Yuji Boku（SIL Open Font License）。
+- 紙本文件（報紙、海報、表單、筆記）由 `tools/make_papers.py` 畫成圖，內容都是虛構的地址和人物；3.5 樓提到的法規與日期（都市更新條例、九二一重建、釋字第七〇九號、一〇七年底修法）是可查證的公開事實，不寫任何真實人名。字型是芫荽、Yuji Boku、思源宋體、思源黑體（SIL Open Font License）。遊戲裡現寫的手寫字用 `fonts/WeijianHand.ttf`（芫荽的子集，`tools/make_hand_font.py`）。
 - 字型 `fonts/WeijianSans.ttf` 是文泉驛正黑的子集（`tools/make_font.py` 依遊戲用到的字重新產生），GPLv2 加字型嵌入例外，見 `fonts/LICENSE.txt`。
 - 網頁版：就是同一個遊戲（同一份程式、同一棟樓、同樣的語音和彩蛋），每次推上 main 由 CI 匯出成 WebAssembly，放在 GitHub Pages：<https://tn00730353.github.io/weijian-unpermitted/>。手機瀏覽器打開會有和 APK 一樣的觸控按鈕；電腦用鍵盤滑鼠。為了讓瀏覽器下載得動，網頁版的家具與材質圖縮小（`tools/web_shrink.py`），大檔切成 8 MB 的分段、由頁面自己接回去（`tools/web_split.py`）。第一次要下載約 55 MB，之後瀏覽器會快取。主畫面右上角有一個「全螢幕」按鈕，按了才會變成全螢幕。
   - 第一次要在 GitHub 的 Settings → Pages → Build and deployment → Source 選「GitHub Actions」，之後每次打包都會自動更新。

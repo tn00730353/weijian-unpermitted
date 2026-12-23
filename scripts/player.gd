@@ -263,7 +263,7 @@ func use() -> void:
 
 ## 噴漆: spray 拆 on what is in front of you. The rangefinder does not have to be up.
 func spray() -> void:
-	if frozen or building == null:
+	if frozen or building == null or building.papers.reading():
 		return
 	if hands:
 		hands.spray()
@@ -283,6 +283,9 @@ func spray() -> void:
 ## 互動: doors, gates, the things you can pick up or ask.
 func open() -> void:
 	if frozen or building == null:
+		return
+	if building.papers.reading():
+		building.papers.next()      # the same sheet closer, the next one, and then back it goes
 		return
 	if seated:
 		stand_up()
@@ -317,7 +320,7 @@ const USE_NAMES := {"mailbox": "信箱", "intercom": "對講機", "meter": "水�
 
 ## What 互動 would do with what is in front of you, for the hint under the crosshair ("" if nothing).
 func use_hint() -> String:
-	if building == null:
+	if building == null or building.papers.reading():
 		return ""
 	if seated:
 		return "站起來"
@@ -745,7 +748,9 @@ func _update_tools(dt: float) -> void:
 		info.diff = measured
 	else:
 		info.diff = pd - measured
-		info.mismatch = info.diff > 0.25
+		# along a wall at a slant its half thickness reads as much more
+		var slant := clampf(absf((hit.normal as Vector3).dot(fwd)), 0.3, 1.0)
+		info.mismatch = info.diff * slant > 0.25
 	range_info = info
 
 func _draw_laser(a: Vector3, b: Vector3, dot: bool) -> void:
@@ -766,10 +771,23 @@ func _draw_laser(a: Vector3, b: Vector3, dot: bool) -> void:
 	laser_dot.visible = dot
 	laser_dot.global_position = b - d.normalized() * 0.01
 
+var _caps: Array = []
+var _caps_f := -99
+
 ## Distance along a horizontal ray to the nearest wall drawn on the permit plan for this floor.
 func _plan_distance(o: Vector2, d: Vector2, f: int) -> float:
 	var best := -1.0
-	for seg in building.plan_for(f):
+	if f != _caps_f:
+		# a wall has a thickness: seen end on (the wall between the two flights, a door's reveal)
+		# it is its end you measure, so every line of the drawing gets one
+		_caps_f = f
+		_caps = building.plan_for(f) + building.plan_sills.filter(func(q): return q[0] == f)
+		for seg: Array in _caps.duplicate():
+			var along: Vector2 = (seg[2] - seg[1]).normalized() * 0.01
+			var side := along.orthogonal().normalized() * 0.09
+			_caps.append([f, seg[1] - side - along, seg[1] + side - along])
+			_caps.append([f, seg[2] - side + along, seg[2] + side + along])
+	for seg in _caps:
 		var a: Vector2 = seg[1]
 		var b: Vector2 = seg[2]
 		var e := b - a

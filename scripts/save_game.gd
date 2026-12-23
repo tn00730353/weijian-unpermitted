@@ -202,6 +202,7 @@ func save() -> void:
 		"visited_4f": e._visited_4f if e else false,
 		"scares_done": sc.done.duplicate() if sc else {},
 		"unease": sc.unease if sc else 0.0,
+		"read": building.papers.read.duplicate(),
 		"played": dialogue.played.duplicate() if dialogue else {},
 	}
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
@@ -231,6 +232,8 @@ func restore() -> bool:
 		sc.unease = float(d.get("unease", 0.0))
 		if building.cleared_count >= 1 and sc.has_method("wake"):
 			sc.wake()
+	for k in d.get("read", {}):
+		building.papers.read[k] = true
 	if dialogue:
 		for k in d.get("played", {}):
 			dialogue.played[k] = true

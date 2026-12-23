@@ -503,3 +503,61 @@ static func _door_panel(b: MeshBuilder, key: String, c: Vector3, hx: float, hy: 
 		P.append(ring)
 	b._grid_uv(key, P, c + Vector3(0, 0, d * 0.5), Vector3.RIGHT, Vector3.UP, 1.0 / b.lib.tile(key))
 	b.cap(key, P[-1], Vector3.BACK)
+
+## The black dial telephone of the time: a moulded body rising to the cradle, the handset across
+## it, the dial with its ten finger holes, and a cord that ends in a cut.
+static func telephone(b: MeshBuilder) -> void:
+	var P: Array = []
+	for sec: Array in [[0.004, 0.092, 0.098, 0.0], [0.02, 0.094, 0.1, 0.0], [0.04, 0.086, 0.086, -0.008], [0.065, 0.07, 0.064, -0.02], [0.088, 0.058, 0.044, -0.03], [0.096, 0.05, 0.036, -0.031]]:
+		P.append(_ring(Vector3(0, sec[0], sec[3]), sec[1], sec[2], 0.026, 6))
+	b._grid_uv("Black", P, Vector3(0, 0.05, 0), Vector3.RIGHT, Vector3.BACK, 1.0 / b.lib.tile("Black"))
+	b.cap("Black", P[-1], Vector3.UP)
+	# the dial lies on the sloping front
+	var n := Vector3(0, 0.82, 0.57).normalized()
+	var c := Vector3(0, 0.062, 0.048)
+	b.lathe("PaintWhite", c, n, [[0.0, 0.0], [0.046, 0.0], [0.046, 0.004], [0.0, 0.0045]], 28)
+	b.lathe("Chrome", c + n * 0.004, n, [[0.0, 0.003], [0.019, 0.003], [0.021, 0.001], [0.021, 0.0]], 24)
+	b.lathe("Chrome", c + n * 0.0045, n, [[0.043, 0.0], [0.043, 0.003], [0.046, 0.003], [0.047, 0.0]], 28)
+	var u := Vector3.RIGHT
+	var v := n.cross(u).normalized()
+	for k in 10:
+		var a := deg_to_rad(-50.0 + k * 30.0)
+		b.lathe("Black", c + n * 0.0046 + (u * cos(a) - v * sin(a)) * 0.032, n, [[0.0, 0.0004], [0.0062, 0.0004], [0.0064, 0.0]], 12)
+	# two horns of the cradle and the handset lying in it
+	for sx: float in [-1.0, 1.0]:
+		b.cyl("Black", Vector3(sx * 0.034, 0.09, -0.044), Vector3(sx * 0.036, 0.112, -0.05), 0.006, 10)
+		b.cyl("Black", Vector3(sx * 0.034, 0.09, -0.016), Vector3(sx * 0.036, 0.112, -0.01), 0.006, 10)
+	var hy := 0.118
+	var hz := -0.03
+	var path := [Vector3(-0.088, hy - 0.004, hz), Vector3(-0.06, hy + 0.01, hz), Vector3(0, hy + 0.015, hz), Vector3(0.06, hy + 0.01, hz), Vector3(0.088, hy - 0.004, hz)]
+	for i in 4:
+		b.cyl("Black", path[i], path[i + 1], 0.0105, 12)
+		b.sphere("Black", path[i + 1], 0.0106)
+	for sx: float in [-1.0, 1.0]:
+		b.lathe("Black", Vector3(sx * 0.09, hy + 0.012, hz), Vector3.DOWN, [[0.0, 0.0], [0.014, 0.001], [0.021, 0.01], [0.024, 0.026], [0.023, 0.031], [0.0, 0.032]], 20)
+	# the cord: out of the back, over the edge of what it stands on, cut through
+	var cord := [Vector3(0.05, 0.014, -0.09), Vector3(0.1, 0.006, -0.08), Vector3(0.15, 0.005, -0.03), Vector3(0.165, 0.005, 0.05), Vector3(0.15, 0.005, 0.1)]
+	for i in 4:
+		b.cyl("Rubber", cord[i], cord[i + 1], 0.0028, 7)
+		b.sphere("Rubber", cord[i + 1], 0.0029)
+	for k in 3:
+		b.cyl("Brass", cord[4], cord[4] + Vector3(-0.004 + k * 0.004, 0.001 * k, 0.012), 0.0006, 4)
+
+## The time clock of a site hut, on a wall: a grey steel case, the dial, the slot the card goes in,
+## a tin rack beside it.  Its back at z 0, its middle at y 0.
+static func time_clock(b: MeshBuilder) -> void:
+	_rb(b, "Steel", Vector3(-0.11, -0.15, 0.0), Vector3(0.11, 0.16, 0.1), 0.014)
+	b.lathe("Chrome", Vector3(0, 0.055, 0.1), Vector3.BACK, [[0.0, 0.0], [0.082, 0.0], [0.082, 0.008], [0.076, 0.01], [0.075, 0.004], [0.0, 0.004]], 32)
+	b.lathe("PaintWhite", Vector3(0, 0.055, 0.104), Vector3.BACK, [[0.0, 0.0008], [0.075, 0.0008], [0.075, 0.0]], 32)
+	for k in 12:
+		var a := k * TAU / 12.0
+		var d := Vector3(sin(a), cos(a), 0)
+		b.cyl("Black", Vector3(0, 0.055, 0.1053) + d * (0.06 if k % 3 else 0.055), Vector3(0, 0.055, 0.1053) + d * 0.07, 0.0014 if k % 3 else 0.0024, 5)
+	# a quarter past one
+	for q: Array in [[1.25 / 12.0, 0.036, 0.0028], [0.25, 0.056, 0.002]]:
+		var a: float = float(q[0]) * TAU
+		b.cyl("Black", Vector3(0, 0.055, 0.107), Vector3(0, 0.055, 0.107) + Vector3(sin(a), cos(a), 0) * float(q[1]), q[2], 6)
+	b.lathe("Brass", Vector3(0, 0.055, 0.106), Vector3.BACK, [[0.0, 0.003], [0.005, 0.002], [0.005, 0.0]], 12)
+	b.box("Black", Vector3(-0.055, -0.075, 0.098), Vector3(0.055, -0.062, 0.1015))
+	b.box("Chrome", Vector3(-0.062, -0.082, 0.098), Vector3(0.062, -0.077, 0.108))
+	b.cyl("PlasticRed", Vector3(0.0, -0.115, 0.098), Vector3(0.0, -0.115, 0.108), 0.011, 14)

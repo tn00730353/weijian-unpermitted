@@ -8,6 +8,7 @@ extends Node3D
 signal message(text: String, seconds: float)
 signal ending_started
 signal story(event_name: String)   # for the spoken lines (scripts/dialogue.gd)
+signal did(what: String)            # small things you do, which 主任 may have something to say about
 
 const FH := 310.0          # floor height
 const UW := 450.0          # unit width
@@ -27,6 +28,7 @@ var rng := RandomNumberGenerator.new()
 var mobile := false
 
 var plan: Array = []        # [floor, Vector2 a, Vector2 b] in Godot XZ metres
+var plan_sills: Array = []     # the same, for the walls under windows: measured, drawn as windows
 var anomalies: Array = []
 var doors: Array = []
 var flickers: Array = []
@@ -69,6 +71,9 @@ var mahjong_at := Vector3.INF     # where the tiles are heard (3F); the dialogue
 var _mahjong_said := false
 var tv_at := Vector3.INF
 var dressers: Array = []   # the looking glass of every dressing table, plan cm: {x, o, s, z, w, h}
+var papers: Node3D         # the newspapers, posters and forms you can read (papers.gd)
+var stand_fans: Array = []       # stand_fan.gd, one in every living room
+var dead_phone := Vector3.INF      # the telephone on 4F whose line was cut
 var radio: Node3D          # what the radio-cassette recorders play (radio.gd)
 var tvs: Array = []        # every flat's CRT screen, plan cm: {f, s, x, o, z, w, h}
 var _tv_said := false
@@ -556,59 +561,63 @@ func _blade(base: Vector3, up: Vector3, side: Vector3, length: float, width: flo
 				world.tri("Leaf", a, d, c2, -nrm, side, Vector2(0, v0), Vector2(0, v1), Vector2(1, v1))
 
 ## 電風扇: a round base, a pole, the motor, three blades in a wire cage, turned a little toward the room.
-func _standing_fan(s: int, x: float, o: float, z0: float, seed_: int) -> void:
-	_thing("fan", G(x - 22, UY(s, o - 22), z0), G(x + 22, UY(s, o + 22), z0 + 135))
-	var body := "PlasticBlue" if seed_ % 2 == 0 else "PaintWhite"
-	cy("White", x, UY(s, o), z0, x, UY(s, o), z0 + 3, 17, L_WORLD, null, 16)
-	cy(body, x, UY(s, o), z0 + 3, x, UY(s, o), z0 + 7, 10, 0, null, 14)
-	cy("Chrome", x, UY(s, o), z0 + 7, x, UY(s, o), z0 + 108, 1.4, 0, null, 8)
-	# it faces into the room (+o), turned 25 degrees toward the room's middle
-	var a := deg_to_rad(25.0)
-	var fwd := Vector2(sin(a), cos(a))          # (dx, do) per cm
-	var hc := Vector2(x, o) + fwd * 4.0
-	var zc := z0 + 120.0
-	var at := func(dist: float, side: float, up: float) -> Vector3:
-		var q: Vector2 = hc + fwd * dist + Vector2(fwd.y, -fwd.x) * side
-		return G(q.x, UY(s, q.y), zc + up)
-	# motor and its neck
-	var m0: Vector3 = at.call(-14.0, 0.0, 0.0); var m1: Vector3 = at.call(-3.0, 0.0, 0.0)
-	world.cyl(body, m0, m1, 0.075, 14, 0)
-	cy(body, x, UY(s, o), z0 + 106, x, UY(s, o), zc - 6, 2.4, 0, null, 8)
-	# blades: three soft blue-white petals round the hub
-	var hub: Vector3 = at.call(0.0, 0.0, 0.0)
-	var axis: Vector3 = (at.call(1.0, 0.0, 0.0) - hub).normalized()
-	var upv := Vector3.UP
-	var sidev := axis.cross(upv).normalized()
-	for k in 3:
-		var ang := k * TAU / 3.0 + 0.4
-		var dir := (upv * cos(ang) + sidev * sin(ang)).normalized()
-		var tang := axis.cross(dir).normalized()
-		var tip := hub + dir * 0.15
-		var base := hub + dir * 0.025
-		for sgn: float in [1.0, -1.0]:
-			var n := axis * sgn
-			world.tri("PlasticBlue" if body != "PlasticBlue" else "PaintWhite", base - tang * 0.012, tip - tang * 0.045 + axis * 0.01, tip + tang * 0.045 - axis * 0.01, n, tang, Vector2(0, 0), Vector2(0, 1), Vector2(1, 1))
-			world.tri("PlasticBlue" if body != "PlasticBlue" else "PaintWhite", base - tang * 0.012, tip + tang * 0.045 - axis * 0.01, base + tang * 0.012, n, tang, Vector2(0, 0), Vector2(1, 1), Vector2(1, 0))
-	var cap0: Vector3 = at.call(-1.0, 0.0, 0.0); var cap1: Vector3 = at.call(2.5, 0.0, 0.0)
-	world.cyl("PaintWhite", cap0, cap1, 0.032, 12, 0)
-	# the wire cage: two rings and spokes front and back
-	for ring_d: float in [-4.0, 5.0]:
-		var prev := Vector3.ZERO
-		for i in 25:
-			var t := i * TAU / 24.0
-			var pt: Vector3 = at.call(ring_d, cos(t) * 18.0, sin(t) * 18.0)
-			if i > 0:
-				world.cyl("Chrome", prev, pt, 0.0025, 4, 0)
-			prev = pt
-	for i in 12:
-		var t := i * TAU / 12.0
-		var rim_f: Vector3 = at.call(5.0, cos(t) * 18.0, sin(t) * 18.0)
-		var mid_f: Vector3 = at.call(8.0, cos(t) * 6.0, sin(t) * 6.0)
-		var rim_b: Vector3 = at.call(-4.0, cos(t) * 18.0, sin(t) * 18.0)
-		world.cyl("Chrome", rim_f, mid_f, 0.0022, 4, 0)
-		world.cyl("Chrome", rim_f, rim_b, 0.0022, 4, 0)
-	world.cyl("PaintRed", at.call(8.0, 0.0, 0.0), at.call(8.6, 0.0, 0.0), 0.022, 10, 0)   # the maker's badge
-	world.col_box(L_WORLD, G(x - 18, UY(s, o - 18), z0).min(G(x + 18, UY(s, o + 18), z0 + 140)), G(x - 18, UY(s, o - 18), z0).max(G(x + 18, UY(s, o + 18), z0 + 140)))
+func _standing_fan(f: int, s: int, x: float, o: float, z0: float) -> void:
+	var body := "PlasticBlue" if (f + s) % 2 == 0 else "PaintWhite"
+	var c := G(x, UY(s, o), z0)
+	# the foot, the piano-key switches on it, the pole
+	world.lathe("White", c, Vector3.UP, [[0.175, 0.0], [0.178, 0.008], [0.17, 0.024], [0.1, 0.036], [0.04, 0.05], [0.026, 0.09], [0.018, 0.1]], 32)
+	world.lathe("Chrome", c, Vector3.UP, [[0.0135, 0.09], [0.0135, 0.72], [0.02, 0.725], [0.02, 0.76], [0.0105, 0.765], [0.0105, 1.1]], 16)
+	world.lathe(body, c, Vector3.UP, [[0.02, 0.715], [0.026, 0.72], [0.026, 0.768], [0.012, 0.775]], 18)
+	world.place(_spot(s, x, o, z0, 0.42, 0.9))
+	world.box("White", Vector3(-0.05, 0.028, 0.075), Vector3(0.05, 0.05, 0.13), 0)
+	for k in 4:
+		world.box("PlasticRed" if k == 0 else "PaintWhite", Vector3(-0.043 + k * 0.022, 0.05, 0.088), Vector3(-0.025 + k * 0.022, 0.056 - (0.003 if k == 3 else 0.0), 0.118), 0)
+	world.place(Transform3D.IDENTITY)
+	world.col_box(L_WORLD, c - Vector3(0.1, 0, 0.1), c + Vector3(0.1, 1.3, 0.1))
+	var kind := ""
+	if f == 1:
+		kind = "look"
+	elif f == 2 and s > 0:
+		kind = "ribbon"
+	elif f == 3:
+		kind = "breath"
+	var fan: Node3D = preload("res://scripts/stand_fan.gd").new()
+	fan.name = "StandFan_%d_%d" % [f, s]
+	add_child(fan)
+	fan.position = c
+	fan.make(self, body, "PlasticBlue" if body != "PlasticBlue" else "PaintWhite", kind, atan2(s * 0.9, -0.42))
+	stand_fans.append(fan)
+	# its cord: along the skirting to the socket, or, on 4F, lying on the floor with the plug in view
+	var pts: Array = [[x - 12, o - 6, 1.0], [x - 26, o - 16, 0.5], [x - 40, o - 24, 0.5], [x - 52, 13.5, 0.5], [x - 52, 12.6, 30.0]]
+	if kind == "breath":
+		pts = [[x + 12, o + 8, 1.0], [x + 26, o + 26, 0.5], [x + 18, o + 44, 0.5], [x + 34, o + 58, 0.5], [x + 50, o + 52, 0.8]]
+	var prev := Vector3.INF
+	var cv := Curve3D.new()
+	for i in pts.size():
+		var a: Array = pts[maxi(i - 1, 0)]
+		var d: Array = pts[mini(i + 1, pts.size() - 1)]
+		var tan := (G(d[0], UY(s, d[1]), z0 + float(d[2])) - G(a[0], UY(s, a[1]), z0 + float(a[2]))) / 6.0
+		if kind != "breath" and i >= 3:
+			tan = Vector3.ZERO
+		cv.add_point(G(pts[i][0], UY(s, pts[i][1]), z0 + float(pts[i][2])), -tan, tan)
+	for i in (pts.size() - 1) * 5 + 1:
+		var q := cv.sample(mini(i / 5, pts.size() - 2), (i - mini(i / 5, pts.size() - 2) * 5) / 5.0)
+		if prev != Vector3.INF:
+			world.cyl("Rubber", prev, q, 0.0035, 6, 0)
+		prev = q
+	if kind == "breath":
+		var pd := (prev - cv.sample(pts.size() - 2, 0.7)).normalized()
+		pd.y = 0.0
+		pd = pd.normalized()
+		var sd := pd.cross(Vector3.UP)
+		world.cyl("Rubber", prev, prev + pd * 0.032, 0.0115, 12, 0)
+		for q2: float in [-1.0, 1.0]:
+			world.cyl("Brass", prev + pd * 0.032 + sd * q2 * 0.006, prev + pd * 0.05 + sd * q2 * 0.006, 0.0018, 5, 0)
+	else:
+		ubx("PaintWhite", s, x - 56, x - 48, 12, 12.8, z0 + 26, z0 + 38, 0)
+		ubx("Rubber", s, x - 54, x - 50, 12.8, 15.4, z0 + 28.5, z0 + 32.5, 0)
+	if things:
+		things.add("fan", AABB(c - Vector3(0.2, 0, 0.2), Vector3(0.4, 1.4, 0.4)), fan)
 
 ## Real laundry: garments cut from pattern pieces and hung with Blender's cloth simulation
 ## (tools/make_clothes.py), each in its own fabric (Poly Haven, CC0). at is the support point in
@@ -732,6 +741,17 @@ func _cloth_tint(r: RandomNumberGenerator, trousers: bool) -> Color:
 	return [Color(1, 1, 1), Color(0.6, 0.75, 1.0), Color(1.0, 0.7, 0.75), Color(0.72, 0.8, 0.55),
 			Color(0.95, 0.9, 0.7), Color(0.45, 0.5, 0.7)][r.randi() % 6]
 
+## An opening that starts above the floor is a window: under the sill there is wall, and the
+## rangefinder must know it (it used to call every windowed wall 不符). One above eye height is
+## drawn as plain wall.
+func _plan_op(f: int, ax: float, ay: float, bxx: float, byy: float, sill: float) -> void:
+	if f < 0 or sill < 30.0:
+		return
+	if sill > 170.0:
+		add_plan(f, ax, ay, bxx, byy)
+	else:
+		plan_sills.append([f, Vector2(ay, -ax) * 0.01, Vector2(byy, -bxx) * 0.01])
+
 func add_plan(f: int, ax: float, ay: float, bxx: float, byy: float) -> void:
 	if f < 0:
 		return
@@ -758,6 +778,7 @@ func wall_x(key: String, y0: float, y1: float, x0: float, x1: float, z0: float, 
 			add_plan(pf, cur, ym, o[0], ym)
 		if o[2] > z0:
 			bx(key, o[0], o[1], y0, y1, z0, o[2], layer, b)
+		_plan_op(pf, o[0], ym, o[1], ym, o[2] - z0)
 		if o[3] < z1:
 			bx(key, o[0], o[1], y0, y1, o[3], z1, layer, b)
 		cur = maxf(cur, o[1])
@@ -784,6 +805,7 @@ func wall_y(key: String, x0: float, x1: float, y0: float, y1: float, z0: float, 
 			add_plan(pf, xm, cur, xm, o[0])
 		if o[2] > z0:
 			bx(key, x0, x1, o[0], o[1], z0, o[2], layer, b)
+		_plan_op(pf, xm, o[0], xm, o[1], o[2] - z0)
 		if o[3] < z1:
 			bx(key, x0, x1, o[0], o[1], o[3], z1, layer, b)
 		cur = maxf(cur, o[1])
@@ -1130,6 +1152,10 @@ func build(is_mobile: bool) -> void:
 	things = preload("res://scripts/things.gd").new()
 	things.building = self
 	add_child(things)
+	papers = preload("res://scripts/papers.gd").new()
+	papers.name = "Papers"
+	papers.building = self
+	add_child(papers)
 	mobile = is_mobile
 	# Doors and lights animate every frame; only the debris (rigid bodies) is interpolated.
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -1145,6 +1171,12 @@ func build(is_mobile: bool) -> void:
 	for f in range(1, floors):
 		build_floor(f)
 	build_roof()
+	papers.place_all()
+	for fan: Node3D in stand_fans:
+		if fan.kind == "ribbon":
+			for a in anomalies:
+				if a.floor == 2 and signf(a.center.x) == signf(fan.global_position.x):
+					fan.ribbon_to = a.center
 	world.finalize(self)
 	_build_occluders()
 	_contact_shadows()
@@ -1951,7 +1983,8 @@ func build_furniture(f: int, s: int, t: int) -> void:
 	hr.seed = hash(Vector3i(f, s, 4242))
 	_living_room(f, s, t, z0, hh, hr, abandoned)
 	# calendar and moving boxes (都更 is coming)
-	qd("CalendarNew", 13, UY(s, 42), z0 + 160, 30, 43, 0)   # on the wall beside the window, not in it
+	if f != 1:       # (2F: the papers.gd calendar in one flat, the fan advertisement in the other)
+		qd("CalendarNew", 13, UY(s, 42), z0 + 160, 30, 43, 0)   # on the wall beside the window, not in it
 	# packed for the move, stacked under the window: out of the way between the front door and the hall
 	var nbox := 0 if hh == HH_HOARDER or hh == HH_FAMILY else (3 if abandoned else 1)
 	for k in nbox:
@@ -2157,6 +2190,9 @@ func _living_room(f: int, s: int, t: int, z0: float, hh: int, hr: RandomNumberGe
 			_tea_table(f, s, 320, 430, z0)
 			_newspaper_bundles(s, 330, 420, 235, 295, z0 + 48, hr)
 			_bench(s, 330, 430, z0)
+			_put(s, 344, UW - 31, z0 + 46, 0, -1, Small.telephone)
+			_thing("Telephone", G(333, UY(s, UW - 42), z0 + 46), G(355, UY(s, UW - 20), z0 + 60))
+			dead_phone = G(344, UY(s, UW - 31), z0 + 52)
 			_newspaper_bundles(s, 140, 220, 250, 330, z0, hr)
 		_:
 			# the old couple: the altar in the middle of the party wall facing the front door, the
@@ -2171,7 +2207,7 @@ func _living_room(f: int, s: int, t: int, z0: float, hh: int, hr: RandomNumberGe
 				_jug_and_cups(s, 500, 270, _round_table(f, s, 500, 270, z0, abandoned))
 	_tv_set(f, s, z0)
 	hang(uprop("CeilingFan", s, 260, 340, 190, 270, z0 + FH - 62, 0, -1, 45, false), z0 + FH - 15.0)
-	_standing_fan(s, 80, 40, z0, f + s)
+	_standing_fan(f, s, 80, 40, z0)
 
 ## 神明桌 against the party wall at xc, facing the front door: the table, its upper shelf, a
 ## couplet each side, the offerings, a vase.
@@ -3056,6 +3092,16 @@ func _mahjong_table(s: int, cx: float, co: float, z0: float, r: RandomNumberGene
 	for k in 7:
 		var c2 := Vector2(cx, co) + Vector2(r.randf_range(-14, 14), r.randf_range(-14, 14))
 		ubx("Ivory", s, c2.x - 1.5, c2.x + 1.5, c2.y - 1.1, c2.y + 1.1, z0 + 76.4, z0 + 77.6, 0)
+	# at the seat nobody will own up to, a hand laid down face up: every tile of it a 白板, and all
+	# the counting sticks of the other three
+	for k in 14:
+		var tx := cx - 14.0 + k * 2.3 + (1.2 if k == 13 else 0.0)
+		ubx("Ivory", s, tx - 1.1, tx + 1.1, co + 32.6, co + 35.6, z0 + 77.2, z0 + 78.4, 0)
+		ubx("TileGreen", s, tx - 1.1, tx + 1.1, co + 32.6, co + 35.6, z0 + 76.4, z0 + 77.2, 0)
+	for k in 11:
+		var hx := cx + 24.0 + (k % 4) * 1.5
+		var hz := z0 + 76.4 + floorf(k / 4.0) * 0.5
+		ubx(["PaintRed", "PaintWhite", "TileGreen"][k % 3], s, hx, hx + 1.0, co + 25.0 + (k * 7 % 5) * 0.3, co + 33.0 + (k * 7 % 5) * 0.3, hz, hz + 0.5, 0)
 	for k in 4:
 		var a2 := k * PI * 0.5 + r.randf_range(-0.15, 0.15)
 		var sx := cx + cos(a2) * 62.0
@@ -3410,7 +3456,11 @@ func build_roof() -> void:
 		ubx("TinBlue", ys, x0 - 20, x1 + 20, o0 - 15, o1 + 15, rz + 240, rz + 246)
 		_bed(ys, x0 + 60, x0 + 254, o0 + 20, o0 + 114, rz, "huabu", false)
 		_box_wall(ys, x1 - 210, x1 - 104, o1 - 60, o1 - 12, rz, 2, rng_shack)
-		_plastic_stool(ys, x0 + 400, 300, rz, false)
+		# where someone sat and wrote: a plank table with his papers on it (papers.gd), chairs, the
+		# old time clock from the site hut nailed up behind, one card left in the rack
+		_square_table(ys, x0 + 520, 318, rz, rng_shack)
+		_put(ys, x0 + 520, o1 - 4, rz + 150, 0, -1, Small.time_clock)
+		_thing("TimeClock", G(x0 + 506, UY(ys, o1 - 14), rz + 134), G(x0 + 534, UY(ys, o1 - 4), rz + 172))
 		var gm := lib.unique_glow("GlowWarm")
 		var bulb := MeshInstance3D.new()
 		var sm := SphereMesh.new()
@@ -3666,6 +3716,7 @@ func spray(hit_pos: Vector3, normal: Vector3, body: Object) -> String:
 		if resident and resident.has_method("provoke"):
 			resident.provoke(hit_pos)
 		disturb(hit_pos, 15.0, 0.9)
+		did.emit("wrong")
 		return "噴錯了，這面牆沒有問題。\n……樓上有東西停下來，轉向你。"
 	var a: Dictionary = anomalies[idx]
 	if a.marked:

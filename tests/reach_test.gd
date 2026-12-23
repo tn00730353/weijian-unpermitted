@@ -144,8 +144,7 @@ func _initialize() -> void:
 			await process_frame
 			await process_frame
 			root.get_texture().get_image().save_png("%s/reach_%02d_%s.png" % [out, idx, tag.replace(":", "_")])
-		if b.eggs and b.eggs._paper:
-			b.eggs._paper.hide()
+		b.papers.close()
 		p.frozen = false
 		p.crouch_toggled = false
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.json"))

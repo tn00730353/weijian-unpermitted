@@ -101,6 +101,7 @@ func _ready() -> void:
 	dialogue.player = player
 	add_child(dialogue)
 	building.story.connect(dialogue.event)
+	building.did.connect(dialogue.did)
 
 	saver = preload("res://scripts/save_game.gd").new()
 	saver.name = "Save"

@@ -41,6 +41,7 @@ func _initialize() -> void:
 	var tried := 0
 	var ok := 0
 	var sits := 0
+	var read_ok := {}
 	var lifts := 0
 	var sit_fails: Array = []
 	var lift_fails: Array = []
@@ -91,6 +92,8 @@ func _initialize() -> void:
 					p.open()
 					await frames(3)
 					print("  %-12s [%s] -> %s" % [it.name, hint, main.hud.msg_label.text.replace("\n", " ")])
+					if act == "read" and b.papers.doc != it.doc:
+						sit_fails.append("%s: 互動 did not bring it up" % it.doc)
 					if act == "sit":
 						# 坐到…上 really sits you down, and any move stands you up where you were
 						await frames(40)
@@ -116,6 +119,9 @@ func _initialize() -> void:
 						if not th._held.is_empty() or n0.global_transform.origin.distance_to(t0.origin) > 0.002:
 							lift_fails.append("%s: not put back" % it.name)
 						lifts += 1
+				if it.name == "paper":
+					read_ok[it.doc] = true
+				b.papers.close()
 				break
 		tried += 1
 		if done:
@@ -125,7 +131,11 @@ func _initialize() -> void:
 		if not reached.has(k):
 			print("  NEVER %-12s (%d placed)" % [k, kinds[k]])
 			fails += 1
-	print("reached %d / %d" % [ok, tried])
+	for it: Dictionary in th.items:
+		if it.name == "paper" and not read_ok.has(it.doc) and not it.doc in b.papers.F35:
+			print("  NEVER paper %s" % it.doc)
+			fails += 1
+	print("reached %d / %d, %d papers" % [ok, tried, read_ok.size()])
 	for f in sit_fails + lift_fails:
 		print("  FAIL ", f)
 	fails += sit_fails.size() + lift_fails.size()

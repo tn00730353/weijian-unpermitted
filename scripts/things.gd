@@ -37,6 +37,9 @@ const KINDS := {
 	"RiceCooker": ["電鍋", "look", "Click", ["電鍋的開關跳起來了。蓋子摸起來是熱的。", "鍋裡是一鍋白飯，中間直直插著一雙筷子。"]],
 	"Schoolbag": ["書包", "lift", "Paper", ["帆布書包，背帶縫過兩次。名條上的字被水泡開了。", "書包裡有一把鑰匙，用紅線綁著，吊牌寫著「頂樓」。"]],
 	"homework": ["作業簿", "look", "Paper", ["生字作業，寫到一半。最後兩行的字，跟前面不是同一個人寫的。", "「他說他也沒有家。」老師沒有改到這一頁。"]],
+	"Telephone": ["電話", "look", "Click", ["黑色的轉盤電話。你拿起話筒，沒有聲音。電話線在桌腳就剪斷了。", "話筒是溫的。", "撥盤上，1 和 8 的數字磨到看不見了。"]],
+	"TimeClock": ["打卡鐘", "look", "Click", ["工務所用的打卡鐘。沒有插電，指針停在一點十五分。", "打卡鐘喀了一聲，像在等一張卡片。"]],
+	"paper": ["紙", "read", "", []],      # papers.gd: which one it is stands in the item's "doc"
 	"letter": ["沒寫完的信", "look", "Paper", ["「爸、媽：我在高雄很好。房租很便宜，因為隔壁那間沒有人敢住。」", "「晚上隔壁會有人搬椅子。我去問房東，房東說，隔壁沒有門。」信寫到這裡就沒了。"]],
 	"ToyBall": ["皮球", "lift", "Thud", ["小孩的皮球，還很有彈性。放回去的時候，它自己滾了半圈。", "皮球上用原子筆寫著一個名字，擦過，又寫了一次。"]],
 	"ToyTruck": ["玩具車", "lift", "Click", ["鐵皮的玩具卡車，車斗裡放著一塊小小的水泥。", "輪子還會轉。你沒有碰它的時候也在轉。"]],
@@ -108,7 +111,7 @@ const KINDS := {
 	"Ottoman": ["矮凳", "sit", "Creak", ["你坐下來，才發現對面的鏡子裡，你旁邊也坐著一個人。"]],
 	# things built in code, not models
 	"garment": ["衣服", "cloth", "Paper", ["衣服還沒乾。風吹過來，袖子碰了你一下。", "口袋裡有一張收據：西服訂做，民國六十六年。", "衣服上有一股香的味道，不是洗衣粉，是廟裡的那種。", "你撥開衣服。後面沒有人。"]],
-	"fan": ["電扇", "look", "Click", ["大同電扇，扇葉上有一層灰。開關卡在「強」。", "電扇的頭慢慢轉過來，對著你。插頭沒有插。"]],
+	"fan": ["電扇", "stand", "Click", []],
 	"plant": ["盆栽", "look", "Click", ["虎尾蘭的葉子硬硬的，一片一片直直站著，像在排隊。", "盆栽的土是濕的。有人一直在澆。"]],
 	"slippers": ["拖鞋", "look", "Click", ["藍白拖，鞋底磨得只剩一半。", "拖鞋的鞋尖朝著門裡。好像有人剛回來。"]],
 	"books": ["書", "lift", "Paper", ["是一本日記，最後一篇只寫了一行：「樓上又在敲了。」", "書裡夾著一張電影票根，國賓戲院，《梅花》。"]],
@@ -150,6 +153,8 @@ func pick(from: Vector3, dir: Vector3, reach: float, wall_d: float) -> Dictionar
 		var n = it.node
 		if n != null and not is_instance_valid(n):
 			continue
+		if it.name == "paper" and not (n as Node3D).is_visible_in_tree():
+			continue
 		var d := _enter(bb, from, dir)
 		if d < 0.0 or d > reach or d > wall_d + 0.06:
 			continue
@@ -183,6 +188,10 @@ func _enter(bb: AABB, o: Vector3, d: Vector3) -> float:
 
 func hint(it: Dictionary) -> String:
 	var k: Array = KINDS[it.name]
+	if k[1] == "stand":
+		return it.node.hint()
+	if it.name == "paper":
+		return "拿起《%s》來看" % building.papers.title(it.doc)
 	if k[1] == "fan":
 		return ("關掉" if _fans.get(it.node, false) else "打開") + str(k[0])
 	if k[1] == "radio":
@@ -197,6 +206,15 @@ func use(it: Dictionary) -> String:
 	var at: Vector3 = (it.bb as AABB).get_center()
 	var n: Node3D = it.node if it.node != null and is_instance_valid(it.node) else null
 	var act: String = k[1]
+	if it.name == "BedFrame":
+		building.did.emit("bed")
+	elif act in ["open", "stand", "radio"]:
+		building.did.emit({"open": "open", "stand": "fan", "radio": "radio"}[act])
+	if act == "stand":
+		return it.node.press()
+	if act == "read":
+		building.papers.open(str(it.doc))
+		return ""
 	building.play_at(str(k[2]), at, -8.0, randf_range(0.92, 1.08))
 	match act:
 		"radio":
@@ -235,6 +253,8 @@ func use(it: Dictionary) -> String:
 			if n:
 				_swing(n)
 	var lines: Array = k[3]
+	if it.name in ["homework", "letter"]:
+		building.papers.open(it.name)        # up to your eyes, with what you make of it under it
 	if lines.is_empty():
 		return ""
 	var i: int = it.seen

@@ -5,3 +5,11 @@ Licensed under the GNU General Public License v2, with the font embedding except
 or unaltered portions of this font into the document, this font does not by itself cause the
 resulting document to be covered by the GNU General Public License."
 Source: http://wenq.org/
+
+WeijianHand.ttf is a subset of Iansui (芫荽), renamed (tools/make_hand_font.py)
+Copyright 2022 The Iansui Project Authors
+Licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
+Source: https://github.com/ButTaiwan/iansui
+
+The pictures in textures/papers/ (tools/make_papers.py) are lettered with Iansui, Yuji Boku,
+Noto Serif TC and Noto Sans TC, all under the SIL Open Font License, Version 1.1.

@@ -59,14 +59,7 @@ var mirrors: Mirrors
 var _cull_done := false
 
 # mailbox / paper UI
-var _paper: PanelContainer
-var _paper_label: Label
-var _paper_kind := ""
-var _paper_page := 0
-var _paper_at := Vector3.ZERO
-var _paper_t := 0.0
 var _notices: Array = []
-var _news: Array = []
 
 # intercom
 var _intercom: Node3D
@@ -224,7 +217,7 @@ func _ready() -> void:
 	folk.eggs = self
 	add_child(folk)
 	_notices = _make_notices()
-	_news = _make_news()
+	building.papers._notices = _notices
 
 func _mat(c: Color, rough: float = 0.9, metal: float = 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -700,15 +693,9 @@ func _make_notices() -> Array:
 	var i := 0
 	for r in rows:
 		i += 1
-		out.append("高雄市違章建築拆除通知單\n\n文號：高市違拆字第 %07d 號\n查報日期：%s\n違建地點：苓雅區永泰街七十七號　%s\n違建情形：%s\n稽查員簽名：%s\n備註：%s\n\n（第 %d／%d 張）" %
-			[830302 + i * 4117, r[0], r[1], r[2], r[3], r[4], i, rows.size()])
+		# the six boxes of the form, from the top (tools/make_papers.py notice_form)
+		out.append(["高市違拆字第 %07d 號" % (830302 + i * 4117), r[0], "苓雅區永泰街七十七號　%s" % r[1], r[2], r[3], r[4]])
 	return out
-
-func _make_news() -> Array:
-	return [
-		"民國一〇五年十二月十九日　地方綜合\n\n永泰街公寓稽查員離奇失蹤　市府：以無故曠職結案\n\n〔本報訊〕市府一名違建稽查員，前晚獨自前往苓雅區永泰街七十七號頂樓會勘後失去聯繫。家屬表示，他當晚傳來最後一則訊息：「頂樓那間量起來怪怪的，差了十五公分。」\n警方調閱巷口監視器，只拍到他走進公寓，沒有拍到他出來。住戶均表示當晚沒有聽到任何聲音。市府表示，該員連續曠職已逾規定日數，依規定以無故曠職結案。\n\n（第 1／2 張）",
-		"民國六十五年九月三日\n\n永泰街新建公寓工地鷹架倒塌　一死二傷\n\n〔本報訊〕苓雅區永泰街一處四層樓公寓工地，昨日下午鷹架突然倒塌，一名綁鋼筋的工人被壓在剛灌好的樓梯間底下，送醫不治，另有兩人輕傷。工地主任表示，事發時正在趕工，預計明年完工交屋。\n\n（第 2／2 張）",
-	]
 
 # ---------------- 3F: the intercom ----------------
 
@@ -1054,53 +1041,6 @@ class PeepView extends Control:
 
 # ---------------- 3.5F ----------------
 
-func _news_tex(variant: int) -> ImageTexture:
-	var w := 128
-	var h := 168
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 35 + variant
-	var paper := Color(0.78, 0.71, 0.52)
-	for y in h:
-		for x in w:
-			var nz := rng.randf_range(-0.03, 0.03)
-			img.set_pixel(x, y, Color(paper.r + nz, paper.g + nz, paper.b + nz * 0.5))
-	# masthead, headline, columns of text, a grey photo
-	for y in range(6, 16):
-		for x in range(8, w - 8):
-			img.set_pixel(x, y, Color(0.15, 0.13, 0.1))
-	for y in range(22, 34):
-		for x in range(10, w - 10 - (variant * 13) % 30):
-			if (x / 9) % 4 != 3:
-				img.set_pixel(x, y, Color(0.18, 0.16, 0.12))
-	var cols := 4
-	for cc in cols:
-		var x0 := 8 + cc * ((w - 16) / cols)
-		var x1 := x0 + (w - 16) / cols - 4
-		var y := 40
-		while y < h - 8:
-			var len_ := x1 - x0 - rng.randi_range(0, 10)
-			for x in range(x0, x0 + len_):
-				if rng.randf() < 0.8:
-					img.set_pixel(x, y, Color(0.32, 0.29, 0.22))
-			y += 4
-	var px0 := 12 + (variant % 2) * 56
-	for y in range(44, 88):
-		for x in range(px0, px0 + 50):
-			var g := 0.35 + 0.25 * sin(x * 0.3) * cos(y * 0.2) + rng.randf_range(-0.05, 0.05)
-			img.set_pixel(x, y, Color(g, g * 0.95, g * 0.85))
-	# water stains
-	for k in 3:
-		var sc := Vector2(rng.randf_range(0, w), rng.randf_range(0, h))
-		var sr := rng.randf_range(10, 28)
-		for y in h:
-			for x in w:
-				var d := Vector2(x, y).distance_to(sc)
-				if d < sr:
-					var cpx := img.get_pixel(x, y)
-					img.set_pixel(x, y, cpx * (0.86 + 0.14 * d / sr))
-	return ImageTexture.create_from_image(img)
-
 func _build_f35() -> void:
 	var z0: float = 2 * building.FH + 155.0
 	_f35 = Node3D.new()
@@ -1108,8 +1048,10 @@ func _build_f35() -> void:
 	add_child(_f35)
 	_f35.visible = false
 	var mats: Array = []
-	for v in 3:
-		mats.append(_tex_mat(_news_tex(v), false, 1.0))
+	for id: String in ["typhoon", "news65", "wenlin", "law87", "news105"]:
+		var pm := _tex_mat(load("res://textures/papers/%s_s.jpg" % id), false, 1.0)
+		pm.albedo_color = Color(0.8, 0.74, 0.6)      # old, and behind the ones put up last
+		mats.append(pm)
 	# a wall where the stairs down should be
 	_box(_f35, _lib("Plaster"), 697, 703, -150, -6, z0 - 2, z0 + 312)
 	var rng := RandomNumberGenerator.new()
@@ -1123,7 +1065,7 @@ func _build_f35() -> void:
 			for j in ny:
 				var off := u * ((i + 0.5) / nx - 0.5) * w + Vector3.UP * ((j + 0.5) / ny - 0.5) * h
 				var jit := u * rng.randf_range(-0.04, 0.04) + Vector3.UP * rng.randf_range(-0.04, 0.04)
-				_quad(_f35, mats[k % 3], center + off + jit + n * (0.004 + k * 0.0004), 0.42, 0.55, n, rng.randf_range(-0.08, 0.08))
+				_quad(_f35, mats[k % mats.size()], center + off + jit + n * (0.002 + k * 0.00015), 0.42, 0.55, n, rng.randf_range(-0.08, 0.08))
 				k += 1
 	cover.call(Vector3.ZERO, G(703.2, -78, z0 + 150), N(1, 0, 0), 1.44, 3.0)
 	cover.call(Vector3.ZERO, G(799.4, 0, z0 + 45), N(-1, 0, 0), 2.98, 0.9)
@@ -1131,16 +1073,11 @@ func _build_f35() -> void:
 	cover.call(Vector3.ZERO, G(799.4, 125, z0 + 140), N(-1, 0, 0), 0.5, 1.1)
 	cover.call(Vector3.ZERO, G(752, -149.4, z0 + 140), N(0, 1, 0), 0.94, 2.8)
 	cover.call(Vector3.ZERO, G(752, 149.4, z0 + 140), N(0, -1, 0), 0.94, 2.8)
-	# the two front pages, at eye height on the false wall
-	var ink := Color(0.06, 0.05, 0.04)
-	var big := _mat(Color(0.8, 0.73, 0.55), 1.0)
-	var c1 := G(703.8, -78, z0 + 160)
-	_quad(_f35, big, c1, 1.0, 0.62, N(1, 0, 0), -0.02)
-	_label(_f35, "永泰街公寓稽查員離奇失蹤\n市府：以無故曠職結案", c1 + Vector3(0, 0.12, -0.002), N(1, 0, 0), 56, 0.0012, ink)
-	_label(_f35, "民國一〇五年十二月十九日　地方綜合", c1 + Vector3(0, -0.16, -0.002), N(1, 0, 0), 30, 0.0011, ink)
-	var c2 := G(703.9, -60, z0 + 60)
-	_quad(_f35, big, c2, 0.7, 0.44, N(1, 0, 0), 0.05)
-	_label(_f35, "新建公寓工地鷹架倒塌\n一死二傷", c2 + Vector3(0, 0.06, -0.002), N(1, 0, 0), 44, 0.0011, ink)
+	# the two front pages, at eye height on the false wall, whole and clean
+	for q: Array in [["news105", -100.0, 158.0, 0.52, -0.02], ["news65", -44.0, 150.0, 0.5, 0.04]]:
+		var t: Texture2D = load("res://textures/papers/%s_s.jpg" % q[0])
+		_quad(_f35, _tex_mat(t, false, 1.0), G(704.0, q[1], z0 + float(q[2])), q[3], float(q[3]) * t.get_height() / t.get_width(), N(1, 0, 0), q[4])
+	building.papers.place_f35(_f35, z0)
 	# 3.5F, sprayed over the papers
 	var red := Color(0.5, 0.05, 0.04)
 	_label(_f35, "3.5F", G(799.0, 0, z0 + 60), N(-1, 0, 0), 200, 0.0013, red)
@@ -1167,10 +1104,22 @@ func _update_f35(p: Node3D) -> void:
 	var on_4f: bool = p.current_floor() == 3 and p.global_position.y > (3 * building.FH - 40.0) * 0.01
 	if on_4f:
 		_visited_4f = true
-		if not _f35_read and not _f35_on and ending == "":
-			_set_f35(true)
-		elif _f35_read and _f35_on:
-			_set_f35(false)
+		if not _f35_read:
+			if not _f35_on and ending == "":
+				_set_f35(true)
+		elif not _was_4f:
+			# back up on 4F: the floor that is not there is gone. While something on its walls is
+			# still unread, it comes back every other time you go down from here.
+			_set_f35(not _f35_on and ending == "" and not true_route and not building.finished and _f35_seen and building.papers.f35_left())
+			_f35_seen = true
+	_was_4f = on_4f
+	if _f35_on and not _f35_told and not on_4f and absf(p.global_position.y - (3 * building.FH - 155.0) * 0.01) < 0.6:
+		_f35_told = true
+		building.story.emit("f35")
+
+var _was_4f := false
+var _f35_told := false
+var _f35_seen := false
 
 # ---------------- family photos in the living rooms ----------------
 
@@ -1189,6 +1138,7 @@ func _build_photos() -> void:
 			_quad(n, pm, G(360, wy - s * 2.1, z0 + 216), 0.48, 0.32, N(0, -s, 0))
 			var b := _body(n, 1, 333, 387, wy - s * 3.0, wy, z0 + 195, z0 + 237, "photo")
 			b.collision_layer = 1
+			b.set_meta("back", f == 1 and s > 0)      # the 2F family's can be turned over (papers.gd)
 
 # ---------------- the roof: the half mirror by the water tanks, and what's behind it ----------------
 
@@ -1397,24 +1347,6 @@ func _build_ui() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(root)
-	_paper = PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.84, 0.79, 0.64, 0.97)
-	sb.border_color = Color(0.45, 0.36, 0.22)
-	sb.set_border_width_all(2)
-	sb.set_content_margin_all(26)
-	_paper.add_theme_stylebox_override("panel", sb)
-	_paper.set_anchors_preset(Control.PRESET_CENTER)
-	_paper.custom_minimum_size = Vector2(620, 0)
-	_paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_paper.visible = false
-	root.add_child(_paper)
-	_paper_label = Label.new()
-	_paper_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_paper_label.custom_minimum_size = Vector2(560, 0)
-	_paper_label.add_theme_color_override("font_color", Color(0.12, 0.09, 0.06))
-	_paper_label.add_theme_font_size_override("font_size", 22)
-	_paper.add_child(_paper_label)
 	_peep_view = PeepView.new()
 	_peep_view.eggs = self
 	_peep_view.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1461,37 +1393,41 @@ func _end_text(sz: int, c: Color) -> Label:
 	_end_box.add_child(l)
 	return l
 
-func _show_paper(kind: String, at: Vector3) -> void:
-	var pages: Array = _notices if kind == "mail" else _news
-	if _paper.visible and _paper_kind == kind:
-		_paper_page += 1
-		if _paper_page >= pages.size():
-			_paper.visible = false
-			return
-	else:
-		_paper_kind = kind
-		_paper_page = 0
-	_paper_at = at
-	_paper_t = 0.0
-	var touch: bool = building.player and building.player.hud and building.player.hud.touch_ui
-	_paper_label.text = pages[_paper_page] + ("\n\n（再按一次「互動」翻下一張）" if touch else "\n\n（再按一次 E 翻下一張）")
-	_paper.visible = true
-	_paper.reset_size()
-	_paper.position = (_paper.get_parent_area_size() - _paper.size) * 0.5
-	building.play_2d("Paper" if building.sounds.has("Paper") else "Click", -10.0, randf_range(0.95, 1.1))
-	if kind == "mail" and _paper_page == pages.size() - 1:
+## A sheet of a paper has been brought up (papers.gd): some of them are what the story turns on.
+func paper_read(id: String, page: int, pages: int) -> void:
+	if id == "mail" and page == pages - 1:
 		flags.mail = true
+		building.did.emit("mail")
 		_bump(0.15)
-	if kind == "news" and _paper_page == 0:
+	elif id == "news" and page == 0:
 		flags.newspaper = true
 		_f35_read = true
+	elif id == "builder_ad" and page == 1:
+		_bump(0.12)
+	elif id == "phonebill" and page == 2 and not _bill_rang:
+		_bill_rang = true
+		building.get_tree().create_timer(3.5).timeout.connect(_ring_once)
 
-func _update_paper(p: Node3D, dt: float) -> void:
-	if not _paper.visible:
+## The telephone with the cut line: it rings once, tonight's call.
+var _bill_rang := false
+
+func _ring_once() -> void:
+	var at: Vector3 = building.dead_phone
+	if at == Vector3.INF or ending != "":
 		return
-	_paper_t += dt
-	if _paper_t > 20.0 or p.global_position.distance_to(_paper_at) > 2.6:
-		_paper.visible = false
+	var pl := AudioStreamPlayer3D.new()
+	pl.bus = "SFX"
+	pl.stream = building.sounds.get("Phone")
+	pl.max_distance = 22.0
+	pl.unit_size = 4.0
+	add_child(pl)
+	pl.global_position = at
+	pl.play()
+	_bump(0.35)
+	get_tree().create_timer(1.9).timeout.connect(func():
+		pl.stop()
+		building.play_at("Click", at, -2.0, 0.7)
+		pl.queue_free())
 
 func _say(t: String, s: float) -> void:
 	building.message.emit(t, s)
@@ -1519,10 +1455,10 @@ func use(what: String, body: Node) -> String:
 		return ""
 	match what:
 		"mailbox":
-			_show_paper("mail", (body as Node3D).global_position)
+			building.papers.open("mail")
 			return ""
 		"newspaper":
-			_show_paper("news", (body as Node3D).global_position)
+			building.papers.open("news")
 			return ""
 		"intercom":
 			if flags.intercom:
@@ -1543,10 +1479,14 @@ func use(what: String, body: Node) -> String:
 			_start_peephole()
 			return ""
 		"photo":
+			if body.get_meta("back", false):
+				building.papers.open("photo")
+				return "一張發黃的全家福。背面好像有寫字。" if building.papers.step == 0 and building.papers.reading() else ""
 			return "一張發黃的全家福。最旁邊那個人的臉，被刮掉了。"
 		"tablet":
 			return "神主牌上寫著「歷代祖先」。下面的名字，一個一個被磨平了。"
 		"roofmirror":
+			building.did.emit("mirror")
 			return _look_roof_mirror()
 		"charms", "wallclock", "rice":
 			return folk.use(what)
@@ -1853,7 +1793,6 @@ func _process(dt: float) -> void:
 	_update_endings(p, dt)
 	if p.frozen or ending != "":
 		return
-	_update_paper(p, dt)
 	_update_f35(p)
 	_update_intercom(p, dt)
 	_update_meters(p, dt)
@@ -2074,7 +2013,7 @@ func _begin(id: String) -> void:
 	var p := _player()
 	if p and p.hud:
 		p.hud.begin_ending(id == "NE")
-	_paper.visible = false
+	building.papers.close()
 
 ## Fade to black and show which ending this was.
 func _card(kind: String, title: String, line: String, fade: float = 1.2) -> void:
@@ -2434,7 +2373,32 @@ func _news_card() -> void:
 	tw.tween_property(panel, "modulate:a", 0.0, 1.2)
 	tw.tween_callback(func():
 		panel.queue_free()
+		_punch_out()
+		await get_tree().create_timer(7.4).timeout
 		_card("隱藏真結局", "《結案》", "十年前走上頂樓的那個稽查員，\n終於下班了。", 0.1))
+
+## His card, ten years late: the clock takes it, and stamps him out.
+func _punch_out() -> void:
+	var c := TextureRect.new()
+	c.texture = load("res://textures/papers/punchcard.jpg")
+	c.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	c.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.offset_top = 24
+	c.offset_bottom = -24
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.modulate.a = 0.0
+	_end_layer.add_child(c)
+	var tw := create_tween()
+	tw.tween_property(c, "modulate:a", 1.0, 0.8)
+	tw.tween_interval(1.7)
+	tw.tween_callback(func():
+		building.play_2d("Gate", -8.0, 1.9)
+		building.play_2d("Thud", -6.0, 1.5)
+		c.texture = load("res://textures/papers/punchcard_2.jpg"))
+	tw.tween_interval(3.8)
+	tw.tween_property(c, "modulate:a", 0.0, 0.9)
+	tw.tween_callback(c.queue_free)
 
 # ==========================================================================================
 # sounds made on the spot

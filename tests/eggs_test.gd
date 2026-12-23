@@ -113,8 +113,10 @@ func _route_te() -> void:
 	for k in e._notices.size():
 		b.interact(mb)
 		await frames(3)
-	check("屋主不願配合，已就地封牆" in e._paper_label.text, "the last notice: 已就地封牆")
+	check("屋主不願配合，已就地封牆" in b.papers.page_text(), "the last notice: 已就地封牆")
 	check(e.flags.mail, "fragment: mailbox")
+	b.interact(mb)
+	check(not b.papers.reading(), "after the last notice the papers go back")
 	# 3F: the intercom before and after the blackout
 	var ic := egg_body("intercom")
 	stand(b.landing(2), ic.global_position)
@@ -149,7 +151,11 @@ func _route_te() -> void:
 	await frames(10)
 	check(e.floor_text(p.global_position.y) == "3.5 樓", "the HUD says 3.5 樓")
 	b.interact(nw)
-	check(e.flags.newspaper and "無故曠職" in e._paper_label.text, "fragment: the newspaper")
+	check(e.flags.newspaper and b.papers.page_text() == "news105", "fragment: the newspaper")
+	for k in 12:
+		if b.papers.reading():
+			b.papers.next()
+	check(b.papers.f35_left(), "the posters of 3.5F are still to be read")
 	stand(b.landing(3), b.landing(3) + Vector3(0, 1.6, -2.0))
 	await frames(20)
 	check(not e._f35_on and nw.collision_layer == 0, "back up: 4F is normal again")

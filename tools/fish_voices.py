@@ -50,6 +50,8 @@ def say(text):
     t = text.replace("\n", "")
     for a, b in SAY.items():
         t = t.replace(a, b)
+    if not any(w in t for w in ("數量", "重量", "力量", "音量")):
+        t = t.replace("量", "良")      # everything the inspector does here is ㄌㄧㄤˊ
     return t
 
 

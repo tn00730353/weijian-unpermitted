@@ -701,6 +701,7 @@ var _safe_poll := 0.0
 var _title_couplets: Array = []
 var _title_by: Label
 var _sub_top := false
+var _sub_strip := false
 
 func _process(dt: float) -> void:
 	if fps_label:
@@ -739,11 +740,12 @@ func _process(dt: float) -> void:
 		plan_view.queue_redraw()
 	_update_range()
 	_update_tutorial(dt)
-	crosshair.visible = started and not _ending and not plan_view.visible
+	var paper_up: bool = player != null and player.building != null and player.building.papers.reading()
+	crosshair.visible = started and not _ending and not plan_view.visible and not paper_up
 	# with the drawing held up, the words move off it: subtitles go to the top of the screen and
 	# the 互動 hint waits until the drawing is lowered
-	var plan_up := plan_view.visible
-	if plan_up != _sub_top:
+	var plan_up := plan_view.visible or paper_up
+	if plan_up != _sub_top and not paper_up:
 		_sub_top = plan_up
 		if plan_up:
 			sub_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -767,8 +769,24 @@ func _process(dt: float) -> void:
 			use_hint.text = ("「互動」：%s" if touch_ui else "E：%s") % use_target
 		if touch:
 			touch.queue_redraw()
-	floor_label.visible = started
-	objective.visible = started
+	# a paper held up is read by itself: the job's own notes wait under it
+	floor_label.visible = started and not paper_up
+	objective.visible = started and not paper_up
+	msg_label.visible = not paper_up
+	range_label.visible = not paper_up
+	hint_label.visible = not paper_up
+	if paper_up:
+		tut_panel.visible = false
+	# what he says about it goes on the dark strip along the bottom, above its title
+	if paper_up != _sub_strip:
+		_sub_strip = paper_up
+		if paper_up:
+			sub_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+			_offsets(sub_label, Vector2(-560, -92), Vector2(1120, 46))
+		else:
+			_sub_top = not plan_view.visible      # put back where it belongs next frame
+	if paper_up:
+		player.building.papers.strip(_sub_t > 0.0)
 	# the story waits on each card until you tap: it never turns the page by itself
 
 func _on_story(ev: String) -> void:
@@ -1017,7 +1035,8 @@ class PlanView extends Control:
 			if not mk.is_empty() and r.has_point(_at(mk.pos)):
 				_red_figure(_at(mk.pos), s * 1.15)
 		# you: a red arrow where you stand, always pointing up the sheet
-		var me := _at(Vector2(pp.x, pp.z))
+		var me := _at(Vector2(pp.x, pp.z)).clamp(r.position + Vector2(18, 26), r.end - Vector2(18, 18))
+		_north(Vector2(r.position.x + 34, r.end.y - 52))
 		var red := Color(0.85, 0.1, 0.05)
 		draw_colored_polygon(PackedVector2Array([me + Vector2(0, -24), me + Vector2(15, 15), me + Vector2(0, 6), me + Vector2(-15, 15)]), red)
 		_title_block(b, f, Rect2(24, vs.y - 214, vs.x - 48, 190))
@@ -1058,6 +1077,17 @@ class PlanView extends Control:
 	## A word standing upright on the sheet, on a patch of clear paper.
 	func _word(x: float, y: float, t: String, fs: int, col: Color = INK) -> void:
 		_text(_c(x, y), t, fs, col, 0.0, true)
+
+	## A smaller word set above or below another on the sheet, however the drawing is turned.
+	func _note(x: float, y: float, down: float, t: String, fs: int) -> void:
+		_text(_c(x, y) + Vector2(0, down), t, fs, INK, 0.0, true)
+
+	## A word written along the front of the house.
+	func _along(x: float, y: float, t: String, fs: int) -> void:
+		var a := (_c(x, 100) - _c(x, 0)).angle()
+		if absf(wrapf(a, -PI, PI)) > PI * 0.5 + 0.01:
+			a += PI
+		_text(_c(x, y), t, fs, INK, a, true)
 
 	func _text(at: Vector2, t: String, fs: int, col: Color, turn: float = 0.0, clear: bool = false) -> void:
 		var font := get_theme_default_font()
@@ -1104,7 +1134,7 @@ class PlanView extends Control:
 		for i in 3:
 			_dim(-95, ys[i], -95, ys[i + 1], str(ys[i + 1] - ys[i]))
 		if not street:
-			_word(-225, 0, "永泰街側", 17)
+			_along(-225, 0, "永泰街側", 17)
 
 	func _dim(x0: float, y0: float, x1: float, y1: float, t: String) -> void:
 		var a := _c(x0, y0)
@@ -1164,51 +1194,98 @@ class PlanView extends Control:
 		_chain(0, -640, 0, 640, 2.4, 0.9)
 		_ln(-60, -620, -60, 620, 1.2, 0.7)
 		_word(-28, -470, "建築線", 17)
-		_word(-235, 0, "永泰街　八公尺計畫道路", 18)
+		_along(-232, 0, "永泰街　八公尺計畫道路", 18)
 		_walls(segs)
-		# what is not a wall you can measure but is on every ground floor plan: the shells
+		# what is not a wall you can measure but is on every ground floor plan: the shells of the two
+		# shops with their back rooms, the wall behind the stairs, the wall of the back yard
 		var shells: Array = []
-		for y: float in [-594.0, 594.0]:
-			shells.append([0, Vector2(y * 0.01, -3.0), Vector2(y * 0.01, -17.94)])
-			shells.append([0, Vector2(y * 0.01, -17.94), Vector2(signf(y) * 1.5, -17.94)])
-			shells.append([0, Vector2(signf(y) * 1.56, -8.12), Vector2(signf(y) * 1.56, -17.94)])
-			shells.append([0, Vector2(signf(y) * 1.56, -14.0), Vector2(signf(y) * 3.0, -14.0)])
-			shells.append([0, Vector2(signf(y) * 3.8, -14.0), Vector2(y * 0.01, -14.0)])
-			shells.append([0, Vector2(signf(y) * 4.2, -14.0), Vector2(signf(y) * 4.2, -17.94)])
+		var wall := func(x0: float, y0: float, x1: float, y1: float) -> void:
+			shells.append([0, Vector2(y0 * 0.01, -x0 * 0.01), Vector2(y1 * 0.01, -x1 * 0.01)])
+		for sd: float in [-1.0, 1.0]:
+			wall.call(300, sd * 594, 1794, sd * 594)                # the party wall
+			wall.call(812, sd * 156, 1090, sd * 156)                # along the yard, a door in it
+			wall.call(1180, sd * 156, 1794, sd * 156)
+			wall.call(1794, sd * 594, 1794, sd * 45)                # the back wall, a gate in the middle
+			wall.call(1400, sd * 156, 1400, sd * 300)               # the back rooms
+			wall.call(1400, sd * 380, 1400, sd * 594)
+			wall.call(1400, sd * 420, 1500, sd * 420)               # the lavatory, a door in its side
+			wall.call(1575, sd * 420, 1794, sd * 420)
+			wall.call(1640, sd * 420, 1640, sd * 594)
 		_walls(shells)
 		for sd: float in [-1.0, 1.0]:
 			# 柱: 50 x 50, solid
 			for y: float in [150.0, 575.0]:
-				for x: float in [25.0, 303.0]:
+				for x: float in [25.0, 303.0, 1006.0, 1770.0]:
 					var pts := PackedVector2Array()
+					var k := 1.0 if x < 100.0 else 0.6
 					for q: Vector2 in [Vector2(-25, -25), Vector2(25, -25), Vector2(25, 25), Vector2(-25, 25)]:
-						pts.append(_c(x + q.x * (1.0 if x < 100.0 else 0.6), sd * y + q.y * (1.0 if x < 100.0 else 0.6)))
+						pts.append(_c(x + q.x * k, sd * y + q.y * k))
 					draw_colored_polygon(pts, INK)
 			_dash(300, sd * 175, 300, sd * 560, 2.0)
 			_dash(309, sd * 175, 309, sd * 560, 1.2)
 			_word(335, sd * 440, "鐵捲門", 16)
-			_door(1400, sd * 300, Vector2(0, sd), Vector2(-1, 0), 80)
-			# 廁所: a squat pan and a basin
-			_oval(1600, sd * 510, 30, 14)
-			_oval(1740, sd * 560, 14, 20)
-			_word(1690, sd * 480, "廁所", 18)
-			_word(1600, sd * 285, "倉庫", 20)
-			_word(860, sd * 375, "店舖", 28)
-			_word(940, sd * 375, "機車行" if sd > 0.0 else "", 18)
-			_word(150, sd * 375, "騎樓", 26)
+			_door(1400, sd * 300, Vector2(0, sd), Vector2(-1, 0), 80)      # to the store room
+			_door(1500, sd * 420, Vector2(1, 0), Vector2(0, -sd), 75)      # to the lavatory
+			_door(1090, sd * 156, Vector2(1, 0), Vector2(0, sd), 90)       # to the yard
+			_door(1794, sd * 45, Vector2(0, -sd), Vector2(-1, 0), 45)      # the gate, two leaves
+			_window(1794, sd * 200, 1794, sd * 380)
+			_window(1794, sd * 470, 1794, sd * 550)
+			_window(860, sd * 156, 960, sd * 156)
+			_window(1230, sd * 156, 1350, sd * 156)
+			# 廁所: a squat pan in its own stall, a basin outside it
+			_oval(1720, sd * 510, 30, 14)
+			_box(1450, sd * 545, 1500, sd * 588)
+			_oval(1475, sd * 566, 15, 13)
+			_word(1575, sd * 520, "廁所", 17)
+			_word(1690, sd * 290, "倉庫", 20)
+			# 流理臺 along the back of the shop
+			_box(1200, sd * 540, 1380, sd * 588)
+			_oval(1330, sd * 564, 22, 15)
+			_word(1290, sd * 480, "茶水", 16)
+			_word(760, sd * 375, "店舖", 28)
+			_note(760, sd * 375, 26, "49.23 m²", 15)
+			_note(760, sd * 375, -28, "機車行" if sd > 0.0 else "五金行", 18)
+			_word(1000, sd * 440, "FL +15", 14)
+			_word(175, sd * 375, "騎樓", 26)
+			_note(175, sd * 375, 23, "淨寬 250", 14)
+			# the gutter along the arcade and round the yard
+			_dash(12, sd * 178, 12, sd * 550, 1.2)
+			_dash(830, sd * 134, 1775, sd * 134, 1.2)
 		_word(150, 0, "騎樓", 22)
+		_window(806, -100, 806, 100)
 		# 化糞池 under the back yard, dashed because it is under the floor
-		for e: Array in [[1000, -100, 1000, 100], [1240, -100, 1240, 100], [1000, -100, 1240, -100], [1000, 100, 1240, 100], [1120, -100, 1120, 100]]:
+		for e: Array in [[1220, -100, 1220, 100], [1440, -100, 1440, 100], [1220, -100, 1440, -100], [1220, 100, 1440, 100], [1330, -100, 1330, 100]]:
 			_dash(e[0], e[1], e[2], e[3])
-		_word(1080, 0, "化糞池", 17)
-		_word(1500, 0, "後天井", 22)
+		_oval(1275, 0, 16, 16)
+		_word(1385, 0, "化糞池", 17)
+		# the water main comes in to a tank below, the pump beside it
+		_box(850, -105, 960, 20)
+		_ln(850, -105, 960, 20, 1.0, 0.7)
+		_ln(960, -105, 850, 20, 1.0, 0.7)
+		_note(905, -42, 0, "蓄水池", 14)
+		_oval(900, 72, 20, 20)
+		_note(900, 72, -19, "抽水機", 13)
+		_word(1590, 0, "後院", 22)
+		_note(1590, 0, 21, "GL ±0", 14)
+		_along(1838, 0, "後巷（防火間隔）", 15)
 		_stairs(true, false)
-		_word(330, 20, "樓梯間", 18)
+		_word(340, 0, "樓梯間", 16)
 		# the meters by the door, the letter boxes on the stairwell wall
 		_box(279, -147, 288, -113)
 		_word(248, -205, "電錶", 16)
 		_box(450, 122, 610, 146)
 		_word(530, 215, "信箱", 16)
+		# where the section is cut: 甲－甲
+		for x: float in [-30.0, 1830.0]:
+			_ln(x, -375, x + (35.0 if x < 0.0 else -35.0), -375, 3.0)
+
+	## 指北: it turns with the drawing (the house sits north of the street).
+	func _north(at: Vector2) -> void:
+		var u := (_c(100, 0) - _c(0, 0)).normalized()
+		draw_arc(at, 17, 0, TAU, 28, INK, 1.4, true)
+		draw_colored_polygon(PackedVector2Array([at + u * 24, at - u * 14 + u.orthogonal() * 8, at - u * 8]), INK)
+		draw_polyline(PackedVector2Array([at + u * 24, at - u * 14 - u.orthogonal() * 8, at - u * 8]), INK, 1.4, true)
+		_text(at + u * 34, "北", 15, INK, 0.0, true)
 
 	func _box(x0: float, y0: float, x1: float, y1: float) -> void:
 		_ln(x0, y0, x1, y0); _ln(x1, y0, x1, y1); _ln(x1, y1, x0, y1); _ln(x0, y1, x0, y0)
@@ -1418,7 +1495,7 @@ class TouchPad extends Control:
 			"range": return hud.touch_range
 			"crouch": return p.crouch_toggled
 			"plan": return hud.plan_view.visible
-			"use": return hud.use_target != ""
+			"use": return hud.use_target != "" or p.building.papers.reading()
 		return false
 
 	func _draw() -> void:
