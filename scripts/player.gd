@@ -338,7 +338,7 @@ func use_hint() -> String:
 	return building.things.hint(t) if not t.is_empty() else ""
 
 ## The things you sit on that have a back: you sit facing the way they do.
-const SEAT_BACKS := ["Sofa", "Sofa2", "Sofa3", "Armchair", "PlasticChair", "DeskChair"]
+const SEAT_BACKS := ["SoftSofa", "Sofa", "Sofa2", "Sofa3", "Armchair", "PlasticChair", "DeskChair"]
 
 ## Sit down on what this box is (things.gd "sit"): on the middle of the seat, or on a long sofa the
 ## place nearest you. On a chair with a back you turn round and sit against it; on a stool or a

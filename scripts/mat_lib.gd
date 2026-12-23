@@ -86,8 +86,6 @@ const FLATS := {
 	"Chrome": [Color(0.8, 0.8, 0.82), 0.18, 1.0],
 	"Linen": [Color(0.68, 0.66, 0.6), 0.95, 0.0],
 	"Wok": [Color(0.06, 0.055, 0.05), 0.45, 0.7],   # seasoned black steel
-	"PillowCase": [Color(0.8, 0.78, 0.72), 0.97, 0.0],
-	"PillowPink": [Color(0.78, 0.6, 0.6), 0.97, 0.0],
 	"CurtainGreen": [Color(0.15, 0.28, 0.19), 0.95, 0.0],
 	"CurtainBeige": [Color(0.58, 0.5, 0.36), 0.95, 0.0],
 	"CurtainBlue": [Color(0.12, 0.19, 0.38), 0.95, 0.0],

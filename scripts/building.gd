@@ -658,6 +658,73 @@ func garment(file: String, at: Vector3, along: Vector3, fabric: String, tint: Co
 			things.add("garment", gb, inst)
 	return inst
 
+## Soft furnishings: quilts, sheets, pillows and sofas made with the same cloth simulation
+## (tools/make_bedding.py) in cloth of the time (tools/make_fabrics.py: 花布 is drawn for the game,
+## corduroy, imitation leather and fleece are Poly Haven scans). [picture, bumps, roughness map,
+## metres a repeat, tint, how much the bumps show, the colour underneath where it is worn through]
+const SOFTS := {
+	"huabu": ["huabu_diff", "weave_nor", "", 0.78, Color(0.92, 0.88, 0.84), 2.0, Color(0.7, 0.62, 0.55)],
+	"huabu_blue": ["huabu_blue_diff", "weave_nor", "", 0.78, Color(0.9, 0.9, 0.88), 2.0, Color(0.6, 0.6, 0.6)],
+	"stripe": ["stripe_diff", "weave_nor", "", 0.78, Color(0.88, 0.86, 0.82), 2.0, Color(0.7, 0.68, 0.62)],
+	"check": ["check_diff", "weave_nor", "", 0.78, Color(0.95, 0.93, 0.9), 2.0, Color(0.6, 0.6, 0.6)],
+	"lining": ["fleece_diff", "weave_nor", "", 0.78, Color(1.05, 1.12, 1.2), 2.0, Color(0.7, 0.66, 0.6)],
+	"fleece": ["fleece_diff", "fleece_nor", "fleece_rough", 0.27, Color(0.5, 0.19, 0.16), 1.4, Color(0.6, 0.5, 0.4)],
+	"corduroy": ["corduroy_diff", "corduroy_nor", "corduroy_rough", 0.27, Color(0.62, 0.44, 0.27), 1.3, Color(0.56, 0.47, 0.35)],
+	"corduroy_green": ["corduroy_diff", "corduroy_nor", "corduroy_rough", 0.27, Color(0.5, 0.56, 0.4), 1.3, Color(0.56, 0.54, 0.42)],
+	"leather": ["leather_diff", "leather_nor", "leather_rough", 0.4, Color(1.15, 1.0, 0.9), 1.0, Color(0.58, 0.45, 0.32)],
+}
+const SOFT_DIR := "res://assets/bedding/"
+
+func soft_mat(key: String) -> ShaderMaterial:
+	var id := "soft " + key
+	if not _fabric_mats.has(id):
+		var f: Array = SOFTS[key]
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/soft_cloth.gdshader")
+		m.set_shader_parameter("cloth", load(SOFT_DIR + "tex/%s.jpg" % f[0]))
+		m.set_shader_parameter("bumps", load(SOFT_DIR + "tex/%s.jpg" % f[1]))
+		if f[2] != "":
+			m.set_shader_parameter("rough_map", load(SOFT_DIR + "tex/%s.jpg" % f[2]))
+		m.set_shader_parameter("per_metre", 1.0 / float(f[3]))
+		m.set_shader_parameter("tint", f[4])
+		m.set_shader_parameter("bump", f[5])
+		m.set_shader_parameter("worn", f[6])
+		m.set_shader_parameter("fuzz", 0.0 if key == "leather" else 0.35)
+		_fabric_mats[id] = m
+	return _fabric_mats[id]
+
+## One soft thing at a place; mats: a cloth for each of its surfaces (a quilt's face and lining).
+func soft_prop(file: String, xf: Transform3D, mats: Array, parent: Node3D = null) -> Node3D:
+	var path := SOFT_DIR + file + ".glb"
+	if not ResourceLoader.exists(path):
+		return null
+	var inst := (load(path) as PackedScene).instantiate() as Node3D
+	inst.transform = xf
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var g := mi as MeshInstance3D
+		for k in g.mesh.get_surface_count():
+			g.set_surface_override_material(k, soft_mat(mats[mini(k, mats.size() - 1)]))
+		g.visibility_range_end = 20.0 if mobile else 40.0
+	(parent if parent else self).add_child(inst)
+	return inst
+
+## What is on a bed whose mattress top is at z (cm), half as long as mhx and half as wide as hw,
+## its head toward the back of the house: sheet, pillows, quilt. kind: which quilt (3: on the floor).
+func bedding(s: int, cx: float, co: float, z: float, mhx: float, hw: float, quilt: String, sheet: String, kind: int, r: RandomNumberGenerator, head_x1: bool = true, wall_o1: bool = true) -> void:
+	var hd := 1.0 if head_x1 else -1.0
+	var wl := (1.0 if wall_o1 else -1.0) * s
+	var bas := Basis(Vector3(0, 0, hd), Vector3.UP, Vector3(-wl, 0, 0))
+	var k := Vector3(mhx / 90.5, 1.0, hw / 43.5)
+	var at := G(cx, UY(s, co), z)
+	if kind != 3:
+		soft_prop("sheet_%d" % (r.randi() % 2), Transform3D(bas * Basis.from_scale(k * Vector3(0.985, 0.9, 0.965)), at - Vector3.UP * 0.002), [sheet])
+	var two := hw > 60.0
+	for n in (2 if two else 1):
+		var pb := bas * Basis(Vector3.UP, r.randf_range(-0.14, 0.14)) * Basis.from_scale(Vector3(1, 1, minf(1.0, hw / 40.0)))
+		var off := bas * Vector3(-(mhx - 25.0) * 0.01, 0.009, ((n - 0.5) * hw * 0.01 if two else r.randf_range(-0.02, 0.02)))
+		soft_prop("pillow_%d" % (r.randi() % 2), Transform3D(pb, at + off), [sheet if r.randf() < 0.6 else "lining"])
+	soft_prop("quilt_%d" % kind, Transform3D(bas * Basis.from_scale(k), at + Vector3.UP * 0.004), [quilt, "lining"])
+
 ## Colours that were on Kaohsiung washing lines: white vests, faded blues, a pink, an olive.
 func _cloth_tint(r: RandomNumberGenerator, trousers: bool) -> Color:
 	if trousers:
@@ -1791,7 +1858,7 @@ func build_shrine(idx: int, center: Vector3, facing: float, with_bed: bool, bed_
 		var bs_ := 1 if py > 0 else -1
 		var bo := absf(py) - SH
 		var bx_ := -bc.z * 100.0
-		_bed(bs_, bx_ - 96, bx_ + 96, bo - 47, bo + 47, center.y * 100.0, "Quilt")
+		_bed(bs_, bx_ - 96, bx_ + 96, bo - 47, bo + 47, center.y * 100.0, "huabu")
 		if absf(bed_out_cm) > 1.0:      # her slippers by its side, toes to the room
 			var sg := signf(bed_out_cm)
 			b.place(Transform3D(Basis(Vector3.UP, atan2(right.x * sg, right.z * sg)), bc - right * (sg * 0.66) - fwd * 0.3))
@@ -1908,7 +1975,7 @@ func build_furniture(f: int, s: int, t: int) -> void:
 			_floor_mattress(s, xe - 200, xe - 14, UW - 100, UW - 16, z0)
 			_school_desk(s, xe - 330, xe - 250, UW - 62, UW - 14, z0, 0, 1)
 		_:
-			_bed(s, xe - 205, xe - 12, UW - 105, UW - 12, z0, "Quilt" if s > 0 else "Fabric")
+			_bed(s, xe - 205, xe - 12, UW - 105, UW - 12, z0, ["huabu", "huabu_blue", "fleece"][(f + (1 if s > 0 else 0)) % 3])
 			# the bedside cabinet by the head of the bed, against the end wall
 			case_prop("Nightstand", _nightstand_spec(hh), s, xe - 58, xe - 14, 292, 340, z0, -1, 0)
 	# (the room door swings over x 642..722, o 126..206: nothing goes there)
@@ -2010,7 +2077,7 @@ func build_furniture(f: int, s: int, t: int) -> void:
 		else:
 			ubx("Wood", s, 1700, 1776, 136, 166, z0, z0 + 150)
 	else:
-		_bed(s, 1570, 1770, UW - 108, UW - 14, z0, "Quilt")
+		_bed(s, 1570, 1770, UW - 108, UW - 14, z0, "huabu_blue" if (f + s) % 2 == 0 else "huabu")
 		# the chest stands against the kitchen wall, clear of the door's swing and of the foot of the bed
 		var drawers := case_prop("Drawers", _chest_spec(hh), s, 1513, 1549, 222, 332, z0, 1, 0)
 		if not drawers:
@@ -2071,7 +2138,7 @@ func _living_room(f: int, s: int, t: int, z0: float, hh: int, hr: RandomNumberGe
 				ubx("Wood", s, 300, 420, UW - 42, UW - 12, z0, z0 + 160)
 			qd("PosterFolk", 230, UY(s, UW - 12.4), z0 + 152, 46, 65, -90.0 * s)   # a poster, sun-faded
 			for k in 3:
-				urbox("Fabric" if k != 1 else "PlasticBlue", s, 455 + k * 34, 485 + k * 34, 318, 348, z0, z0 + 9, 4)
+				soft_prop("pillow_2", Transform3D(Basis(Vector3.UP, hr.randf_range(-0.4, 0.4)), G(455 + k * 46, UY(s, 330 + (k % 2) * 6), z0)), [["huabu", "corduroy_green", "huabu_blue"][k]])
 			# the guitar, leaning back on the wall under the poster
 			world.place(_spot(s, 230, UW - 36, z0, 0, -1) * Transform3D(Basis(Vector3.RIGHT, -0.17), Vector3(0, 0.012, 0)))
 			Small.guitar(world)
@@ -2098,7 +2165,7 @@ func _living_room(f: int, s: int, t: int, z0: float, hh: int, hr: RandomNumberGe
 				_altar_party(s, 360, z0)
 			else:
 				ubx("RedWood", s, 250, 370, UW - 62, UW - 12, z0, z0 + 92)
-			_sofa(f, s, 90, z0)
+			_sofa(f, s, 90, z0, true)
 			_tea_table(f, s, 135, 245, z0)
 			if t != 1:
 				_jug_and_cups(s, 500, 270, _round_table(f, s, 500, 270, z0, abandoned))
@@ -2127,22 +2194,54 @@ func _altar_back(s: int, oc: float, z0: float) -> void:
 	_thing("tablet", G(569, UY(s, oc - 12), z0 + 132), G(579, UY(s, oc + 12), z0 + 173))
 	uprop("Vase", s, 565, 583, oc + 22, oc + 38, z0 + 132, -1, 0, 28, false)
 
-## 1980s three-seater against the party wall from x0 (190 long), facing into the room: the model if
-## there is one, else a wooden frame, three seat cushions, back cushions, rolled arms, a doily.
-func _sofa(f: int, s: int, x0: float, z0: float) -> void:
-	if uprop(vary("Sofa", f, s), s, x0, x0 + 190, UW - 100, UW - 16, z0, 0, -1, 100):
+## The height of a placed model's upper side straight above a point: where a cushion lies on it.
+func _top_at(inst: Node3D, at: Vector3) -> float:
+	var best := at.y
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var xf := (mi as Node3D).transform
+		var p := mi.get_parent()
+		while p != inst and p is Node3D:
+			xf = (p as Node3D).transform * xf
+			p = p.get_parent()
+		xf = inst.transform * xf
+		var fs: PackedVector3Array = (mi as MeshInstance3D).mesh.get_faces()
+		for i in range(0, fs.size(), 3):
+			var hit = Geometry3D.segment_intersects_triangle(at + Vector3.UP * 3.0, at, xf * fs[i], xf * fs[i + 1], xf * fs[i + 2])
+			if hit != null:
+				best = maxf(best, (hit as Vector3).y)
+	return best
+
+## 1980s three-seater against the party wall from x0 (190 long), facing into the room. The old couple
+## still have the wooden one, with cushions on it; the others a soft one, worn where people sat.
+func _sofa(f: int, s: int, x0: float, z0: float, wooden: bool = false) -> void:
+	var bench: Node3D = uprop(vary("Sofa", f, s), s, x0, x0 + 190, UW - 100, UW - 16, z0, 0, -1, 100) if wooden else null
+	if bench:
+		for k in 3:
+			var cx := x0 + 38.0 + k * 57.0
+			soft_prop("pillow_2", Transform3D(Basis(Vector3.UP, 0.06 * (k - 1)), Vector3(UY(s, UW - 58) * 0.01, _top_at(bench, G(cx, UY(s, UW - 58), z0)) - 0.004, -cx * 0.01)), ["huabu" if k != 1 else "huabu_blue"])
 		return
-	ubx("Wood", s, x0, x0 + 190, UW - 95, UW - 22, z0 + 8, z0 + 34)
-	for lx: float in [x0 + 4.0, x0 + 180.0]:
-		for lo: float in [UW - 92.0, UW - 28.0]:
-			ubx("Wood", s, lx, lx + 5, lo, lo + 5, z0, z0 + 8)
-	for k in 3:
-		var cx0 := x0 + 14.0 + k * 57.0
-		urbox("Fabric", s, cx0, cx0 + 56, UW - 90, UW - 34, z0 + 34, z0 + 48, 5, L_WORLD)
-		urbox("Fabric", s, cx0 + 1, cx0 + 55, UW - 38, UW - 22, z0 + 44, z0 + 88, 6)
-	for ax: float in [x0, x0 + 176.0]:
-		urbox("Fabric", s, ax, ax + 14, UW - 95, UW - 22, z0 + 30, z0 + 64, 6, L_WORLD)
-	ubx("PaintWhite", s, x0 + 70, x0 + 120, UW - 37, UW - 30, z0 + 74, z0 + 90, 0)
+	var cloth: String = ["corduroy", "leather", "corduroy_green"][(f * 2 + (1 if s > 0 else 0)) % 3]
+	var key := "SoftSofa@" + cloth
+	if not lib.has_scene(key):
+		var tmp := soft_prop("sofa_0", Transform3D.IDENTITY, [cloth])
+		remove_child(tmp)
+		for c in tmp.find_children("*", "", true, false):
+			c.owner = tmp
+		tmp.scene_file_path = ""
+		var ps := PackedScene.new()
+		ps.pack(tmp)
+		tmp.free()
+		lib.add_scene(key, ps)
+	var inst := uprop(key, s, x0, x0 + 190, UW - 100, UW - 14, z0, 0, -1, 100, true, 1.0)
+	if inst == null:
+		return
+	if things:
+		things.add("SoftSofa", _placed_bb(inst), inst)
+	# stub feet, a throw cushion in the corner
+	for lx: float in [x0 + 14.0, x0 + 172.0]:
+		for lo: float in [UW - 88.0, UW - 26.0]:
+			ubx("WoodDark", s, lx, lx + 5, lo, lo + 5, z0, z0 + 12, 0)
+	soft_prop("pillow_2", Transform3D(Basis(Vector3.UP, atan2(-s, 0.0)) * Basis(Vector3.UP, 0.35) * Basis(Vector3.RIGHT, 1.15), G(x0 + 40, UY(s, UW - 56), z0 + 48)), ["huabu"])
 
 ## A low red-wood sideboard against the front wall (x0 at the wall, the doors facing +x): plinth,
 ## carcass, two doors with a shadow gap and brass knobs, a drawer over them, a lace runner on top.
@@ -2590,36 +2689,6 @@ func _kitchen(s: int, z0: float, hh: int, r: RandomNumberGenerator) -> void:
 			for k in 3:
 				_trash_bag(G(1450 + k * 17, UY(s, o0 - 16 - (k % 2) * 24), z0), 0.105 + 0.012 * (k % 2), ["PlasticPink", "PlasticRed", "White"][k])
 
-static func _spow(v: float, e: float) -> float:
-	return signf(v) * pow(absf(v), e)
-
-## A pillow: hx, ho half its size in plan (cm), ht half its thickness. Built as a squashed sphere:
-## square in plan, full in the middle, thinning to a seam round the edge and to points at the corners.
-func _pillow(s: int, cx: float, co: float, z: float, hx: float, ho: float, ht: float, r: RandomNumberGenerator, key: String = "PillowCase") -> void:
-	var n := 22
-	var dent := r.randf_range(0.5, 1.0) if r else 0.6
-	var dx := r.randf_range(-0.15, 0.15) if r else 0.05
-	for top in [true, false]:
-		var P: Array = []
-		for j in n + 1:
-			var v := sin((float(j) / n - 0.5) * PI)
-			var row: Array = []
-			for i in n + 1:
-				var u := sin((float(i) / n - 0.5) * PI)
-				if not top:
-					u = -u
-				var e := maxf(absf(u), absf(v))
-				# full in the middle, pinched to the seam, flatter still into the corners
-				var thick := ht * sqrt(maxf(0.0, 1.0 - pow(e, 4.0))) * (1.0 - 0.3 * absf(u * v))
-				var hz := thick if top else -thick * 0.75
-				if top:
-					hz -= dent * ht * 0.38 * exp(-((u - dx) * (u - dx) + v * v * 0.6) / 0.18)
-					hz += 0.2 * sin(u * 9.0 + v * 4.0) * (1.0 - e)
-				var bulge := 1.0 + 0.05 * (1.0 - absf(u * v))
-				row.append(G(cx + u * hx * bulge, UY(s, co + v * ho * bulge), z + ht * 0.75 + hz))
-			P.append(row)
-		world.grid_surface(key, P, false)
-
 # ---------------- households: what each family left behind ----------------
 
 ## A square dining table on four legs with four wooden chairs (the young family).
@@ -2937,8 +3006,10 @@ func _bunk(s: int, x0: float, x1: float, o0: float, o1: float, z0: float) -> voi
 		var cyy := UY(s, (o0 + o1) * 0.5)
 		sloft("Linen", [[zz + 2, mcx, cyy, (x1 - x0) * 0.5 - 5, (o1 - o0) * 0.5 - 5, 8.0], [zz + 11, mcx, cyy, (x1 - x0) * 0.5 - 5, (o1 - o0) * 0.5 - 5, 8.0], [zz + 12.5, mcx, cyy, (x1 - x0) * 0.5 - 8, (o1 - o0) * 0.5 - 8, 6.0]], false, 32)
 		world.cap("Linen", pring(mcx, cyy, (x1 - x0) * 0.5 - 8, (o1 - o0) * 0.5 - 8, 6.0, zz + 12.5, 32), Vector3.UP)
-		urbox("Quilt" if zz < z0 + 100 else "CurtainBlue", s, mcx - 20, x1 - 8, o0 + 6, o1 - 6, zz + 12, zz + 17, 3)
-		_pillow(s, x0 + 25, (o0 + o1) * 0.5, zz + 11.5, 17.0, (o1 - o0) * 0.5 - 14, 7.0, null)
+		_thing("BedFrame", G(x0, UY(s, o0), zz), G(x1, UY(s, o1), zz + 30))
+		var br := RandomNumberGenerator.new()
+		br.seed = int(zz) + s
+		bedding(s, mcx, (o0 + o1) * 0.5, zz + 12.9, (x1 - x0) * 0.5 - 5, (o1 - o0) * 0.5 - 5, "check" if zz > z0 + 100 else "huabu_blue", "stripe", 0 if zz > z0 + 100 else 1, br, false)
 	# guard rail on the top bunk and the ladder at the foot
 	for po in [o0 + 2, o1 - 2]:
 		cy("PlasticBlue", x0 + 2, UY(s, po), z0 + 150, x1 - 40, UY(s, po), z0 + 150, 1.6, 0, null, 8)
@@ -2956,8 +3027,10 @@ func _floor_mattress(s: int, x0: float, x1: float, o0: float, o1: float, z0: flo
 	sloft("Linen", [[z0, mcx, cyy, ax, ay, 10.0], [z0 + 14, mcx, cyy, ax, ay, 10.0], [z0 + 16, mcx, cyy, ax - 2.5, ay - 2.5, 8.0]], false, 36)
 	world.cap("Linen", pring(mcx, cyy, ax - 2.5, ay - 2.5, 8.0, z0 + 16, 36), Vector3.UP)
 	world.cap("Straw", pring(mcx, cyy, ax - 6, ay - 6, 12.0, z0 + 16.3, 36), Vector3.UP)
-	_pillow(s, x1 - 24, (o0 + o1) * 0.5, z0 + 15.5, 17.0, (o1 - o0) * 0.5 - 14, 7.0, null)
-	urbox("CurtainBlue", s, x0 + 8, x0 + 90, o0 + 6, o1 - 6, z0 + 16, z0 + 22, 3)
+	var fr := RandomNumberGenerator.new()
+	fr.seed = int(z0) + s
+	_thing("BedFrame", G(x0, UY(s, o0), z0), G(x1, UY(s, o1), z0 + 32))
+	bedding(s, mcx, (o0 + o1) * 0.5, z0 + 16.2, ax, ay, "check", "stripe", 3, fr)
 	world.col_box(L_WORLD, G(x0, UY(s, o0), z0).min(G(x1, UY(s, o1), z0 + 16)), G(x0, UY(s, o0), z0).max(G(x1, UY(s, o1), z0 + 16)))
 
 ## The mahjong table: square, green felt with raised edges, the four walls of tiles, four stools.
@@ -3176,7 +3249,7 @@ func _basin(s: int, z0: float) -> void:
 	cy("Steel", cx, UY(s, 160.0), z0, cx, UY(s, 160.0), z0 + 70, 1.6, 0, null, 10)   # the trap and waste pipe
 	world.col_box(L_WORLD, G(cx - 26, UY(s, 133), z0 + 68).min(G(cx + 26, UY(s, 180), z0 + 89)), G(cx - 26, UY(s, 133), z0 + 68).max(G(cx + 26, UY(s, 180), z0 + 89)))
 
-func _bed(s: int, x0: float, x1: float, o0: float, o1: float, z0: float, quilt: String) -> void:
+func _bed(s: int, x0: float, x1: float, o0: float, o1: float, z0: float, quilt: String, wall_o1: bool = true) -> void:
 	# drawn head-at-x0 below, then mirrored so the head sits at x1, against the end wall
 	var SX := x0 + x1
 	var r := RandomNumberGenerator.new()
@@ -3208,92 +3281,19 @@ func _bed(s: int, x0: float, x1: float, o0: float, o1: float, z0: float, quilt: 
 	for k in 7:
 		var sx := x0 + 14 + (x1 - x0 - 28) * k / 6.0
 		ubx("Wood", s, SX - (sx + 4), SX - (sx - 4), o0 + 5, o1 - 5, z0 + 27, z0 + 29, 0)
-	# mattress, soft edges and a slight crown
+	# mattress, soft edges
 	var mx0 := x0 + 6.0
 	var mx1 := x1 - 6.0
 	var mcx := SX - (mx0 + mx1) * 0.5
 	var mhx := (mx1 - mx0) * 0.5
 	var cyy := UY(s, oc)
 	sloft("Linen", [[z0 + 29, mcx, cyy, mhx - 1.0, hw - 4.0, 9.0], [z0 + 31, mcx, cyy, mhx, hw - 3.0, 10.0],
-		[z0 + 41, mcx, cyy, mhx, hw - 3.0, 10.0], [z0 + 43.2, mcx, cyy, mhx - 1.2, hw - 4.2, 8.0], [z0 + 43.8, mcx, cyy, mhx - 4.0, hw - 7.0, 6.0]], false, 40)
-	world.cap("Linen", pring(mcx, cyy, mhx - 4.0, hw - 7.0, 6.0, z0 + 43.8, 40), Vector3.UP)
-	# a 草蓆 straw mat on it, the summer bedding of every flat
-	if r.randf() < 0.7:
-		var mz := z0 + 44.0
-		world.grid_surface("Straw", [pring(mcx, cyy, mhx - 6.0, hw - 6.5, 12.0, mz, 40), pring(mcx, cyy, mhx - 6.0, hw - 6.5, 12.0, mz, 40)], true, false)
-		world.cap("Straw", pring(mcx, cyy, mhx - 6.0, hw - 6.5, 12.0, mz + 0.25, 40), Vector3.UP)
-	var zt := z0 + 44.6
-	# pillows: a stuffed cotton case, fullest in the middle, pinched flat at the seam and the corners,
-	# a dent where a head was
-	var pn := 1 if hw < 60.0 else 2
-	for k in pn:
-		var po := oc + (0.0 if pn == 1 else (k - 0.5) * hw)
-		var pw := (hw - 10.0) if pn == 1 else hw * 0.44
-		var px := SX - x0 - 24.0 + r.randf_range(-2, 2)
-		_pillow(s, px, po, zt - 1.0, 19.0, pw, 6.5, r, "PillowPink" if r.randf() < 0.3 else "PillowCase")
-	# the quilt: laid over the lower two thirds, turned down at the top, hanging over the sides
-	_quilt(s, quilt, x0 + 48.0 + r.randf_range(-4, 6), mx1, oc, hw - 3.0, zt + 0.6, z0, r, SX)
+		[z0 + 41, mcx, cyy, mhx, hw - 3.0, 10.0], [z0 + 43.0, mcx, cyy, mhx - 1.2, hw - 4.2, 8.0], [z0 + 43.4, mcx, cyy, mhx - 4.0, hw - 7.0, 6.0]], false, 40)
+	world.cap("Linen", pring(mcx, cyy, mhx - 4.0, hw - 7.0, 6.0, z0 + 43.4, 40), Vector3.UP)
+	bedding(s, mcx, oc, z0 + 43.8, mhx, hw - 3.0, quilt, "stripe" if r.randf() < 0.6 else "check", r.randi() % 3, r, true, wall_o1)
+	_thing("BedFrame", G(x0, UY(s, o0), z0 + 20), G(x1, UY(s, o1), z0 + 62))
 	world.col_box(L_WORLD, G(x0, UY(s, o0), z0).min(G(x1, UY(s, o1), z0 + 44)), G(x0, UY(s, o0), z0).max(G(x1, UY(s, o1), z0 + 44)))
 	world.col_box(L_WORLD, G(x0, UY(s, o0), z0).min(G(x0 + 6, UY(s, o1), z0 + 92)), G(x0, UY(s, o0), z0).max(G(x0 + 6, UY(s, o1), z0 + 92)))
-
-## Cloth laid on a bed top and hanging over its edges: bends round a soft edge, falls straight,
-## folds where it hangs, and the top edge turned back on itself.
-func _quilt(s: int, key: String, xa: float, xe: float, oc: float, hw: float, zt: float, z0: float, r: RandomNumberGenerator, SX: float) -> void:
-	var over := minf(26.0, zt - z0 - 18.0)
-	var R := 5.0
-	var L1 := PI * 0.5 * R
-	var nu := 30
-	var nv := 26
-	var ph := r.randf() * TAU
-	var drape := func(u: float, v: float) -> Vector3:
-		# u along the bed from xa, v across from the centre line
-		var x := u
-		var o := v
-		var z := zt + 1.2
-		var dv := absf(v) - hw
-		if dv > 0.0:
-			var sg := signf(v)
-			if dv < L1:
-				var a := dv / R
-				o = sg * (hw + R * sin(a))
-				z -= R * (1.0 - cos(a))
-			else:
-				o = sg * (hw + R + 1.2 * sin(u * 0.21 + ph) * clampf((dv - L1) / 10.0, 0.0, 1.0))
-				z -= R + (dv - L1)
-		var du := u - xe
-		if du > 0.0:
-			if du < L1:
-				var a2 := du / R
-				x = xe + R * sin(a2)
-				z -= R * (1.0 - cos(a2))
-			else:
-				x = xe + R + 1.0 * sin(v * 0.23 + ph)
-				z -= R + (du - L1)
-		if dv <= 0.0 and du <= 0.0:
-			z += 0.7 * sin(u * 0.17 + ph) * sin(v * 0.11 + ph * 0.5) + 0.5 * sin(u * 0.05 + v * 0.09)
-		return G(SX - x, UY(s, oc + o), maxf(z, z0 + 2.0))
-	var P: Array = []
-	for j in nu + 1:
-		var u := lerpf(xa, xe + 3.0, float(j) / nu)   # the foot is tucked in at the footboard
-		var row: Array = []
-		for i in nv + 1:
-			var v := lerpf(-(hw + over), hw + over, float(i) / nv)
-			row.append(drape.call(u, v))
-		P.append(row)
-	world.grid_surface(key, P, false, false)
-	world.grid_surface(key, P, false, true)
-	# the turned-down band at the top, a little proud of the rest
-	var B: Array = []
-	for j in 5:
-		var u2 := lerpf(xa - 1.0, xa + 16.0, float(j) / 4.0)
-		var row2: Array = []
-		for i in nv + 1:
-			var v2 := lerpf(-(hw + over) - 0.5, hw + over + 0.5, float(i) / nv)
-			var q: Vector3 = drape.call(u2, v2)
-			row2.append(q + Vector3.UP * (2.2 if j > 0 else 0.6) * 0.01)
-		B.append(row2)
-	world.grid_surface(key, B, false, false)
-	world.grid_surface(key, B, false, true)
 
 # ---------------- roof: penthouse, water tanks, the additions ----------------
 
@@ -3408,7 +3408,7 @@ func build_roof() -> void:
 			bx("Wood", wx, wx + 5, wy - 3, wy + 3, rz + 106, rz + 185)
 		bars(900, 1000, wy, wy, rz + 110, rz + 180, true)
 		ubx("TinBlue", ys, x0 - 20, x1 + 20, o0 - 15, o1 + 15, rz + 240, rz + 246)
-		_bed(ys, x0 + 60, x0 + 254, o0 + 20, o0 + 114, rz, "Quilt")
+		_bed(ys, x0 + 60, x0 + 254, o0 + 20, o0 + 114, rz, "huabu", false)
 		_box_wall(ys, x1 - 210, x1 - 104, o1 - 60, o1 - 12, rz, 2, rng_shack)
 		_plastic_stool(ys, x0 + 400, 300, rz, false)
 		var gm := lib.unique_glow("GlowWarm")
