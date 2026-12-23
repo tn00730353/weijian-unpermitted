@@ -204,6 +204,7 @@ func _ready() -> void:
 	add_child(mirrors)
 	_build_mid_mirrors()
 	_build_bath_mirrors()
+	_build_dresser_mirrors()
 	_build_unit_glass()
 	_build_reflection()
 	_build_me()
@@ -370,6 +371,15 @@ func _build_bath_mirrors() -> void:
 			var mq := _quad(node, _mat(Color(0.1, 0.1, 0.11), 0.1, 0.9), c, 0.56, 0.64, n)
 			mirrors.add(mq, c, n, 0.56, 0.64)
 			surfaces.append({"c": c, "n": n, "w": 0.54, "h": 0.62, "fog": false, "node": node})
+
+## The glass of the dressing tables.
+func _build_dresser_mirrors() -> void:
+	for d: Dictionary in building.dressers:
+		var n: Vector3 = N(0, -d.s, 0)
+		var c := G(d.x, UY(d.s, d.o), d.z)
+		var mq := _quad(self, _mat(Color(0.1, 0.1, 0.11), 0.1, 0.9), c, d.w * 0.01, d.h * 0.01, n)
+		mq.name = "DresserMirror"
+		mirrors.add(mq, c, n, d.w * 0.01, d.h * 0.01)
 
 func _build_unit_glass() -> void:
 	for f in range(1, building.floors):

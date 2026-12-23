@@ -63,7 +63,7 @@ const KINDS := {
 	"TV": ["電視", "look", "TVStatic", ["大同的黑白電視，旋鈕少了一個。"]],
 	"Clock": ["時鐘", "lift", "Click", ["時鐘停在一點十五分。你拿起來，秒針又走了一格。", "背面貼著「結婚誌慶」的紅紙。"]],
 	"WallClock": ["掛鐘", "look", "Click", ["掛鐘的鐘擺不動了。指針停在你進門的時間。"]],
-	"Cassette": ["錄放音機", "lift", "Click", ["你按下播放。是一首台語歌，唱到一半，有人在旁邊咳了一聲。", "卡帶轉了兩圈就卡住了。"]],
+	"Cassette": ["錄放音機", "radio", "Click", []],
 	"Jug": ["水壺", "lift", "Click", ["水壺裡還有半壺水，是冰的。", "壺底結了一層白白的水垢。"]],
 	"Kettle": ["茶壺", "lift", "Click", ["茶壺還是溫的。", "倒過來，掉出一片乾掉的茶葉，還有一顆牙。"]],
 	"Vase": ["花瓶", "lift", "Click", ["花瓶裡插著塑膠花，灰塵很厚。", "花瓶裡有水，水裡有一根頭髮在轉。"]],
@@ -184,6 +184,8 @@ func hint(it: Dictionary) -> String:
 	var k: Array = KINDS[it.name]
 	if k[1] == "fan":
 		return ("關掉" if _fans.get(it.node, false) else "打開") + str(k[0])
+	if k[1] == "radio":
+		return building.radio.hint(it)
 	if k[1] == "open" and it.node != null and (_doors_open.get(it.node, false) or int(_part_open.get(it.node, -1)) >= 0):
 		return "關上" + str(k[0])
 	return str(VERBS[k[1]]) % str(k[0])
@@ -196,6 +198,8 @@ func use(it: Dictionary) -> String:
 	var act: String = k[1]
 	building.play_at(str(k[2]), at, -8.0, randf_range(0.92, 1.08))
 	match act:
+		"radio":
+			return building.radio.press(it)
 		"fan":
 			if n:
 				if not n.has_meta("pivot"):

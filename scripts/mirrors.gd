@@ -178,7 +178,7 @@ func add(mi: MeshInstance3D, c: Vector3, n: Vector3, w: float, h: float, fog: fl
 	var qx: Vector3 = mi.global_basis.x if mi.is_inside_tree() else mi.basis.x
 	var cx := Vector3.UP.cross(-n)
 	m.set_shader_parameter("flip", 1.0 if qx.dot(cx) < 0.0 else 0.0)
-	_list.append({"mi": mi, "mat": m, "c": c, "n": n.normalized(), "w": w, "h": h, "fog": fog})
+	_list.append({"mi": mi, "mat": m, "c": c, "n": n.normalized(), "w": w, "h": h, "fog": fog, "glass": glass})
 
 ## Is a mirror showing a live reflection, and which one (for the tests and the eggs).
 func live_one():
@@ -187,6 +187,23 @@ func live_one():
 ## A mirror is showing the live reflection right now.
 func live() -> bool:
 	return _active != null
+
+func glass_only(m) -> bool:
+	return m != null and bool(m.glass)
+
+## Can any part of this mirror be seen from here: its middle, or a point near one of its corners.
+func in_sight(eye: Vector3, m: Dictionary) -> bool:
+	var sp := get_world_3d().direct_space_state
+	if sp == null:
+		return true
+	var x := Vector3.UP.cross(m.n).normalized() * float(m.w) * 0.42
+	var y := Vector3.UP * float(m.h) * 0.42
+	var c: Vector3 = (m.c as Vector3) + (m.n as Vector3) * 0.07
+	for off: Vector3 in [Vector3.ZERO, x + y, y - x, x - y, -x - y]:
+		var q := PhysicsRayQueryParameters3D.create(eye, c + off, 1)      # L_WORLD: walls, doors, furniture
+		if sp.intersect_ray(q).is_empty():
+			return true
+	return false
 
 func update(cam: Camera3D) -> void:
 	if cam == null:
@@ -208,6 +225,14 @@ func update(cam: Camera3D) -> void:
 			continue
 		if not cam.is_position_in_frustum(m.c) and to.length() > 1.2:
 			continue
+		# a real mirror comes before a window, whose reflection is only faint
+		if glass_only(m):
+			d += 2.5
+			if d > best_d or to.length() > 5.5:
+				continue
+		# behind a wall or a shut door it would draw the whole flat again for nobody to see
+		if not in_sight(eye, m):
+			continue
 		best = m
 		best_d = d
 	if best != _active:
@@ -215,7 +240,13 @@ func update(cam: Camera3D) -> void:
 			(_active.mat as ShaderMaterial).set_shader_parameter("live", 0.0)
 		_active = best
 		if best != null:
-			var r := res
+			# the faint reflection on a window pane needs no more than half the lines
+			var pane := glass_only(best)
+			var r := res if not pane else mini(res, 480)
+			if not web:
+				_sub.msaa_3d = Viewport.MSAA_DISABLED if pane else Viewport.MSAA_2X
+				_sub.positional_shadow_atlas_size = 1024 if pane else 2048
+			_sub.mesh_lod_threshold = 4.0 if pane else 2.0
 			_sub.size = Vector2i(maxi(16, roundi(r * best.w / best.h)), r)
 			(best.mat as ShaderMaterial).set_shader_parameter("refl", _sub.get_texture())
 			(best.mat as ShaderMaterial).set_shader_parameter("live", 1.0)
@@ -227,7 +258,7 @@ func update(cam: Camera3D) -> void:
 	# is live, and on the web that halves the frame rate (and the sound, mixed on the same thread,
 	# breaks up)
 	_tick += 1
-	if web:
+	if web or (glass_only(best) and mobile):
 		_sub.render_target_update_mode = SubViewport.UPDATE_ONCE if _tick % 2 == 0 else SubViewport.UPDATE_DISABLED
 	else:
 		_sub.render_target_update_mode = SubViewport.UPDATE_ALWAYS

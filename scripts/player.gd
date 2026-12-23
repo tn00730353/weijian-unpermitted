@@ -207,6 +207,8 @@ func place(t: Transform3D) -> void:
 	snap()
 
 func _apply_look() -> void:
+	if seated and _seat_backed and _sit_t >= 1.0:
+		yaw = _seat_yaw + clampf(wrapf(yaw - _seat_yaw, -PI, PI), -SEAT_TURN, SEAT_TURN)
 	rotation = Vector3(0, yaw, 0)
 	head.rotation = Vector3(pitch, 0, 0)
 
@@ -401,8 +403,9 @@ func _update_seat(dt: float) -> void:
 	if not _seat_backed:
 		# knees swing round after you on a stool
 		var off := wrapf(yaw - _seat_turn, -PI, PI)
-		if absf(off) > 0.6:
-			_seat_turn += (off - signf(off) * 0.6) * minf(1.0, dt * 6.0)
+		var lag := 0.6 if pitch > -0.5 else 0.15
+		if absf(off) > lag:
+			_seat_turn += (off - signf(off) * lag) * minf(1.0, dt * 6.0)
 	_update_lap(e)
 	if not seated and _sit_t <= 0.0:
 		global_position = _sit_from
@@ -422,6 +425,12 @@ func seat_pose() -> Dictionary:
 	return {"sit": e, "hip": _seat_h + 0.1}
 
 ## Your own chest, lap, legs and shoes on the chair: without them a chair you sit on looks empty.
+## The body sits a little behind the eyes, as yours does when you bend your head to look at it.
+const LAP_BACK := 0.1
+const LAP_LEAN := 0.3
+var _lap_twist := 0.0
+## On a chair with a back you can look over your shoulder, not turn your head right round.
+const SEAT_TURN := 1.5
 func _update_lap(e: float) -> void:
 	if e <= 0.0:
 		if _lap:
@@ -440,17 +449,33 @@ func _update_lap(e: float) -> void:
 		_lap_sk = sks[0]
 		Person.lap_only(_lap, L_VIEW)
 	_lap.visible = _lap_sk != null
-	_lap.global_transform = seat_root()
-	if _lap_sk and _lap_sk.is_inside_tree() and absf(_lap_pose - e) > 0.0005:
+	_lap.global_transform = seat_root().translated_local(Vector3(0, 0, LAP_BACK))
+	# the chest turns part of the way with the head
+	var twist := clampf(wrapf(yaw - _seat_turn, -PI, PI), -SEAT_TURN, SEAT_TURN) * 0.62 * e
+	if _lap_sk and _lap_sk.is_inside_tree() and (absf(_lap_pose - e) > 0.0005 or absf(_lap_twist - twist) > 0.03):
 		_lap_pose = e
+		_lap_twist = twist
 		var live := seat_pose()
 		live["r_down"] = true
+		var torso := Basis(Vector3.UP, twist) * Basis(Vector3.RIGHT, -LAP_LEAN * e)
+		live["torso"] = torso
+		if e > 0.5:
+			# the left hand lies on its thigh, wherever the shoulder has gone (skeleton space: the
+			# model faces +z)
+			var hip := _lap_sk.get_bone_global_rest(_lap_sk.find_bone("Bip01 L Thigh")).origin
+			var sp := _lap_sk.get_bone_global_rest(_lap_sk.find_bone("Bip01 Spine")).origin
+			var arm := _lap_sk.get_bone_global_rest(_lap_sk.find_bone("Bip01 L UpperArm")).origin - sp
+			var th := _lap_sk.get_bone_global_pose(_lap_sk.find_bone("Bip01 L Thigh")).origin
+			var kn := _lap_sk.get_bone_global_pose(_lap_sk.find_bone("Bip01 L Calf")).origin
+			var slope := (kn.y - th.y) / maxf(kn.z - th.z, 0.1)          # the thigh of the pose before this one
+			live["l_wrist"] = Vector3(hip.x + 0.05, hip.y + 0.15 + slope * 0.25, 0.25) - (torso * arm - arm)
+			live["l_dir"] = Vector3(-0.2, -0.06 + slope, 1.0)
+			live["l_curl"] = 0.12
 		Person.pose_live(_lap_sk, live)
-	var belly := _lap.find_child("Belly", true, false) as Node3D
-	if belly:
-		var hip := (belly.get_parent() as Node3D).global_position
-		var rt := seat_root()
-		belly.global_transform = Transform3D(rt.basis * Basis.from_scale(Vector3(0.17, 0.15, 0.115)), hip + rt.basis * Vector3(0, 0.03, -0.005))
+	if _lap_sk:
+		# the left hand is in one place at a time: holding something, or on the knee
+		var busy: bool = hands != null and hands.left.visible and (hands.torch_hand == "L" or hands.plan_up() or hands.throwing())
+		_lap_sk.set_bone_pose_scale(_lap_sk.find_bone("Bip01 L Forearm"), Vector3.ONE * (0.001 if busy else 1.0))
 
 ## 蹲 on phones: one tap down, one tap up.
 func toggle_crouch() -> void:

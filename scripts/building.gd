@@ -68,6 +68,8 @@ var _spray_tex: Texture2D = null
 var mahjong_at := Vector3.INF     # where the tiles are heard (3F); the dialogue fires once when you get close
 var _mahjong_said := false
 var tv_at := Vector3.INF
+var dressers: Array = []   # the looking glass of every dressing table, plan cm: {x, o, s, z, w, h}
+var radio: Node3D          # what the radio-cassette recorders play (radio.gd)
 var tvs: Array = []        # every flat's CRT screen, plan cm: {f, s, x, o, z, w, h}
 var _tv_said := false
 var _amb_t := 14.0
@@ -1079,6 +1081,10 @@ func build(is_mobile: bool) -> void:
 	_build_occluders()
 	_contact_shadows()
 	sound_2d_loop("Ambience", -6.0)
+	radio = preload("res://scripts/radio.gd").new()
+	radio.name = "Radio"
+	radio.building = self
+	add_child(radio)
 	scares = preload("res://scripts/scares.gd").new()
 	scares.building = self
 	add_child(scares)
@@ -2163,8 +2169,9 @@ func _dresser(s: int, x0: float, x1: float, z0: float) -> void:
 	# the mirror: a frame standing on the back of the top, the glass a little tarnished
 	var mx0 := x0 + 14.0
 	var mx1 := x1 - 14.0
-	ubx("RedWood", s, mx0, mx1, o1 - 5, o1, z0 + 74, z0 + 168, 0)
-	ubx("Chrome", s, mx0 + 4, mx1 - 4, o1 - 5.4, o1 - 5, z0 + 80, z0 + 162, 0)
+	ubx("RedWood", s, mx0, mx1, o1 - 5, o1, z0 + 74, z0 + 188, 0)
+	# (the glass itself is a real mirror: eggs.gd puts it there)
+	dressers.append({"x": (mx0 + mx1) * 0.5, "o": o1 - 5.3, "s": s, "z": z0 + 131.0, "w": mx1 - mx0 - 8.0, "h": 102.0})
 	cy("PaintWhite", x1 - 26, UY(s, o0 + 18), z0 + 74, x1 - 26, UY(s, o0 + 18), z0 + 80, 3.5, 0, null, 12)   # cream
 	cy("PaintRed", x1 - 26, UY(s, o0 + 18), z0 + 80, x1 - 26, UY(s, o0 + 18), z0 + 81.5, 3.7, 0, null, 12)
 	ubx("Black", s, x0 + 40, x0 + 56, o0 + 10, o0 + 13, z0 + 74, z0 + 74.6, 0)          # a comb

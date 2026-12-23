@@ -100,14 +100,19 @@ func _initialize() -> void:
 			var look := Vector3(-sin(p.yaw), 0, -cos(p.yaw))
 			check(look.dot((it.node as Node3D).global_basis.z.normalized()) > 0.95, "on a chair with a back you face out from it")
 			check(p._lap != null and p._lap.visible, "your own legs are on the chair")
-			var top := -9.0
+			var own_vest := p._lap.find_child("Vest", true, false) as MeshInstance3D
+			check(own_vest != null and own_vest.visible and p._lap.find_child("Belly", true, false) == null, "looking down you see your own vest, not a ball")
+			var tris := 0
 			for mi in p._lap.find_children("*", "MeshInstance3D", true, false):
-				if mi.name != "Belly" and mi.visible and mi.mesh:
+				if mi.visible and mi.mesh:
 					for si in mi.mesh.get_surface_count():
-						var ar: Array = mi.mesh.surface_get_arrays(si)
-						for ix: int in ar[Mesh.ARRAY_INDEX]:
-							top = maxf(top, (ar[Mesh.ARRAY_VERTEX] as PackedVector3Array)[ix].y)
-			check(top > 0.0 and p._lap.find_child("Belly", true, false) != null, "only hips and legs are drawn, closed by the shirt front")
+						check(not (mi.mesh.surface_get_name(si) in ["m008_head", "m008_opacity"]), "no head under your own eyes")
+						tris += mi.mesh.surface_get_array_index_len(si) / 3
+			check(tris > 3000, "a whole body, legs and chest (%d triangles)" % tris)
+			p.yaw += 3.0
+			p._apply_look()
+			check(absf(wrapf(p.yaw - p._seat_yaw, -PI, PI)) <= p.SEAT_TURN + 0.001, "nobody's head turns right round on a chair with a back")
+			p.yaw = p._seat_yaw
 			var sk: Skeleton3D = p._lap_sk
 			var foot: Vector3 = sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Bip01 R Foot")).origin
 			check(absf(foot.y - bb.position.y - 0.08) < 0.07, "your soles are on the floor (%.2f)" % (foot.y - bb.position.y))
@@ -115,6 +120,41 @@ func _initialize() -> void:
 			for i in 45: await physics_frame
 			check(not p._lap.visible, "and are gone when you stand up")
 			break
+
+	# the dressing tables' looking glasses are real mirrors
+	var egm = main.building.eggs.mirrors
+	check(main.building.dressers.size() > 0, "there are dressing tables (%d)" % main.building.dressers.size())
+	for mq in main.building.eggs.find_children("DresserMirror*", "MeshInstance3D", true, false):
+		for m: Dictionary in egm._list:
+			if m.mi == mq:
+				p.frozen = true
+				p.global_position = m.c + m.n * 1.3 - Vector3.UP * 1.4
+				p.yaw = atan2((m.n as Vector3).x, (m.n as Vector3).z)
+				p.pitch = -0.1
+				p._apply_look(); p.snap()
+				await physics_frame
+				egm.update(p.cam)
+				check(egm.live_one() == m, "the dressing table shows you yourself")
+				# and from behind a wall no mirror is drawn
+				check(not egm.in_sight(m.c - m.n * 1.2, m), "a mirror behind a wall is not drawn")
+				p.frozen = false
+
+	# the radio-cassette recorder: on, through the songs, off
+	var ra = main.building.radio
+	var sets: Array = []
+	for it: Dictionary in th.items:
+		if it.name == "Cassette":
+			sets.append(it)
+	check(sets.size() >= 2, "recorders to switch on (%d)" % sets.size())
+	check(th.hint(sets[0]) == "打開錄放音機", "the hint says it switches on")
+	for i in ra.SONGS.size():
+		th.use(sets[0])
+		check(ra.song == i and ra._pl.playing and ra._pl.stream.get_length() > 40.0, "song %d plays" % (i + 1))
+	check(th.hint(sets[0]) == "關掉錄放音機", "after the last one it can be switched off")
+	th.use(sets[1])
+	check(ra.song == 3 and ra._pl.global_position.distance_to((sets[1].bb as AABB).get_center()) < 0.1, "another set takes the music over")
+	th.use(sets[1])
+	check(ra.song == -1 and not ra._pl.playing, "and it is off")
 
 	# the mirror on the roof
 	var e = main.building.eggs
