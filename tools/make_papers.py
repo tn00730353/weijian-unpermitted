@@ -914,6 +914,45 @@ def phonebill():
     p.save("phonebill", 0.8, (0, 2))
 
 
+def house_tax():
+    """The yearly house tax bill of 2F. An unlawful building is taxed as well, and the bill says so."""
+    p = Page(1000, 1414, (243, 238, 226), 41)
+    b = (34, 70, 128)
+    p.rect(0, 0, 1000, 118, fill=b)
+    p.t(50, 60, "房屋稅繳款書", "black", 62, (246, 244, 234), "lm")
+    p.t(950, 60, "民國107年期", "sansb", 34, (246, 244, 234), "rm")
+    p.t(50, 146, "納稅義務人：林○○　　房屋坐落：苓雅區永泰街77號2樓", "sans", 29)
+    p.t(50, 190, "課稅所屬期間：106年7月1日至107年6月30日", "sans", 27, (70, 70, 74))
+    xs = [50, 400, 610, 790, 950]
+    rows = [("構造及用途", "起課年月", "面積", "本期稅額"), ("加強磚造　住家", "67年1月", "82.0㎡", "612元"), ("陽台外推　未辦保存登記", "69年3月", "9.6㎡", "72元"),
+            ("鐵窗　未辦保存登記", "74年8月", "4.1㎡", "31元"), ("隔間　未辦保存登記", "82年12月", "6.5㎡", "49元"), ("房間　查無起造人", "每年12月", "6.5㎡", "49元")]
+    for i, row in enumerate(rows):
+        y = 246 + i * 74
+        if i % 2 == 0:
+            p.rect(50, y, 950, y + 74, fill=(222, 226, 230))
+        for k in range(4):
+            c = RED if i == 5 else INK
+            if k == 0:
+                p.t(xs[0] + 14, y + 37, row[k], "sansb" if i == 0 else "sans", 29, c, "lm")
+            else:
+                p.t((xs[k] + xs[k + 1]) / 2, y + 37, row[k], "sansb" if i == 0 else "sans", 29, c, "mm")
+    p.rect(50, 712, 950, 790, out=b, w=3)
+    p.t(74, 751, "本期應納稅額", "sansb", 34, a="lm")
+    p.t(926, 751, "新臺幣　813　元", "black", 40, a="rm")
+    p.para(50, 814, 900, "一、未辦保存登記之房屋（違章建築），仍應依法課徵房屋稅。\n二、繳納房屋稅，不得作為該房屋合法之證明。\n三、逾期未繳，每逾二日加徵百分之一滯納金。", "sans", 27, 1.55, (50, 50, 56))
+    p.t(50, 978, "歷年繳納紀錄", "sansb", 30)
+    for i in range(40):
+        x = 50 + (i % 10) * 90
+        y = 1022 + (i // 10) * 54
+        p.rect(x, y, x + 86, y + 50, out=(150, 156, 166), w=2)
+        p.t(x + 43, y + 25, "%d年" % (68 + i), "sans", 23, (90, 92, 100), "mm")
+    p.stamp(300, 1130, "收訖", 62, RED, True, 46)
+    p.stamp(760, 1112, "收訖", 62, RED, True, 46)
+    p.hand(50, 1252, "四十年，一張都沒有欠。", 44, BLUE)
+    p.hand(50, 1318, "多出來的那間不是我們蓋的，稅還是我們在繳。", 38, INK)
+    p.save("house_tax", 0.8, (0, 2))
+
+
 def weekly():
     p = Page(1060, 1400, (20, 20, 24), 15)
     im = pic_flats(1060, 1400, 40, night=True, extra=True)
@@ -1097,7 +1136,7 @@ def notice_form():
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     jobs = [news_typhoon, news65, news105, hearing, builder_ad, missing, doorman, contact_book, fan_ad, calendar, mahjong, piecework, pattern, rent, exam,
-            law87, quake_poster, wenlin, j709, amend, roster, phonebill, weekly, inspector_note, household, punchcard, notice_form, diary65, plan_room, photo_back]
+            law87, quake_poster, wenlin, j709, amend, roster, phonebill, house_tax, weekly, inspector_note, household, punchcard, notice_form, diary65, plan_room, photo_back]
     for j in jobs:
         if len(sys.argv) < 3 or j.__name__ in sys.argv[2:]:
             j()

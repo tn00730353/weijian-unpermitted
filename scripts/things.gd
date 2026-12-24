@@ -38,6 +38,10 @@ const KINDS := {
 	"Schoolbag": ["書包", "lift", "Paper", ["帆布書包，背帶縫過兩次。名條上的字被水泡開了。", "書包裡有一把鑰匙，用紅線綁著，吊牌寫著「頂樓」。"]],
 	"homework": ["作業簿", "look", "Paper", ["生字作業，寫到一半。最後兩行的字，跟前面不是同一個人寫的。", "「他說他也沒有家。」老師沒有改到這一頁。"]],
 	"Telephone": ["電話", "look", "Click", ["黑色的轉盤電話。你拿起話筒，沒有聲音。電話線在桌腳就剪斷了。", "話筒是溫的。", "撥盤上，1 和 8 的數字磨到看不見了。"]],
+	"Wire": ["電線", "look", "Click", ["後來才牽的電線，釘得歪歪的，一路往樓梯的方向走。", "線是溫的。這層上禮拜就斷電了。", "釘子旁邊用鉛筆寫著：跟著走。筆跡很舊，是工地的人寫的。"]],
+	"RedDress": ["紅色的洋裝", "look", "Paper", ["一件剛做好的紅洋裝，別針別著一張紙條：「十二月十八日取件。訂金已收。」", "料子很厚實，袖口的線頭還沒剪。腰身改過，改小了兩次。", "你沒有碰它。裙擺還在輕輕地晃。"]],
+	"Excavator": ["怪手", "look", "Gate", ["拆除隊的怪手已經停在路邊了。引擎蓋還是溫的，駕駛座上沒有人。", "駕駛座上放著一頂安全帽，帽子裡面寫著「六十五」。", "怪手的手臂，對著四樓最左邊的窗戶。"]],
+	"Toilet": ["馬桶", "flush", "", []],     # toilet.gd
 	"TimeClock": ["打卡鐘", "look", "Click", ["工務所用的打卡鐘。沒有插電，指針停在一點十五分。", "打卡鐘喀了一聲，像在等一張卡片。"]],
 	"paper": ["紙", "read", "", []],      # papers.gd: which one it is stands in the item's "doc"
 	"letter": ["沒寫完的信", "look", "Paper", ["「爸、媽：我在高雄很好。房租很便宜，因為隔壁那間沒有人敢住。」", "「晚上隔壁會有人搬椅子。我去問房東，房東說，隔壁沒有門。」信寫到這裡就沒了。"]],
@@ -118,7 +122,10 @@ const KINDS := {
 }
 ## What the hint under the crosshair says you will do, with the thing's name in it: plain words
 ## for what really happens (坐到沙發上 sits you down, 拿起水壺來看 brings it up to your eyes).
-const VERBS := {"open": "打開%s", "look": "看看%s", "lift": "拿起%s來看", "sit": "坐到%s上", "fan": "開%s", "cloth": "撥開%s"}
+const VERBS := {"open": "打開%s", "look": "看看%s", "lift": "拿起%s來看", "sit": "坐到%s上", "fan": "開%s", "cloth": "撥開%s", "flush": "沖%s"}
+
+## Looking at these, the supervisor has a word to say (dialogue.gd, events do_<word>).
+const WORDS := {"Wire": "wire", "Excavator": "dig"}
 
 var items: Array = []    # {name, kind, bb: AABB (world), node: Node3D or null, seen: int}
 var _fans := {}          # node -> spinning
@@ -210,7 +217,9 @@ func use(it: Dictionary) -> String:
 		building.did.emit("bed")
 	elif act in ["open", "stand", "radio"]:
 		building.did.emit({"open": "open", "stand": "fan", "radio": "radio"}[act])
-	if act == "stand":
+	if WORDS.has(it.name):
+		building.did.emit(WORDS[it.name])
+	if act in ["stand", "flush"]:
 		return it.node.press()
 	if act == "read":
 		building.papers.open(str(it.doc))

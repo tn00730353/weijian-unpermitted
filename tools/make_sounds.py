@@ -251,7 +251,120 @@ def knock():
     save("Knock", x, 0.85)
 
 
+def flush():
+    """An old high-pressure tank toilet: the flap goes, the rush off the rim, the bowl emptying with a
+    gulp and its last gargle, then the tank filling thinly behind the wall."""
+    dur = 9.6
+    n = int(dur * SR)
+    tt = np.arange(n) / SR
+    s = lambda a, b: np.clip((tt - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((tt - a) / (b - a), 0, 1))
+    w = rng.standard_normal(n)
+    slow = np.interp(tt, np.arange(0, dur + 0.05, 0.05), 1 + 0.35 * rng.standard_normal(len(np.arange(0, dur + 0.05, 0.05))))
+    # the rush: wide at first, darker as the bowl fills
+    rush = (fft_band(w, 180, 900) * 1.0 + fft_band(w, 900, 3200) * 0.55 * (1 - 0.6 * s(0.6, 2.4)) + fft_band(w, 3200, 8000) * 0.22 * (1 - s(0.5, 2.0)))
+    x = rush * slow * s(0.10, 0.42) * (1 - s(2.3, 3.7))
+    # bubbles: short sines whose pitch climbs, thick while it turns, single ones at the end
+    def bubble(at, f, a, d):
+        m = int(d * SR)
+        i = int(at * SR)
+        m = min(m, n - i)
+        if m <= 8:
+            return
+        q = np.arange(m) / SR
+        x[i:i + m] += a * np.sin(2 * np.pi * (f * q + f * 1.4 * q * q / d * 0.5)) * np.exp(-q / (d * 0.28)) * np.clip(q / 0.003, 0, 1)
+    for _ in range(260):
+        bubble(rng.uniform(0.3, 3.0), rng.uniform(260, 950), rng.uniform(0.04, 0.16), rng.uniform(0.03, 0.09))
+    for k in range(17):                                  # the gulp and the gargle
+        at = 2.35 + k * 0.085 + rng.uniform(-0.02, 0.02)
+        bubble(at, rng.uniform(95, 190), 0.75 * (1 - k / 24.0), rng.uniform(0.09, 0.16))
+    air = fft_band(rng.standard_normal(n), 250, 1400) * (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 11.5 * tt)))
+    x += air * 0.5 * s(2.9, 3.1) * (1 - s(3.4, 4.0))
+    # the tank filling, a thin hiss with a note in it that rises and shuts off
+    fill = fft_band(rng.standard_normal(n), 1100, 5200) * 0.10 + fft_band(rng.standard_normal(n), 380, 620) * 0.10
+    x += fill * s(1.4, 3.8) * (1 - s(8.2, 8.9))
+    ph = 2 * np.pi * np.cumsum(620 + 240 * (tt / dur) ** 2) / SR
+    x += 0.012 * np.sin(ph) * s(4.0, 6.0) * (1 - s(8.3, 8.8))
+    # the flap at the start, the float valve at the end
+    for at, f, a in ((0.02, 140, 0.9), (3.9, 110, 0.35), (8.75, 300, 0.12)):
+        m = int(0.12 * SR)
+        i = int(at * SR)
+        q = np.arange(m) / SR
+        x[i:i + m] += a * np.sin(2 * np.pi * f * q) * np.exp(-q * 45)
+    x = reverb(x, room=0.9, decay=0.7)[:n]              # a small tiled room
+    x[-int(0.3 * SR):] *= np.linspace(1, 0, int(0.3 * SR))
+    save("Flush", x, 0.75)
+
+
+def sewing():
+    """Two runs on an old electric sewing machine heard through a wall: motor, needle bar, a stop."""
+    dur = 7.0
+    n = int(dur * SR)
+    x = np.zeros(n)
+    tt = np.arange(n) / SR
+    speed = np.zeros(n)
+    for a, b, v in ((0.2, 2.9, 15.0), (3.5, 4.1, 9.0), (4.5, 6.5, 17.0)):
+        up = np.clip((tt - a) / 0.35, 0, 1) * np.clip((b - tt) / 0.22, 0, 1)
+        speed = np.maximum(speed, v * up)
+    ph = np.cumsum(speed) / SR
+    for k in range(int(ph[-1])):
+        i = int(np.searchsorted(ph, k + 0.5))
+        m = int(0.045 * SR)
+        if i + m >= n:
+            break
+        q = np.arange(m) / SR
+        a = 0.75 + 0.25 * rng.random()
+        x[i:i + m] += a * (np.sin(2 * np.pi * 210 * q) * np.exp(-q * 120) + fft_band(rng.standard_normal(m), 700, 3800) * np.exp(-q * 190) * 0.5)
+        j = min(n - m, i + int(0.45 * SR / max(speed[i], 4.0)))
+        x[j:j + m] += a * 0.55 * (np.sin(2 * np.pi * 330 * q) * np.exp(-q * 160) + fft_band(rng.standard_normal(m), 900, 4500) * np.exp(-q * 260) * 0.35)
+    mot = np.cumsum(speed * 9.0) / SR
+    x += (np.sin(2 * np.pi * mot) * 0.16 + np.sin(4 * np.pi * mot) * 0.10 + np.sin(14 * np.pi * mot) * 0.03) * (speed / 17.0)
+    x = reverb(lowpass(x, 3200), room=0.8, decay=0.9)[:n]
+    save("Sewing", x, 0.7)
+
+
+def tin_rattle():
+    """A gust under loose corrugated sheets: they lift, chatter on their nails, and moan."""
+    dur = 4.6
+    n = int(dur * SR)
+    tt = np.arange(n) / SR
+    env = np.clip(tt / 1.1, 0, 1) ** 2 * np.clip((dur - tt) / 1.7, 0, 1) ** 1.5
+    x = fft_band(rng.standard_normal(n), 120, 700) * env * 0.25
+    modes = [173, 262, 391, 548, 803, 1130, 1710, 2360]
+    at = 0.5
+    while at < dur - 0.7:
+        i = int(at * SR)
+        m = min(int(0.42 * SR), n - i)
+        q = np.arange(m) / SR
+        a = env[i] * rng.uniform(0.35, 1.0)
+        hit = sum(np.sin(2 * np.pi * f * rng.uniform(0.985, 1.015) * q + rng.uniform(0, 6)) * np.exp(-q * (9 + f / 90.0)) / (1 + k * 0.45) for k, f in enumerate(modes))
+        x[i:i + m] += a * (hit * 0.5 + fft_band(rng.standard_normal(m), 900, 6000) * np.exp(-q * 80) * 0.5)
+        at += rng.uniform(0.045, 0.23) / (0.4 + env[i])
+    f = 196 + 34 * np.sin(2 * np.pi * 0.33 * tt - 0.8)
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    x += (np.sin(ph) + 0.4 * np.sin(2 * ph) + 0.18 * np.sin(3 * ph)) * env ** 2 * 0.28     # a voice, nearly
+    x = reverb(x, room=0.5, decay=1.1)[:n]
+    save("TinRattle", x, 0.75)
+
+
+def hollow_knock():
+    """Two knuckles on a thin wall with an empty room behind it: the room answers."""
+    dur = 1.5
+    n = int(dur * SR)
+    x = np.zeros(n)
+    for at in (0.03, 0.30):
+        m = int(0.5 * SR)
+        i = int(at * SR)
+        q = np.arange(m) / SR
+        x[i:i + m] += (np.sin(2 * np.pi * 118 * q) * np.exp(-q * 13) + 0.6 * np.sin(2 * np.pi * 187 * q) * np.exp(-q * 19)
+                       + fft_band(rng.standard_normal(m), 200, 1600) * np.exp(-q * 95) * 0.7)
+    x = reverb(x, room=1.3, decay=1.2)[:n]
+    save("HollowKnock", x, 0.8)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    for fn in (drip, fan_hum, tv_static, mahjong, tiles_close, pump, wind, scooter, dog, knock):
-        fn()
+    import sys
+    only = sys.argv[1:]          # names to make, all of them when none is given
+    for fn in (drip, fan_hum, tv_static, mahjong, tiles_close, pump, wind, scooter, dog, knock, flush, sewing, tin_rattle, hollow_knock):
+        if not only or fn.__name__ in only:
+            fn()

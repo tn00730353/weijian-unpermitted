@@ -671,7 +671,7 @@ static func _stuff(b: MeshBuilder, kind: String, x0: float, x1: float, y: float,
 			while xx < x1 - 0.04 and lim > 0.2:
 				b.lathe("Glass", Vector3(xx, y, cz), Vector3.UP, BOTTLE, 14)
 				b.cyl("PaintRed" if k % 2 == 0 else "Brass", Vector3(xx, y + 0.208, cz), Vector3(xx, y + 0.22, cz), 0.0135, 10)
-				b.box("Paper", Vector3(xx - 0.02, y + 0.05, cz + 0.026), Vector3(xx + 0.02, y + 0.11, cz + 0.031))
+				b.lathe("Paper", Vector3(xx, y + 0.05, cz), Vector3.UP, [[0.0322, 0.0], [0.0326, 0.0005], [0.0326, 0.0595], [0.0322, 0.06]], 14)
 				xx += 0.075
 				k += 1
 		"calendars":

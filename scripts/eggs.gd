@@ -344,15 +344,19 @@ func _build_mid_mirrors() -> void:
 		var node := Node3D.new()
 		node.name = "GiftMirror_%d" % f
 		add_child(node)
-		# 賀匾鏡: a red-lacquered frame, the glass, gold characters painted on it
-		_box(node, _lib("RedWood"), 710, 790, wy - side * 3.0, wy, z0 + 78, z0 + 198)
-		var mq := _quad(node, glass, G(750, wy - side * 3.1, z0 + 140), 0.68, 1.04, n)
-		mirrors.add(mq, G(750, wy - side * 3.1, z0 + 140), n, 0.68, 1.04)
+		# 賀匾鏡: a red-lacquered frame, the glass, gold characters painted on it. The one over the
+		# water meters is a shorter one, hung above them.
+		var lo := 108.0 if f == 2 else 78.0
+		var mh := (198.0 - lo - 16.0) * 0.01
+		var mz := z0 + (lo + 198.0) * 0.5 + 2.0
+		_box(node, _lib("RedWood"), 710, 790, wy - side * 3.0, wy, z0 + lo, z0 + 198)
+		var mq := _quad(node, glass, G(750, wy - side * 3.1, mz), 0.68, mh, n)
+		mirrors.add(mq, G(750, wy - side * 3.1, mz), n, 0.68, mh)
 		# the gold characters are painted on the glass: the mirror camera must not see them from behind
 		_label(node, "新居誌慶", G(750, wy - side * 3.2, z0 + 182), n, 64, 0.0011, Color(0.95, 0.72, 0.25)).layers = Mirrors.L_MIRROR
-		_label(node, "鄰長　林○○　敬賀", G(750, wy - side * 3.2, z0 + 96), n, 40, 0.0009, Color(0.95, 0.72, 0.25)).layers = Mirrors.L_MIRROR
-		var sp := G(750, wy - side * 3.15, z0 + 140)
-		surfaces.append({"c": sp, "n": n, "w": 0.66, "h": 1.0, "fog": false, "node": node})
+		_label(node, "鄰長　林○○　敬賀", G(750, wy - side * 3.2, z0 + lo + 18), n, 40, 0.0009, Color(0.95, 0.72, 0.25)).layers = Mirrors.L_MIRROR
+		var sp := G(750, wy - side * 3.15, mz)
+		surfaces.append({"c": sp, "n": n, "w": 0.66, "h": mh - 0.04, "fog": false, "node": node})
 		_mid_mirrors[f] = node
 
 ## A mirror over every bathroom basin, in a chromed frame with a glass shelf under it.
@@ -768,20 +772,21 @@ func _build_meters() -> void:
 	# on the bare side wall of the landing at chest height (the back wall is the window): the
 	# manifold along the wall, a riser down to each meter, the flat's name painted under it
 	var wy: float = -150.0   # -building.SH
-	_box(_meters, iron, 708, 792, wy, wy + 5, z0 + 132, z0 + 137)
+	var zb := z0 - 44.0          # low on the wall, the gift mirror hangs above
+	_box(_meters, iron, 708, 792, wy, wy + 5, zb + 132, zb + 137)
 	var names := ["三　樓", "三樓之一", "四　樓", "四樓之一"]
 	for k in 4:
 		var lx := 717.0 + k * 22.0
-		_box(_meters, iron, lx - 1.5, lx + 1.5, wy + 1, wy + 4, z0 + 112, z0 + 134)
+		_box(_meters, iron, lx - 1.5, lx + 1.5, wy + 1, wy + 4, zb + 112, zb + 134)
 		var body := CylinderMesh.new()
 		body.top_radius = 0.08; body.bottom_radius = 0.08; body.height = 0.1; body.radial_segments = 16
-		var bmi := _mi(body, brass, G(lx, wy + 5, z0 + 100), _meters)
+		var bmi := _mi(body, brass, G(lx, wy + 5, zb + 100), _meters)
 		bmi.rotation.z = PI * 0.5
-		_quad(_meters, dial, G(lx, wy + 10.1, z0 + 100), 0.14, 0.14, N(0, 1, 0))
-		_quad(_meters, glass, G(lx, wy + 10.4, z0 + 100), 0.145, 0.145, N(0, 1, 0))
+		_quad(_meters, dial, G(lx, wy + 10.1, zb + 100), 0.14, 0.14, N(0, 1, 0))
+		_quad(_meters, glass, G(lx, wy + 10.4, zb + 100), 0.145, 0.145, N(0, 1, 0))
 		var pivot := Node3D.new()
 		_meters.add_child(pivot)
-		pivot.position = G(lx, wy + 10.25, z0 + 100)
+		pivot.position = G(lx, wy + 10.25, zb + 100)
 		pivot.basis = _face_basis(N(0, 1, 0))
 		var spin := Node3D.new()     # turns about the dial's face
 		pivot.add_child(spin)
@@ -790,10 +795,10 @@ func _build_meters() -> void:
 		_mi(nb, red, Vector3(0, 0.018, 0), spin)
 		spin.rotation.z = randf_range(-PI, PI)
 		_needles.append(spin)
-		_label(_meters, names[k], G(lx, wy + 0.7, z0 + 80), N(0, 1, 0), 26, 0.0009, Color(0.9, 0.88, 0.8))
+		_label(_meters, names[k], G(lx, wy + 0.7, zb + 80), N(0, 1, 0), 26, 0.0009, Color(0.9, 0.88, 0.8))
 	# painted on the wall above them, so you can tell what they are from the stairs
-	_label(_meters, "自來水錶", G(750, wy + 0.7, z0 + 160), N(0, 1, 0), 64, 0.0011, Color(0.75, 0.12, 0.08))
-	_body(_meters, 1, 706, 794, wy, wy + 14, z0 + 84, z0 + 140, "meter")
+	_label(_meters, "自來水錶", G(750, wy + 0.7, zb + 144), N(0, 1, 0), 52, 0.0010, Color(0.75, 0.12, 0.08))
+	_body(_meters, 1, 706, 794, wy, wy + 14, zb + 84, zb + 140, "meter")
 	_f35_normal.append(_meters)
 	_foot_mat = _tex_mat(_footprint_tex(), true, 0.15)
 	_foot_mat.albedo_color = Color(1, 1, 1, 0.9)
@@ -1148,10 +1153,13 @@ func _build_roof_cavity() -> void:
 	var n := Node3D.new()
 	n.name = "RoofCavity"
 	add_child(n)
-	_box(n, conc, 440, 452, 150, 178, rz, rz + 220)
-	_box(n, conc, 568, 580, 150, 178, rz, rz + 220)
-	_box(n, conc, 440, 580, 150, 182, rz + 220, rz + 230)
-	_box(n, _mat(Color(0.2, 0.2, 0.19), 1.0), 452, 568, 150, 151, rz, rz + 220)
+	# (it stands against the outside of the penthouse wall, which is y 150 to 162: starting it at 150
+	# put its back in the same plane as the stairwell's green wall, and the two flickered through
+	# each other)
+	_box(n, conc, 440, 452, 161, 178, rz, rz + 220)
+	_box(n, conc, 568, 580, 161, 178, rz, rz + 220)
+	_box(n, conc, 440, 580, 161, 182, rz + 220, rz + 230)
+	_box(n, _mat(Color(0.2, 0.2, 0.19), 1.0), 452, 568, 161.6, 162.6, rz, rz + 220)
 	var sides := _body(n, 1 | 2, 440, 452, 150, 178, rz, rz + 220, "")
 	var sides2 := _body(n, 1 | 2, 568, 580, 150, 178, rz, rz + 220, "")
 	sides.name = "CavitySideA"

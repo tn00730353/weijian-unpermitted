@@ -258,6 +258,13 @@ func _update_load() -> void:
 	if d.gpu != "" and d.gpu != d.chip:
 		name_ += "　" + str(d.gpu)
 	_load_label.text = "你的裝置：%s（%s）\n預估負載：約 %d%%，%s　目前 %d FPS（螢幕 %d Hz）" % [name_, Device.CLASS_NAMES[d.tier], roundi(l * 100.0), w[0], Engine.get_frames_per_second(), roundi(Device.screen_hz())]
+	if settings.mobile and not settings.web:
+		# what the screen can do, and what the system lets this game have right now
+		var g: Array = GameSettings.ScreenRate.granted()
+		if g[0] > 0.0:
+			_load_label.text += "\n螢幕最高 %d Hz，系統目前給 %d Hz" % [roundi(g[0]), roundi(g[1])]
+			if g[1] < g[0] - 2.0 and int(settings.v.fps) in [0, -1, 144, 165]:
+				_load_label.text += "。要更高，請到系統設定的「更新率」選最高，並允許這個遊戲使用"
 	_load_label.add_theme_color_override("font_color", w[1])
 
 func _process(dt: float) -> void:
@@ -304,6 +311,8 @@ func _build_rows() -> void:
 		_choice("fps", "影格率上限", ["30", "60", "90", "120", "144", "165", "跟螢幕"], [30, 60, 90, 120, 144, 165, 0])
 	else:
 		_choice("fps", "影格率上限", ["30", "60", "90", "120", "144", "165", "跟螢幕", "無上限"], [30, 60, 90, 120, 144, 165, 0, -1])
+	if m and not settings.web:
+		_note("跟螢幕：畫質照上面的設定。選 144、165 或無上限：影格率優先，跟不上時會先收掉陰影和邊緣平滑，再縮小 3D 畫面，有餘裕就加回來（要開著「穩定影格率」）。")
 	if not m:
 		_toggle("vsync", "垂直同步")
 	_slider("fov", "視野", 55.0, 100.0, 1.0, func(x: float) -> String: return "%d°" % roundi(x))

@@ -561,3 +561,143 @@ static func time_clock(b: MeshBuilder) -> void:
 	b.box("Black", Vector3(-0.055, -0.075, 0.098), Vector3(0.055, -0.062, 0.1015))
 	b.box("Chrome", Vector3(-0.062, -0.082, 0.098), Vector3(0.062, -0.077, 0.108))
 	b.cyl("PlasticRed", Vector3(0.0, -0.115, 0.098), Vector3(0.0, -0.115, 0.108), 0.011, 14)
+
+## A skin over rings of points, first to last, closed round; both ends capped if asked. Every ring
+## has the same number of points and runs the same way.
+static func _hull(b: MeshBuilder, key: String, P: Array, caps: bool = true) -> void:
+	b.grid_surface(key, P, true, false)
+	if caps:
+		for e: Array in [[P[0], P[1]], [P[-1], P[-2]]]:
+			var m0 := Vector3.ZERO
+			var m1 := Vector3.ZERO
+			for q: Vector3 in e[0]:
+				m0 += q / e[0].size()
+			for q: Vector3 in e[1]:
+				m1 += q / e[1].size()
+			b.cap(key, e[0], (m0 - m1).normalized())
+
+## A rounded section standing across X at x: middle (y, z), half height, half depth.
+static func _sec_x(x: float, y: float, z: float, hy: float, hz: float, e: float = 3.2, n: int = 20) -> Array:
+	var out: Array = []
+	for i in n:
+		var a := TAU * i / n
+		out.append(Vector3(x, y + hy * signf(sin(a)) * pow(absf(sin(a)), 2.0 / e), z + hz * signf(cos(a)) * pow(absf(cos(a)), 2.0 / e)))
+	return out
+
+static func _sec_y(y: float, x: float, z: float, hx: float, hz: float, e: float = 3.2, n: int = 20) -> Array:
+	var out: Array = []
+	for i in n:
+		var a := TAU * i / n
+		out.append(Vector3(x + hx * signf(cos(a)) * pow(absf(cos(a)), 2.0 / e), y, z + hz * signf(sin(a)) * pow(absf(sin(a)), 2.0 / e)))
+	return out
+
+## 裁縫車: the black cast-iron head with gold lines on it, on its wooden base. The needle end is at
+## -X, the handwheel at +X, the sewer sits at +Z.
+static func sewing_machine(b: MeshBuilder) -> void:
+	_rb(b, "WoodDark", Vector3(-0.215, 0.0, -0.095), Vector3(0.215, 0.034, 0.095), 0.012)
+	_rb(b, "Black", Vector3(-0.2, 0.034, -0.082), Vector3(0.2, 0.052, 0.082), 0.01)
+	b.box("Chrome", Vector3(-0.178, 0.052, -0.03), Vector3(-0.12, 0.0532, 0.045))        # needle plate and slide
+	b.box("Black", Vector3(-0.1502, 0.0532, -0.012), Vector3(-0.1488, 0.0536, 0.012))
+	# the pillar grows out of the bed and turns into the arm in one casting
+	_hull(b, "Black", [_sec_y(0.05, 0.128, 0.0, 0.062, 0.05), _sec_y(0.064, 0.13, 0.0, 0.05, 0.042), _sec_y(0.1, 0.134, 0.0, 0.036, 0.034), _sec_y(0.15, 0.134, 0.0, 0.033, 0.031),
+		_sec_y(0.2, 0.13, 0.0, 0.036, 0.032), _sec_y(0.232, 0.126, 0.0, 0.042, 0.034), _sec_y(0.254, 0.124, 0.0, 0.042, 0.033), _sec_y(0.264, 0.122, 0.0, 0.034, 0.026), _sec_y(0.268, 0.12, 0.0, 0.02, 0.014)])
+	_hull(b, "Black", [_sec_x(0.13, 0.226, 0.0, 0.038, 0.032), _sec_x(0.09, 0.224, 0.0, 0.034, 0.03), _sec_x(0.03, 0.222, 0.0, 0.027, 0.026), _sec_x(-0.06, 0.223, 0.0, 0.026, 0.025),
+		_sec_x(-0.115, 0.222, 0.0, 0.029, 0.027), _sec_x(-0.135, 0.218, 0.0, 0.034, 0.028)])
+	# the head: a deep nose, a plated face plate on its end
+	_hull(b, "Black", [_sec_y(0.128, -0.155, 0.0, 0.02, 0.021), _sec_y(0.136, -0.155, 0.0, 0.026, 0.026), _sec_y(0.18, -0.154, 0.0, 0.028, 0.028), _sec_y(0.228, -0.153, 0.0, 0.028, 0.028),
+		_sec_y(0.248, -0.152, 0.0, 0.024, 0.024), _sec_y(0.254, -0.151, 0.0, 0.014, 0.014)])
+	b.box("Chrome", Vector3(-0.1845, 0.142, -0.017), Vector3(-0.181, 0.232, 0.017))
+	# needle bar, needle, presser bar and foot, the lever that lifts it
+	b.cyl("Chrome", Vector3(-0.15, 0.09, 0.006), Vector3(-0.15, 0.13, 0.006), 0.0038, 10)
+	b.cyl("Chrome", Vector3(-0.15, 0.056, 0.006), Vector3(-0.15, 0.092, 0.006), 0.0011, 6)
+	b.lathe("Chrome", Vector3(-0.15, 0.086, 0.006), Vector3.UP, [[0.0, 0.0], [0.006, 0.001], [0.006, 0.009], [0.0, 0.01]], 10)
+	b.cyl("Chrome", Vector3(-0.15, 0.064, -0.010), Vector3(-0.15, 0.13, -0.010), 0.0032, 10)
+	b.box("Chrome", Vector3(-0.158, 0.054, -0.014), Vector3(-0.1525, 0.0565, 0.02))
+	b.box("Chrome", Vector3(-0.1475, 0.054, -0.014), Vector3(-0.142, 0.0565, 0.02))
+	b.box("Chrome", Vector3(-0.155, 0.0565, -0.0135), Vector3(-0.145, 0.066, -0.0065))
+	b.cyl("Chrome", Vector3(-0.15, 0.142, -0.024), Vector3(-0.142, 0.135, -0.05), 0.0028, 8)
+	# thread tension: two discs, a spring, a knurled nut
+	b.lathe("Chrome", Vector3(-0.142, 0.172, 0.0265), Vector3.BACK, [[0.0, 0.0], [0.013, 0.001], [0.014, 0.003], [0.009, 0.0045], [0.014, 0.006], [0.013, 0.008], [0.006, 0.009], [0.006, 0.018], [0.009, 0.0185], [0.009, 0.025], [0.0, 0.026]], 18)
+	# handwheel: a rim, a hub and spokes, the bright clutch nut
+	var c := Vector3(0.182, 0.222, 0.0)
+	b.cyl("Chrome", c - Vector3(0.022, 0, 0), c, 0.009, 12)
+	b.lathe("Chrome", c, Vector3.RIGHT, [[0.053, 0.002], [0.056, 0.0], [0.062, 0.002], [0.064, 0.009], [0.062, 0.016], [0.056, 0.018], [0.053, 0.016], [0.053, 0.002]], 32)
+	for k in 5:
+		var a := TAU * k / 5.0
+		var d := Vector3(0, cos(a), sin(a))
+		b.cyl("Black", c + Vector3(0.009, 0, 0) + d * 0.012, c + Vector3(0.009, 0, 0) + d * 0.055, 0.0052, 8, 0, false)
+	b.lathe("Chrome", c - Vector3(0.002, 0, 0), Vector3.RIGHT, [[0.0, 0.0], [0.018, 0.0], [0.018, 0.018], [0.013, 0.02], [0.013, 0.027], [0.011, 0.029], [0.0, 0.03]], 20)
+	# spool pins and a cone of red thread, the thread down to the needle
+	b.cyl("Chrome", Vector3(0.07, 0.248, 0.0), Vector3(0.07, 0.3, 0.0), 0.0016, 6)
+	b.lathe("PaintRed", Vector3(0.07, 0.2525, 0.0), Vector3.UP, [[0.0, 0.0], [0.013, 0.0], [0.013, 0.003], [0.010, 0.005], [0.010, 0.031], [0.013, 0.033], [0.013, 0.036], [0.0, 0.036]], 16)
+	b.cyl("PaintRed", Vector3(0.062, 0.268, 0.004), Vector3(-0.142, 0.176, 0.034), 0.0005, 4, 0, false)
+	b.cyl("PaintRed", Vector3(-0.142, 0.176, 0.034), Vector3(-0.15, 0.066, 0.0075), 0.0005, 4, 0, false)
+	# the gold: lines along the arm and the bed, the maker's scroll on the pillar
+	b.box("Brass", Vector3(-0.10, 0.2085, 0.0262), Vector3(0.05, 0.2095, 0.0268))
+	b.box("Brass", Vector3(-0.10, 0.2355, 0.0252), Vector3(0.05, 0.2365, 0.0258))
+	for q: Array in [[-0.185, 0.185, 0.0695, 0.0705], [-0.185, 0.185, -0.0705, -0.0695]]:
+		b.box("Brass", Vector3(q[0], 0.052, q[2]), Vector3(q[1], 0.0523, q[3]))
+	b.lathe("Brass", Vector3(0.134, 0.155, 0.0305), Vector3.BACK, [[0.0, 0.0012], [0.013, 0.0012], [0.015, 0.0008], [0.015, 0.0]], 20)
+	# a shirt sleeve left under the foot
+	b.soft("ClothWhite", Vector3(-0.13, 0.0535, 0.03), Vector3(0.05, 0, 0.01), Vector3(0, 0, 0.075), 0.006, 9, 0.5)
+
+## 紅洋裝 on a wire hanger: short puffed sleeves, a round collar, a waist, a full skirt in folds.
+## The hook is at the origin, the dress hangs down from it, its front at +Z, its back near z = -0.03.
+static func red_dress(b: MeshBuilder) -> void:
+	var key := "ClothRed"
+	var n := 72
+	var P: Array = []
+	# [y, half width, half depth, how deep the folds are, how far forward]
+	for q: Array in [[-0.105, 0.065, 0.045, 0.0, 0.0], [-0.115, 0.105, 0.052, 0.0, 0.0], [-0.14, 0.165, 0.058, 0.0, 0.0], [-0.17, 0.182, 0.064, 0.0, 0.0], [-0.22, 0.176, 0.076, 0.002, 0.004],
+		[-0.29, 0.182, 0.086, 0.003, 0.008], [-0.36, 0.160, 0.076, 0.003, 0.006], [-0.42, 0.138, 0.064, 0.002, 0.0], [-0.445, 0.136, 0.062, 0.001, 0.0], [-0.47, 0.142, 0.066, 0.006, 0.0],
+		[-0.54, 0.176, 0.082, 0.014, 0.0], [-0.64, 0.208, 0.096, 0.020, 0.0], [-0.76, 0.232, 0.106, 0.024, 0.0], [-0.90, 0.252, 0.114, 0.027, 0.0], [-1.02, 0.264, 0.118, 0.029, 0.0], [-1.035, 0.264, 0.118, 0.029, 0.0]]:
+		var row: Array = []
+		for i in n:
+			var a := TAU * i / n
+			var f := 1.0 + float(q[3]) / float(q[2]) * (0.62 * sin(a * 11.0 + q[0] * 1.3) + 0.38 * sin(a * 7.0 - q[0] * 3.0 + 1.0))
+			row.append(Vector3(cos(a) * float(q[1]) * (0.5 + 0.5 * f), q[0], maxf(sin(a) * float(q[2]) * f, -0.028 - 0.012 * absf(sin(a * 11.0))) + float(q[4]) * maxf(0.0, sin(a)) + 0.02))
+		P.append(row)
+	b.grid_surface(key, P, true, false)
+	# the inside of the skirt, seen from below, and the turned-up hem
+	var In: Array = []
+	for j in [13, 14, 15]:
+		var row: Array = []
+		for v: Vector3 in P[j]:
+			row.append(Vector3(v.x * 0.985, v.y + (0.0 if j < 15 else 0.001), (v.z - 0.02) * 0.97 + 0.02))
+		In.append(row)
+	b.grid_surface(key, In, true, true)
+	# sleeves: puffed, gathered in a band
+	for sx: float in [-1.0, 1.0]:
+		var S: Array = []
+		for q: Array in [[0.155, -0.150, 0.03, 0.045], [0.185, -0.165, 0.05, 0.058], [0.215, -0.195, 0.057, 0.062], [0.238, -0.235, 0.052, 0.058], [0.246, -0.262, 0.042, 0.048], [0.249, -0.276, 0.041, 0.047]]:
+			var row: Array = []
+			var tilt := 0.95
+			for i in 24:
+				var a := TAU * i / 24.0
+				var g := 1.0 + 0.05 * sin(a * 8.0)
+				var u := cos(a) * float(q[2]) * g
+				row.append(Vector3(sx * (float(q[0]) + u * cos(tilt)), float(q[1]) + u * sin(tilt), sin(a) * float(q[3]) * g + 0.022))
+			S.append(row)
+		b.grid_surface(key, S, true, false)
+		b.cap("Black", S[-1], Vector3(sx * 0.4, -0.9, 0))
+	# collar, belt with its buckle, a row of buttons
+	for sx: float in [-1.0, 1.0]:
+		b.soft("ClothWhite", Vector3(sx * 0.045, -0.126, 0.064), Vector3(sx * 0.044, -0.018, 0.0), Vector3(sx * 0.012, -0.022, 0.012), 0.006, 3, 0.2)
+	var B: Array = []
+	for q: Array in [[-0.452, 0.0], [-0.448, 0.003], [-0.428, 0.003], [-0.424, 0.0]]:
+		var row: Array = []
+		for i in 40:
+			var a := TAU * i / 40.0
+			row.append(Vector3(cos(a) * (0.139 + q[1]), q[0], maxf(sin(a) * (0.0655 + q[1]), -0.030) + 0.02))
+		B.append(row)
+	b.grid_surface("ClothRed", B, true, false)
+	b.box("Brass", Vector3(-0.016, -0.451, 0.088), Vector3(0.016, -0.425, 0.0905))
+	for k in 5:
+		b.lathe("White", Vector3(0, -0.17 - k * 0.052, 0.0865 + [0.0, 0.0115, 0.022, 0.019, 0.006][k]), Vector3.BACK, [[0.0, 0.004], [0.0055, 0.0035], [0.0065, 0.001], [0.0065, -0.004]], 12)
+	# the hanger, its hook, the nail in the wall
+	b.cyl("Steel", Vector3(0, -0.1, 0.012), Vector3(0, -0.03, 0.012), 0.0017, 6)
+	b.cyl("Steel", Vector3(0, -0.03, 0.012), Vector3(0.012, -0.012, 0.012), 0.0017, 6)
+	b.cyl("Steel", Vector3(0.012, -0.012, 0.012), Vector3(0.0, 0.0, 0.012), 0.0017, 6)
+	b.cyl("Iron", Vector3(0, -0.004, -0.04), Vector3(0, -0.004, 0.03), 0.0022, 6)
+	# the slip of paper pinned on it
+	b.quad("Paper", Vector3(0.085, -0.225, 0.1045), 0.05, 0.075, Vector3(0.18, 0.06, 1.0).normalized())

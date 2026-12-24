@@ -60,6 +60,20 @@ func _initialize() -> void:
 	check(st._dyn_now >= 0.79 and st._dyn_now <= 0.81, "never under four fifths")
 	for i in 3000: st.hold_rate(vp, 1.0 / 60.0, 60.0)
 	check(st._dyn_now > 0.99, "sharp again once there is room")
+	# 165 chosen on a phone: the shadows and edges go first, then the picture; back with room
+	var was_mobile: bool = st.mobile
+	st.mobile = true
+	st.v.fps = 165
+	st._dyn_now = 1.0; st._dyn_wait = 0.0; st._dyn_base = -1.0; st.rush = 0
+	for i in 900: st.hold_rate(vp, 1.0 / 30.0, 165.0)
+	check(st.rush == 3, "the costly things go when 165 is asked for and not reached (%d)" % st.rush)
+	for i in 14000: st.hold_rate(vp, 1.0 / 60.0, 165.0)
+	check(st.rush == 0 and st._dyn_now > 0.99, "and come back with room (%d, %.1f)" % [st.rush, st._dyn_now])
+	st.v.fps = 0
+	for i in 900: st.hold_rate(vp, 1.0 / 30.0, 60.0)
+	check(st.rush == 0, "跟螢幕 never takes the shadows away")
+	st.mobile = was_mobile
+	st._dyn_set(vp, 1.0)
 	check(st.aa_for(2, 0, 1440) == Viewport.MSAA_2X and st.aa_for(2, 0, 1080) == Viewport.MSAA_4X and st.aa_for(3, 0, 1440) == Viewport.MSAA_4X and st.aa_for(2, 4, 1440) == Viewport.MSAA_4X, "edge smoothing by the screen, or as chosen")
 	# a Mac's chip by its name, and how much of a Retina screen it draws before MetalFX
 	check(D.apple_chip("Apple M4") == [4, 0] and D.apple_chip("Apple M5 Pro") == [5, 1] and D.apple_chip("Apple M6 Max") == [6, 2] and D.apple_chip("Apple M10 Ultra") == [10, 3] and D.apple_chip("Intel(R) Core(TM) i7")[0] == 0, "Apple chips told apart")

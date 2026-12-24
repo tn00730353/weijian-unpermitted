@@ -33,6 +33,7 @@ const DOCS := {
 	"roster": ["自救會名單", 0.32, [["roster", 0], ["roster", 1], ["roster", 2]]],
 	"news": ["舊報紙", 0.4, [["news105", 0], ["news105", 1], ["news105", 2], ["news65", 0], ["news65", 1], ["news65", 2]]],
 	"phonebill": ["電話帳單", 0.2, [["phonebill", 0], ["phonebill", 1], ["phonebill", 2]]],
+	"house_tax": ["房屋稅單", 0.2, [["house_tax", 0], ["house_tax", 1], ["house_tax", 2]]],
 	"weekly": ["八卦週刊", 0.21, [["weekly", 0], ["weekly", 1], ["weekly", 2]]],
 	"inspector_note": ["稽查員的筆記", 0.16, [["inspector_note", 0], ["inspector_note", 1], ["inspector_note", 2]]],
 	"household": ["戶口名簿", 0.26, [["household", 0], ["household", 3], ["household", 4]]],
@@ -213,6 +214,7 @@ func place_all() -> void:
 	var z: float = FH
 	lay("typhoon", on.call(190, -1, 262, _top(on.call(190, -1, 262, z + 45), z + 47)), room.call(-1), 0.12)
 	hang("calendar", on.call(12, -1, 42, z + 162), X, 0.02)
+	hang("house_tax", on.call(12, -1, 66, z + 160), X, -0.03)
 	lay("contact_book", on.call(224, 1, 282, z + 76), room.call(1) * -1.0, 0.2)
 	hang("fan_ad", on.call(12, 1, 42, z + 172), X, -0.02)
 	# 3F: the mahjong flat, and the one that sews

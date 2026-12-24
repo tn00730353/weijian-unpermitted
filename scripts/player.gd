@@ -304,6 +304,12 @@ func open() -> void:
 		var line: String = building.things.use(it)
 		if line != "":
 			_say(line, 3.2)
+		return
+	var w := _ray(1.3, 2)          # a bare wall within arm's reach: knock on it
+	if not w.is_empty():
+		var k: String = building.spoken.knock(w)
+		if k != "":
+			_say(k, 2.4)
 
 ## The ordinary thing (things.gd) in the line of sight, not behind whatever the ray hit.
 func _thing(h: Dictionary) -> Dictionary:

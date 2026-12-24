@@ -587,6 +587,11 @@ func _standing_fan(f: int, s: int, x: float, o: float, z0: float) -> void:
 	fan.position = c
 	fan.make(self, body, "PlasticBlue" if body != "PlasticBlue" else "PaintWhite", kind, atan2(s * 0.9, -0.42))
 	stand_fans.append(fan)
+	if mobile:
+		# its head and blades turn all the time: their shadow would have the lamp near it drawn anew,
+		# with the whole room, for every picture
+		for g in fan.find_children("*", "GeometryInstance3D", true, false):
+			(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# its cord: along the skirting to the socket, or, on 4F, lying on the floor with the plug in view
 	var pts: Array = [[x - 12, o - 6, 1.0], [x - 26, o - 16, 0.5], [x - 40, o - 24, 0.5], [x - 52, 13.5, 0.5], [x - 52, 12.6, 30.0]]
 	if kind == "breath":
@@ -732,7 +737,7 @@ func bedding(s: int, cx: float, co: float, z: float, mhx: float, hw: float, quil
 		var pb := bas * Basis(Vector3.UP, r.randf_range(-0.14, 0.14)) * Basis.from_scale(Vector3(1, 1, minf(1.0, hw / 40.0)))
 		var off := bas * Vector3(-(mhx - 25.0) * 0.01, 0.009, ((n - 0.5) * hw * 0.01 if two else r.randf_range(-0.02, 0.02)))
 		soft_prop("pillow_%d" % (r.randi() % 2), Transform3D(pb, at + off), [sheet if r.randf() < 0.6 else "lining"])
-	soft_prop("quilt_%d" % kind, Transform3D(bas * Basis.from_scale(k), at + Vector3.UP * 0.004), [quilt, "lining"])
+	quilts.append(soft_prop("quilt_%d" % kind, Transform3D(bas * Basis.from_scale(k), at + Vector3.UP * 0.004), [quilt, "lining"]))
 
 ## Colours that were on Kaohsiung washing lines: white vests, faded blues, a pink, an olive.
 func _cloth_tint(r: RandomNumberGenerator, trousers: bool) -> Color:
@@ -935,7 +940,7 @@ const Scooter := preload("res://scripts/scooter.gd")
 const SOUND_KEYS := ["Ambience", "Fluorescent", "Heartbeat", "Footstep", "Spray", "Collapse", "Stinger", "Whisper", "Gate",
 	"Click", "Creak", "Garbage", "Drip", "FanHum", "TVStatic", "Mahjong", "Tiles", "Pump", "Wind", "Scooter", "Dog", "Knock",
 	"Knock2", "DoorSlam", "Thud", "Debris1", "Debris2", "Debris3", "Footsteps_Run", "Scream", "Breath", "PowerDown", "Phone", "Chant", "Suona", "Paper", "WoodDrop",
-	"DoorOpen", "DoorClose", "Howl", "Muyu", "Bell", "Firecracker", "Burning",
+	"DoorOpen", "DoorClose", "Howl", "Muyu", "Bell", "Firecracker", "Burning", "Flush", "Sewing", "TinRattle", "HollowKnock",
 	"Step_Concrete_0", "Step_Concrete_1", "Step_Concrete_2", "Step_Concrete_3", "Step_Concrete_4",
 	"Step_Wood_0", "Step_Wood_1", "Step_Wood_2", "Step_Wood_3", "Step_Wood_4"]
 ## When a recorded sound couldn't be fetched, which synthesised one stands in.
@@ -1192,6 +1197,10 @@ func build(is_mobile: bool) -> void:
 	eggs.name = "Eggs"
 	eggs.building = self
 	add_child(eggs)
+	spoken = preload("res://scripts/spoken.gd").new()
+	spoken.name = "Spoken"
+	spoken.building = self
+	add_child(spoken)
 	print("違建: building ready, %d anomalies, %d plan lines, %d HD props, %d HD assets, %d recorded sounds" % [anomalies.size(), plan.size(), props_placed, lib.hd_count(), real_sounds])
 
 func sound_2d_loop(key: String, db: float) -> void:
@@ -1454,7 +1463,7 @@ func window_ac(xf: float, dir: float, wy: float, z0: float) -> void:
 		decal("T_Mould_D.png", xf, wy + 20, z0 - 50, Vector3(dir, 0, 0), 30, 90, 0.7)
 
 func build_cage(face_x: float, dir: float, y0: float, y1: float, z0: float, h: float, b: MeshBuilder = null) -> void:
-	var out := face_x + dir * 45.0
+	var out := face_x + dir * 50.0      # (「四樓的鐵窗都往外推了五十公分」)
 	bars(out - 1.0, out + 1.0, y0, y1, z0, z0 + h, false, b)
 	bars(minf(face_x, out), maxf(face_x, out), y0 - 1, y0 + 1, z0, z0 + h, true, b)
 	bars(minf(face_x, out), maxf(face_x, out), y1 - 1, y1 + 1, z0, z0 + h, true, b)
@@ -1547,11 +1556,12 @@ func build_stairwell() -> void:
 			var top2 := z0 + 155.0 + 15.5 * (i + 1)
 			bx("Terrazzo", 700 - 30 * (i + 1), 700 - 30 * i, 6, SH - 8, top2 - 16, top2, 0)
 		# one continuous sloped slab under each flight, and a concrete stringer on the open side,
-		# so the flights read as poured concrete from below instead of floating steps
-		slope_prism("Plaster", 400, 700, -SH, -6, z0 - 18, z0 + 137, z0 - 4, z0 + 151)
-		slope_prism("Concrete", 400, 700, -SH, -SH + 8, z0 - 18, z0 + 137, z0 + 19, z0 + 174)
-		slope_prism("Plaster", 700, 400, 6, SH, z0 + 137, z0 + 292, z0 + 151, z0 + 306)
-		slope_prism("Concrete", 700, 400, SH - 8, SH, z0 + 137, z0 + 292, z0 + 174, z0 + 329)
+		# so the flights read as poured concrete from below instead of floating steps. No two of these
+		# faces may lie in one plane, or they flicker through each other: each stops a little short
+		slope_prism("Plaster", 400.5, 699.5, -SH, -6, z0 - 18, z0 + 137, z0 - 4, z0 + 151)
+		slope_prism("Concrete", 400.2, 699.8, -SH, -SH + 8, z0 - 17, z0 + 138, z0 + 19, z0 + 174)
+		slope_prism("Plaster", 699.5, 400.5, 6, SH, z0 + 137, z0 + 292, z0 + 151, z0 + 306)
+		slope_prism("Concrete", 699.8, 400.2, SH - 8, SH, z0 + 138, z0 + 293, z0 + 174, z0 + 329)
 		world.col_quad(L_WORLD, G(400, -SH, z0 + 3), G(400, -6, z0 + 3), G(700, -6, z0 + 158), G(700, -SH, z0 + 158))
 		world.col_quad(L_WORLD, G(700, 6, z0 + 158), G(700, SH, z0 + 158), G(400, SH, z0 + FH + 3), G(400, 6, z0 + FH + 3))
 		# terrazzo nosings: a darker strip on every step
@@ -1580,8 +1590,8 @@ func build_stairwell() -> void:
 		bx("Terrazzo", 300, 400, -SH, SH, zn - 2, zn)
 		# iron gates across flight 1, locked until this floor is surveyed
 		var lock := f if f >= 1 else -1
-		add_door("Iron", 402, -SH, z0, 90.0, 72, 190, 3, -85.0, f == 0, lock, true)
-		add_door("Iron", 402, -6, z0, -90.0, 72, 190, 3, 85.0, f == 0, lock, true)
+		add_door("Iron", 401, -SH, z0, 90.0, 72, 190, 3, -85.0, f == 0, lock, true)
+		add_door("Iron", 401, -6, z0, -90.0, 72, 190, 3, 85.0, f == 0, lock, true)
 		# the tube on each landing
 		tube(350, 0, zn - 27, chaos_by_floor[f % chaos_by_floor.size()])
 		# damp running down from the landing ceilings, rising damp at the foot of the walls
@@ -1599,7 +1609,7 @@ func build_stairwell() -> void:
 				if rng.randf() < 0.8:
 					slippers(330 + rng.randf_range(0, 40), sy * (SH - 22), z0, 0)
 				if rng.randf() < 0.5:
-					slippers(360 + rng.randf_range(0, 20), sy * (SH - 40), z0, 0)
+					slippers(360 + rng.randf_range(0, 20), sy * (SH - 52), z0, 0)
 			if f % 2 == 0:
 				pot_plant(780, SH - 25, z0 + 155)
 			var lr := RandomNumberGenerator.new()
@@ -1670,7 +1680,7 @@ func build_unit(f: int, s: int) -> void:
 	var win := [[UY(s, 80), UY(s, 380), z0 + 90, z0 + 230]]
 	wall_y("Tile2", 0, 4, UY(s, 0), UY(s, UW), z0, zc, win, -1, L_WORLD)
 	wall_y(wk, 4, 12, UY(s, 12), UY(s, UW - 12), z0, zc, win, f)
-	ubx("Concrete", s, -6, 12, 78, 382, z0 + 84, z0 + 90)
+	ubx("Concrete", s, -6, 12.6, 78, 382, z0 + 84, z0 + 91)
 	ubx("Steel", s, 2, 10, 80, 382, z0 + 226, z0 + 230)
 	ubx("Steel", s, 2, 10, 228, 232, z0 + 90, z0 + 230)
 	ubx("Glass", s, 6, 7, 80, 230, z0 + 92, z0 + 228, 0)
@@ -1683,14 +1693,14 @@ func build_unit(f: int, s: int) -> void:
 	bars(DEPTH + 2, DEPTH + 6, minf(ba, bb), maxf(ba, bb), z0 + 90, z0 + 220, false)
 	# party wall with the neighbour
 	wall_x(wk, UY(s, UW - 12), UY(s, UW - 4), 12, DEPTH - 12, z0, zc, [], f)
-	wall_x("Concrete", UY(s, UW - 4), UY(s, UW), 0, DEPTH, z0, zc, [], -1, L_WORLD)
+	wall_x("Concrete", UY(s, UW - 4), UY(s, UW), 4, DEPTH - 4, z0, zc, [], -1, L_WORLD)
 	# stairwell / light-well wall: green paint toward the stairs, concrete toward the wells
 	var ops := [[80.0, 220.0, z0 + 90, z0 + 220], [310.0, 390.0, z0, z0 + 210],
 		[1060.0, 1140.0, z0 + 150, z0 + 210], [1300.0, 1440.0, z0 + 100, z0 + 210], [1600.0, 1700.0, z0 + 100, z0 + 210]]
-	wall_x("Concrete", UY(s, 0), UY(s, 4), 0, 288, z0, zc, ops, -1, L_WORLD)
+	wall_x("Concrete", UY(s, 0), UY(s, 4), 4, 288, z0, zc, ops, -1, L_WORLD)
 	wall_x("PlasterGreen", UY(s, 0), UY(s, 4), 288, 812, z0, zc, ops, -1, L_WORLD)
-	wall_x("Concrete", UY(s, 0), UY(s, 4), 812, DEPTH, z0, zc, ops, -1, L_WORLD)
-	wall_x(wk, UY(s, 4), UY(s, 12), 0, DEPTH, z0, zc, ops, f)
+	wall_x("Concrete", UY(s, 0), UY(s, 4), 812, DEPTH - 4, z0, zc, ops, -1, L_WORLD)
+	wall_x(wk, UY(s, 4), UY(s, 12), 4, DEPTH - 4, z0, zc, ops, f)
 	for o in [ops[0], ops[2], ops[3], ops[4]]:
 		bars(o[0], o[1], UY(s, 1), UY(s, 3), o[2], o[3], true)
 	# living room / corridor wall, corridor wall with four doors, room dividers
@@ -2925,15 +2935,15 @@ func _work_table(s: int, x0: float, x1: float, o0: float, o1: float, z0: float, 
 		if not uprop("TrashBag", s, px - 25, px + 25, UW - 60, UW - 14, z0, 0, -1, 60, true, 1.3):
 			urbox("PaintWhite", s, px - 22, px + 22, UW - 58, UW - 16, z0, z0 + 55, 14, L_WORLD)
 
-## An old black treadle-style sewing machine head on the table top at z.
+var quilts: Array = []         # the quilt of every bed, in the order they were made
+var sewing_at: Array = []      # {at: Vector3, s, z0}
+var shack_light: OmniLight3D
+var spoken: Node3D             # spoken.gd: the things people talk about
+
+## An old black sewing machine on the table top at z, its needle toward whoever sits there.
 func _sewing_machine(s: int, x: float, o: float, z: float) -> void:
-	urbox("Black", s, x - 20, x + 20, o - 9, o + 9, z, z + 8, 2)                  # bed
-	urbox("Black", s, x + 10, x + 18, o - 6, o + 6, z + 8, z + 30, 2)              # pillar
-	urbox("Black", s, x - 18, x + 18, o - 5, o + 5, z + 24, z + 32, 3)             # arm
-	urbox("Black", s, x - 20, x - 12, o - 5, o + 5, z + 12, z + 32, 2)             # head
-	cy("Steel", x - 16, UY(s, o), z + 12, x - 16, UY(s, o), z + 7, 0.5, 0, null, 6)  # needle
-	cy("Chrome", x + 20, UY(s, o - 3), z + 22, x + 23, UY(s, o - 3), z + 22, 6, 0, null, 18)  # handwheel
-	ubx("PaintYellow", s, x - 4, x + 6, o + 5, o + 5.3, z + 26, z + 30, 0)          # the gold decal
+	_put(s, x, o, z, 0, -1, Small.sewing_machine)
+	sewing_at.append({"at": G(x, UY(s, o), z), "s": s, "z0": z - 75.0})
 
 ## Students' room: a low folding table with instant noodles and a cup.
 func _low_table(s: int, cx: float, co: float, z0: float, r: RandomNumberGenerator) -> void:
@@ -3153,56 +3163,28 @@ func sloft(key: String, sections: Array, inward: bool = false, n: int = 28) -> A
 	world.grid_surface(key, P, true, inward)
 	return P
 
-## 1970s white ceramic sit-down toilet against the party wall: tank, bowl on its pedestal,
-## the seat ring, the lid up against the tank, water in the trap, a chrome flush lever.
+const Toilet := preload("res://scripts/toilet.gd")
+var toilets: Array = []
+
+## The toilet against the party wall (toilet.gd): water in it, and it flushes.
 func _toilet(s: int, z0: float) -> void:
-	var wx := 1205.0
-	var F := func(f: float) -> float: return UY(s, UW - 13.0 - f)
-	var cyb: float = F.call(36.0)
-	var ay := 1.0
-	# bowl and pedestal (outside)
-	sloft("White", [[z0, wx, cyb, 11.0, 15.0, 2.6], [z0 + 10, wx, cyb, 10.0, 14.0, 2.4], [z0 + 22, wx, cyb, 12.5, 18.0, 2.2],
-		[z0 + 32, wx, cyb, 17.0, 24.0, 2.1], [z0 + 37.5, wx, cyb, 18.5, 26.5, 2.1], [z0 + 39, wx, cyb, 18.0, 26.0, 2.1]])
-	# the rim top and the bowl inside
-	var rim_o := pring(wx, cyb, 18.0, 26.0, 2.1, z0 + 39)
-	var rim_i := pring(wx, cyb + s * 1.5 * ay, 14.5, 21.5, 2.1, z0 + 39)
-	world.grid_surface("White", [rim_i, rim_o], true, false)
-	world.grid_surface("White", [rim_i, rim_o], true, true)     # faces both ways: seen from above whichever side of the building
-	var inner := sloft("White", [[z0 + 22, wx, cyb + s * 3.0, 5.5, 7.0, 2.0], [z0 + 27, wx, cyb + s * 2.5, 9.5, 13.0, 2.0],
-		[z0 + 33, wx, cyb + s * 2.0, 13.0, 19.0, 2.1], [z0 + 39, wx, cyb + s * 1.5, 14.5, 21.5, 2.1]], true)
-	world.cap("Glass", pring(wx, cyb + s * 3.0, 6.2, 8.0, 2.0, z0 + 23.5), Vector3.UP)
-	# seat ring (black plastic in a lot of flats, white in others)
-	var seat := "White" if int(absf(z0)) % 2 == 0 else "Black"
-	var so := pring(wx, cyb, 18.2, 26.2, 2.1, z0 + 40.5)
-	var si := pring(wx, cyb + s * 1.5, 12.5, 19.0, 2.1, z0 + 40.5)
-	world.grid_surface(seat, [pring(wx, cyb, 18.2, 26.2, 2.1, z0 + 39.2), so], true, false)
-	world.grid_surface(seat, [pring(wx, cyb, 18.2, 26.2, 2.1, z0 + 39.2), so], true, true)
-	world.grid_surface(seat, [si, so], true, false)
-	world.grid_surface(seat, [si, so], true, true)
-	world.grid_surface(seat, [pring(wx, cyb + s * 1.5, 12.5, 19.0, 2.1, z0 + 39.2), si], true, false)   # the seat's inner edge
-	world.grid_surface(seat, [pring(wx, cyb + s * 1.5, 12.5, 19.0, 2.1, z0 + 39.2), si], true, true)
-	# lid, raised against the tank
-	var lid: Array = []
-	for i in 28:
-		var a := TAU * i / 28
-		var c := cos(a); var sn := sin(a)
-		var u := 18.0 * signf(c) * pow(absf(c), 1.0 / 1.1)
-		var h := 25.0 * signf(sn) * pow(absf(sn), 1.0 / 1.1)
-		lid.append(G(wx + u, F.call(17.5 + 0.12 * (h + 25.0)), z0 + 66.0 + h))
-	world.cap(seat, lid, G(0, -s, 0).normalized())
-	world.cap(seat, lid, G(0, s, 0).normalized())
-	# tank and its lid
-	var cyt: float = F.call(9.5)
-	sloft("White", [[z0 + 38, wx, cyt, 19.5, 8.0, 5.0], [z0 + 77, wx, cyt, 20.0, 8.5, 5.0]])
-	sloft("White", [[z0 + 77, wx, cyt, 21.0, 9.5, 5.0], [z0 + 80.5, wx, cyt, 21.0, 9.5, 5.0]])
-	world.cap("White", pring(wx, cyt, 21.0, 9.5, 5.0, z0 + 80.5), Vector3.UP)
-	cy("Steel", wx - 14, F.call(18.2), z0 + 72, wx - 14, F.call(20.5), z0 + 72, 1.1, 0, null, 10)
-	cy("Steel", wx - 14, F.call(20.5), z0 + 72, wx - 22, F.call(20.5), z0 + 71, 0.6, 0, null, 8)
-	# the supply pipe and its stop valve
-	cy("Steel", wx + 15, F.call(1.0), z0 + 18, wx + 15, F.call(3.0), z0 + 18, 1.0, 0, null, 8)
-	cy("Steel", wx + 15, F.call(3.0), z0 + 18, wx + 15, F.call(3.0), z0 + 40, 0.6, 0, null, 8)
-	world.col_box(L_WORLD, G(wx - 18, F.call(0.0), z0).min(G(wx + 18, F.call(62.0), z0 + 40)), G(wx - 18, F.call(0.0), z0).max(G(wx + 18, F.call(62.0), z0 + 40)))
-	world.col_box(L_WORLD, G(wx - 21, F.call(0.0), z0 + 40).min(G(wx + 21, F.call(19.0), z0 + 81)), G(wx - 21, F.call(0.0), z0 + 40).max(G(wx + 21, F.call(19.0), z0 + 81)))
+	var n := Toilet.new()
+	n.name = "Toilet"
+	n.building = self
+	n.seat_key = "White" if int(absf(z0)) % 2 == 0 else "Black"
+	var wall := UY(s, UW - 13.1)
+	n.position = G(1205, wall, z0)
+	n.rotation.y = atan2(-s, 0.0)
+	add_child(n)
+	toilets.append(n)
+	if things:
+		var a := G(1184, wall, z0)
+		var c := G(1226, UY(s, UW - 81), z0 + 86)
+		things.add("Toilet", AABB(a.min(c), (a - c).abs()), n)
+	for q: Array in [[18.0, 0.0, 67.0, 0.0, 40.0], [21.0, 0.0, 20.0, 40.0, 78.0]]:
+		var a := G(1205 - q[0], UY(s, UW - 13.0 - q[1]), z0 + q[3])
+		var c := G(1205 + q[0], UY(s, UW - 13.0 - q[2]), z0 + q[4])
+		world.col_box(L_WORLD, a.min(c), a.max(c))
 
 ## An enamelled tub across the end of the bathroom: rounded apron, a rim you could sit on,
 ## the basin sloping up at the back, chrome taps and spout on the wall, the drain and its chain.
@@ -3443,12 +3425,12 @@ func build_roof() -> void:
 		wall_x("TinBlue", UY(ys, o0), UY(ys, o0 + 4), x0, x1, rz, rz + 240, [], -1, L_WORLD)
 		wall_x("TinBlue", UY(ys, o1 - 4), UY(ys, o1), x0, x1, rz, rz + 240, [[900.0, 1000.0, rz + 110, rz + 180]], -1, L_WORLD)
 		# its door, a tin sheet on a wooden frame, and a window with bars where the hole was cut
-		bx("Wood", x0 - 2, x0 + 6, UY(ys, 144) if ys > 0 else UY(ys, 236), UY(ys, 150) if ys > 0 else UY(ys, 230), rz, rz + 210)
-		bx("Wood", x0 - 2, x0 + 6, UY(ys, 230) if ys > 0 else UY(ys, 150), UY(ys, 236) if ys > 0 else UY(ys, 144), rz, rz + 210)
-		bx("Wood", x0 - 2, x0 + 6, minf(UY(ys, 144), UY(ys, 236)), maxf(UY(ys, 144), UY(ys, 236)), rz + 205, rz + 212)
+		bx("Wood", x0 - 2, x0 + 6, UY(ys, 144) if ys > 0 else UY(ys, 236), UY(ys, 150.4) if ys > 0 else UY(ys, 229.6), rz, rz + 210)
+		bx("Wood", x0 - 2, x0 + 6, UY(ys, 229.6) if ys > 0 else UY(ys, 150.4), UY(ys, 236) if ys > 0 else UY(ys, 144), rz, rz + 210)
+		bx("Wood", x0 - 2, x0 + 6, minf(UY(ys, 144), UY(ys, 236)), maxf(UY(ys, 144), UY(ys, 236)), rz + 204.4, rz + 212)
 		add_door("TinBlue", x0 - 1, UY(ys, 150), rz, 90.0 * ys, 80, 203, 3, 80.0, false, -1, false)
 		var wy := UY(ys, o1 - 2)
-		for wz in [rz + 106.0, rz + 180.0]:
+		for wz in [rz + 106.0, rz + 179.4]:
 			bx("Wood", 896, 1004, wy - 3, wy + 3, wz, wz + 5)
 		for wx in [896.0, 999.0]:
 			bx("Wood", wx, wx + 5, wy - 3, wy + 3, rz + 106, rz + 185)
@@ -3471,7 +3453,7 @@ func build_roof() -> void:
 		bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(bulb)
 		cy("Rubber", x0 + 300, UY(ys, 225), rz + 205, x0 + 300, UY(ys, 225), rz + 240, 0.4)
-		omni(G(x0 + 300, UY(ys, 225), rz + 190), Color(1.0, 0.72, 0.45), 0.9, 6.0, true, 0.3, gm)
+		shack_light = omni(G(x0 + 300, UY(ys, 225), rz + 190), Color(1.0, 0.72, 0.45), 0.9, 6.0, true, 0.3, gm)
 		if not mobile:
 			sound3d("Whisper", G(x0 + 500, UY(ys, 225), rz + 120), -14.0, 8.0)
 
@@ -3497,7 +3479,7 @@ func build_roof() -> void:
 		var last := m == n - 1
 		growth_rects.append([x0, x1, o0, o1, ya])
 		var skin := "Plaster" if last else ("TinBlue" if m % 2 == 0 else "TinGreen")
-		ubx("Concrete", ya, x0, x1, o0, o1, rz, rz + 6, L_WORLD, b)
+		ubx("Concrete", ya, x0 + 0.5, x1 - 0.5, o0 + 0.5, o1 - 0.5, rz, rz + 6, L_WORLD, b)
 		wall_y(skin, x0, x0 + 5, UY(ya, o0), UY(ya, o1), rz, rz + h, [], -1, L_WORLD, b)
 		wall_y(skin, x1 - 5, x1, UY(ya, o0), UY(ya, o1), rz, rz + h, [], -1, L_WORLD, b)
 		wall_x(skin, UY(ya, o0), UY(ya, o0 + 5), x0, x1, rz, rz + h, [], -1, L_WORLD, b)
@@ -3716,6 +3698,7 @@ func spray(hit_pos: Vector3, normal: Vector3, body: Object) -> String:
 		if resident and resident.has_method("provoke"):
 			resident.provoke(hit_pos)
 		disturb(hit_pos, 15.0, 0.9)
+		spoken.hurt(hit_pos, normal)
 		did.emit("wrong")
 		return "噴錯了，這面牆沒有問題。\n……樓上有東西停下來，轉向你。"
 	var a: Dictionary = anomalies[idx]

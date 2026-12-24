@@ -503,7 +503,12 @@
     {"id": "r_back", "event": "do_back", "speaker": "主任", "text": "怎麼又下樓了？往上走。要量的都在上面。"},
     {"id": "r_mirror", "event": "do_mirror", "speaker": "主任", "text": "頂樓那面破鏡子，不要數裡面有幾個人。"},
     {"id": "r_run", "event": "do_run", "speaker": "主任", "text": "不要在樓梯上跑。你一跑，後面的也會跟著跑。"},
-    {"id": "r_many", "event": "do_many", "speaker": "主任", "text": "你看了很多不該看的東西。沒關係，看得越多，它越捨不得你走。"}
+    {"id": "r_many", "event": "do_many", "speaker": "主任", "text": "你看了很多不該看的東西。沒關係，看得越多，它越捨不得你走。"},
+    {"id": "r_flush", "event": "do_flush", "speaker": "主任", "text": "你在沖馬桶？那棟上個月就停水了。沖下去就好，不要低頭看。"},
+    {"id": "r_knock", "event": "do_knock", "speaker": "主任", "text": "敲起來是空的吧？我就說有一道。以前灌水泥的時候，裡面就有聲音了。"},
+    {"id": "r_wire", "event": "do_wire", "speaker": "主任", "text": "那條線是我牽的，民國六十五年，工地要用的。沒有人叫我拆，它就一直通著電。"},
+    {"id": "r_dig", "event": "do_dig", "speaker": "主任", "text": "怪手已經到了？奇怪，司機跟我說他還在路上。"},
+    {"id": "r_tax", "event": "read_house_tax", "speaker": "主任", "text": "違建也要繳稅，本來就這樣。繳了四十年，它就以為自己是真的了。"}
   ],
  "_about_nan": "Lines with lang nan are spoken in Taiwanese (台語): text is the subtitle in 台語漢字, poj is the Pe̍h-ōe-jī the voice model reads (ⁿ written nn), zh is the Mandarin meaning, used for the voice when the Taiwanese model is missing."
 }

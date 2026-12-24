@@ -204,6 +204,8 @@ func apply(main: Node) -> void:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED if unlimited or not sync else DisplayServer.VSYNC_ENABLED)
 	if mobile and not web:
 		ScreenRate.ask(maxf(0.0, float(v.fps)))
+	_main = main
+	rush = 0
 	if main == null or not main.is_inside_tree():
 		return
 	v.shadows = int(v.shadow_q) > 0
@@ -357,7 +359,45 @@ var _dyn_wait := 6.0
 var _dyn_base := -1.0              # the frame rate before the last step down, until it is judged
 
 ## Called every frame with the frame's real length. Returns true when the size changed.
+## Choosing 144, 165 or 無上限 on a phone or tablet says that the rate comes first: then the step
+## under four fifths is not the end. The costly things go one after another (rush 1 the lamps'
+## shadows and 4x edges, 2 the moon's shadow and the rest of the edges, 3 the torch's shadow and the
+## glow), then the picture down to a bit over half; and they come back, one at a time, with room.
+var rush := 0
+var _rush_from := 0.0              # no stepping back up before this (seconds of play)
+var _clock := 0.0
+var _main: Node
+
+func rushing() -> bool:
+	return mobile and not web and int(v.fps) in [144, 165, -1]
+
+func _dyn_floor() -> float:
+	return 0.55 if rushing() and rush >= 3 else DYN_LOW
+
+func _set_rush(n: int) -> void:
+	rush = clampi(n, 0, 3)
+	if _main == null or not is_instance_valid(_main) or not _main.is_inside_tree():
+		return
+	var sq := int(v.shadow_q)
+	var crashed := int(v.get("crashes", 0))
+	var vp: Viewport = _main.get_viewport()
+	var aa := aa_for(int(v.quality), int(v.aa), _short_side())
+	if crashed >= 2 or rush == 1:
+		aa = mini(aa, Viewport.MSAA_2X) as Viewport.MSAA
+	vp.msaa_3d = aa if rush < 2 else Viewport.MSAA_DISABLED
+	if _main.building:
+		_main.building.near_shadows_on = sq >= 2 and crashed < 1 and rush < 1
+	if _main.moon:
+		_main.moon.shadow_enabled = bool(v.shadows) and rush < 2
+	if _main.player and _main.player.flash:
+		_main.player.flash.shadow_enabled = sq >= 1 and bool(v.shadows) and rush < 3
+	if _main.env:
+		_main.env.glow_enabled = int(v.lights) > 0 and rush < 3
+
 func hold_rate(vp: Viewport, dt: float, target: float) -> bool:
+	_clock += dt
+	if rushing():
+		target = minf(target, maxf(Device.screen_hz(), 60.0))    # never more than the system lets the screen do
 	if not bool(v.dyn):
 		if _dyn_now < 1.0:
 			return _dyn_set(vp, 1.0)
@@ -378,21 +418,38 @@ func hold_rate(vp: Viewport, dt: float, target: float) -> bool:
 	if _dyn_base > 0.0:
 		var gained := got / _dyn_base
 		_dyn_base = -1.0
+		if gained < 1.04 and rushing() and rush < 3:
+			_dyn_wait = 0.8
+			_rush_from = _clock + 45.0
+			_set_rush(rush + 1)
+			return true
 		if gained < 1.04:
 			# not the picture's size that holds it back: give the sharpness back and leave it so
 			_dyn_wait = 90.0
 			return _dyn_set(vp, minf(1.0, _dyn_now + 0.1))
-	if got < target * 0.93 and _dyn_now > DYN_LOW + 0.01:
+	if rushing() and got < target * 0.93 and _dyn_now <= DYN_LOW + 0.01 and rush < 3:
+		_dyn_good = 0.0
+		_dyn_wait = 0.8
+		_rush_from = _clock + 45.0
+		_set_rush(rush + 1)
+		return true
+	if got < target * 0.93 and _dyn_now > _dyn_floor() + 0.01:
 		_dyn_good = 0.0
 		_dyn_base = got
 		_dyn_wait = 0.6
-		return _dyn_set(vp, maxf(DYN_LOW, _dyn_now - 0.1))
+		return _dyn_set(vp, maxf(_dyn_floor(), _dyn_now - 0.1))
 	if got > target * 0.96:
 		_dyn_good += 1.0
 		if _dyn_good >= 12.0 and _dyn_now < 1.0:
 			_dyn_good = 0.0
 			_dyn_wait = 1.0
 			return _dyn_set(vp, minf(1.0, _dyn_now + 0.1))
+		if rush > 0 and _dyn_good >= 20.0 and _clock > _rush_from:
+			_dyn_good = 0.0
+			_dyn_wait = 1.0
+			_rush_from = _clock + 45.0
+			_set_rush(rush - 1)
+			return true
 	else:
 		_dyn_good = 0.0
 	return false
