@@ -189,7 +189,6 @@
 "裝置負載過高：%s 目前約 %d FPS。\n可以到「設定」把快速設定改成「%s」。": "The device is overloaded: %s, now about %d FPS.\nIn Settings, change the quick setting to \"%s\".",
 "流暢": "Smooth",
 "平衡": "Balanced",
-"違　建": "違　建",
 "一棟會自己長出房間的老公寓": "An old apartment block that grows rooms by itself",
 "左邊拖動：走路　右邊拖動：看　「跳」「蹲」在旁邊\n點一下「測距」拿起測距儀（再點一下收起來）對牆，數字跟建照圖不一樣就按「噴漆」；開門、神桌、信箱、對講機這些都按「互動」\n地上的紅包不要撿": "Drag on the left to walk, on the right to look. Jump and Crouch are at the sides.\nTap Measure to raise the rangefinder (tap again to lower it). If a wall does not match the plan, tap Spray. Doors, altars, mailboxes, the intercom: tap Use.\nDo not pick up the red envelope.",
 "WASD 移動　滑鼠 看　Shift 跑　Ctrl 蹲　空白鍵 跳\n按住右鍵 測距　左鍵或 Q 噴漆　E 互動　F 手電筒　Tab 建照圖\n地上的紅包不要撿": "WASD move   Mouse look   Shift run   Ctrl crouch   Space jump\nHold right button: measure   Left button or Q: spray   E use   F torch   Tab plan\nDo not pick up the red envelope.",

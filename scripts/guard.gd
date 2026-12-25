@@ -31,8 +31,13 @@ static func notice(to: Control) -> void:
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 26)
 	to.add_child(box)
-	for line in [["盜用者小心受到懲罰", 76, Color(0.78, 0.2, 0.14)], ["違建 UNPERMITTED　遊戲製作　Dylan Liao", 28, Color(0.78, 0.74, 0.66)],
-			["https://" + homes()[0] if homes().size() > 0 else "", 26, Color(0.6, 0.57, 0.5)]]:
+	var lines := [
+		["盜用者小心受到懲罰", 76, Color(0.81, 0.21, 0.13)],     # zh only
+		["違建 UNPERMITTED　遊戲製作　Dylan Liao", 28, Color(0.93, 0.9, 0.82)],     # zh only
+		["This is a copy put up without permission. The real one is here:", 24, Color(0.6, 0.57, 0.5)],
+		["https://" + homes()[0] if homes().size() > 0 else "", 28, Color(0.93, 0.9, 0.82)],
+	]
+	for line in lines:
 		var l := Label.new()
 		l.text = line[0]
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
