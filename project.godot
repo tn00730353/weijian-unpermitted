@@ -37,6 +37,12 @@ window/stretch/aspect="expand"
 window/handheld/orientation=4
 window/vsync/vsync_mode=1
 
+[weijian]
+
+; the browser version's own addresses, the first one shown to whoever meets a copy elsewhere
+; (scripts/guard.gd; the build puts the Cloudflare address in front)
+homes=PackedStringArray("tn00730353.github.io")
+
 [gui]
 
 theme/custom_font="res://fonts/WeijianSans.ttf"

@@ -5,6 +5,7 @@ extends Control
 ## the app's own copy. So its words and fonts are its own (shell/boot_*.ttf, tools/make_font.py).
 
 const Packs := preload("res://shell/packs.gd")
+const LOGO := preload("res://shell/logo.png")
 const FONTS := [preload("res://shell/boot_zh.ttf"), preload("res://shell/boot_ja.ttf"), preload("res://shell/boot_ja.ttf"), preload("res://shell/boot_ko.ttf")]
 const CODES := ["zh", "ja", "en", "ko"]
 const NAMES := ["繁體中文", "日本語", "English", "한국어"]
@@ -118,7 +119,12 @@ func _clear(page: String) -> void:
 	var th := Theme.new()
 	th.default_font = FONTS[lang]
 	theme = th
-	_text("違建", 76, Color(0.8, 0.75, 0.66))
+	var logo := TextureRect.new()
+	logo.texture = LOGO
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.custom_minimum_size = Vector2(0, 216)
+	_box.add_child(logo)
 
 func _text(t: String, sz: int, c := Color(0.86, 0.84, 0.78)) -> Label:
 	var l := Label.new()

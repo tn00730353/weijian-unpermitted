@@ -373,9 +373,9 @@ func _build_title() -> void:
 	root.add_child(title_layer)
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_CENTER)
-	_offsets(box, Vector2(-460, -300), Vector2(920, 600))
+	_offsets(box, Vector2(-460, -345), Vector2(920, 640))
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 14)
+	box.add_theme_constant_override("separation", 12)
 	title_layer.add_child(box)
 	# a door couplet on either side, and the cross banner above, as on any old flat's door
 	for side in [-1, 1]:
@@ -388,16 +388,19 @@ func _build_title() -> void:
 	var banner := FolkUI.Banner.new("五福臨門", 270, 62)     # zh only
 	banner.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(banner)
-	var t := _label(L.t("違　建"), 96, Color(0.82, 0.08, 0.06), box)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.add_theme_color_override("font_shadow_color", Color(0.3, 0.0, 0.0, 0.8))
-	t.add_theme_constant_override("shadow_offset_x", 3)
-	t.add_theme_constant_override("shadow_offset_y", 3)
-	var seal := FolkUI.Seal.new("違建查報", 70, -0.12)     # zh only
-	seal.position = Vector2(640, 10)
-	t.add_child(seal)
-	var t2 := _label("UNPERMITTED", 22, Color(0.8, 0.78, 0.72), box)
-	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# the game's own lettering (tools/logo): the two words are two blocks of flats
+	var logo := TextureRect.new()
+	logo.texture = load("res://textures/T_Logo.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	logo.custom_minimum_size = Vector2(368, 280)
+	logo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(logo)
+	var seal := FolkUI.Seal.new("違建查報", 66, -0.12)     # zh only
+	seal.position = Vector2(384, 30)
+	logo.add_child(seal)
 	var story := _label(L.t("一棟會自己長出房間的老公寓"), 24, Color(0.9, 0.88, 0.82), box)
 	story.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -445,7 +448,9 @@ var _full_btn: Button
 func _web_full_button(to: Control) -> void:
 	if not OS.has_feature("web"):
 		return
-	if not bool(JavaScriptBridge.eval("!!(document.fullscreenEnabled || document.webkitFullscreenEnabled)", true)):
+	# (asked for by name: the site's rules let no text be run as a script)
+	var page: JavaScriptObject = JavaScriptBridge.get_interface("document")
+	if page == null or not (page.fullscreenEnabled or page.webkitFullscreenEnabled):
 		return
 	_full_btn = Button.new()
 	_full_btn.text = L.t("全螢幕")

@@ -15,8 +15,10 @@ extends Node
 
 signal progress(got: int, all: int)
 
-const API := 1
-const MANIFEST := "https://github.com/tn00730353/weijian-unpermitted/releases/latest/download/packs.json"
+const API := 2                 # 2: the packs are locked, and only an engine with the key opens them
+## The finished versions have a repository of their own; until it has one, the game's.
+const MANIFESTS := ["https://github.com/tn00730353/weijian-releases/releases/latest/download/packs.json",
+	"https://github.com/tn00730353/weijian-unpermitted/releases/latest/download/packs.json"]
 const DIR := "user://packs"
 const WORKERS := 4
 const STALL_S := 12.0
@@ -106,12 +108,14 @@ func stop() -> void:
 
 ## The list of the newest packs. (seconds: how long a slow network may take)
 func look(seconds := 15.0) -> bool:
-	var url := OS.get_environment("WEIJIAN_PACKS") if OS.has_environment("WEIJIAN_PACKS") else MANIFEST
+	var from: Array = [OS.get_environment("WEIJIAN_PACKS")] if OS.has_environment("WEIJIAN_PACKS") else MANIFESTS
 	var h := HTTPRequest.new()
 	add_child(h)
 	h.timeout = seconds
 	var ok := false
-	if h.request(url) == OK:
+	for url: String in from:
+		if ok or h.request(url) != OK:
+			continue
 		var r: Array = await h.request_completed
 		if r[0] == HTTPRequest.RESULT_SUCCESS and r[1] == 200:
 			var d = JSON.parse_string((r[3] as PackedByteArray).get_string_from_utf8())

@@ -8,6 +8,7 @@ const EXT := ["png", "jpg", "jpeg", "webp", "tga", "glb", "gltf", "fbx", "obj", 
 const PARALLEL := 6
 const NEXT := "res://main.tscn"
 const L := preload("res://scripts/lang.gd")
+const Guard := preload("res://scripts/guard.gd")
 
 var _todo: Array = []
 var _busy: Array = []
@@ -19,7 +20,7 @@ var _stage := 0          # 0 reading, 1 building
 var _bar: ColorRect
 var _bar_bg: ColorRect
 var _pct: Label
-var _title: Label
+var _title: TextureRect
 var _keep: Array = []
 
 func _ready() -> void:
@@ -29,9 +30,21 @@ func _ready() -> void:
 	bg.color = Color.BLACK
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
-	_title = _label("違建", 150, Color(0.78, 0.74, 0.66))     # zh only
-	_title.offset_top = -190
-	_title.offset_bottom = 10
+	if not Guard.at_home():
+		set_process(false)
+		Guard.notice(self)
+		return
+	_title = TextureRect.new()
+	_title.texture = load("res://textures/T_Logo.png")
+	_title.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_title.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_title.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_title.set_anchors_preset(Control.PRESET_CENTER)
+	_title.offset_left = -300
+	_title.offset_right = 300
+	_title.offset_top = -350
+	_title.offset_bottom = 40
+	add_child(_title)
 	_bar_bg = ColorRect.new()
 	_bar_bg.color = Color(1, 1, 1, 0.12)
 	add_child(_bar_bg)

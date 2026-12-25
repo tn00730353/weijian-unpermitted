@@ -2,6 +2,7 @@ extends Node3D
 ## 違建 Unpermitted — entry point. Sets up input, the night, the building, the player and the HUD.
 
 const L := preload("res://scripts/lang.gd")
+const Guard := preload("res://scripts/guard.gd")
 const BuildingScript := preload("res://scripts/building.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const HudScript := preload("res://scripts/hud.gd")
@@ -68,6 +69,8 @@ func _ready() -> void:
 	_crash_check()
 	_setup_environment()
 
+	if not Guard.at_home():
+		return
 	building = BuildingScript.new()
 	building.name = "Building"
 	building.neighbourhood = true

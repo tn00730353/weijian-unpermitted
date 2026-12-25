@@ -4,10 +4,11 @@
     python3 tools/web_split.py build/web [MiB per part, default 8] [--share-pck ..]
 
 With --share-pck DIR (relative to the folder), its own index.pck is dropped and the page reads
-DIR's parts instead (the threaded and the lite build carry the same game data).
+DIR's parts instead (the threaded and the lite build carry the same game data). The parts stand in
+g/, a folder of their own, so that the site can keep a door on it (web/worker.js).
 
-index.pck and index.wasm become <name>.<hash>.gz.0, .1, ... (gzip; a plain host like GitHub Pages
-does not compress them itself) and <name>.<hash>.raw.0, ... for a browser that cannot unpack. The
+index.pck and index.wasm become g/<hash>.gz.0, .1, ... (gzip; a plain host like GitHub Pages
+does not compress them itself) and g/<hash>.raw.0, ... for a browser that cannot unpack. The
 script put into index.html ahead of Godot's own hands the engine one stream of the whole file:
 the parts come four at a time, a failed one is asked for again, and each is kept in the browser's
 own cache under its hash, so the next visit downloads nothing until the game really changes. How
@@ -65,6 +66,10 @@ JOIN = """<script>
       try {
         fresh = 1;
         var r = await plain(p.url);
+        if (r.status === 403) {      // the pass this page was given has run out: the page gives a new one
+          await plain(location.href, { cache: "no-store" });
+          r = await plain(p.url);
+        }
         if (!r.ok) throw new Error(p.url + " " + r.status);
         var out = new Uint8Array(p.size), rd = r.body.getReader();
         for (;;) {
@@ -136,6 +141,7 @@ def main():
     out = args[0]
     size = int(float(args[1]) * 1024 * 1024) if len(args) > 1 else 8 * 1024 * 1024
     files = {}
+    os.makedirs(os.path.join(out, "g"), exist_ok=True)
     if share:
         there = json.load(open(os.path.join(out, share, "parts.json"), encoding="utf-8"))
         files["index.pck"] = dict(there["index.pck"], url=share + "/" + there["index.pck"]["url"])
@@ -148,7 +154,7 @@ def main():
             continue
         data = open(p, "rb").read()
         os.remove(p)
-        url = "%s.%s" % (name, hashlib.sha256(data).hexdigest()[:10])
+        url = "g/%s" % hashlib.sha256(data).hexdigest()[:20]
         base = os.path.join(out, url)
         files[name] = {"url": url, "gz": cut(gzip.compress(data, 9, mtime=0), base, "gz", size),
                        "raw": cut(data, base, "raw", size)}

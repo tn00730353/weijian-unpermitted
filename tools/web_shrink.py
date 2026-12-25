@@ -84,7 +84,7 @@ def main():
             f.write(text)
         n += 1
     for p in imgs("hd/tex/*") + imgs("textures/*") + imgs("assets/clothes/tex/*") + imgs("textures/papers/*"):
-        shrink(p, 1500 if "/papers/" in p.replace(os.sep, "/") else 256)      # the papers are there to be read
+        shrink(p, 1500 if "/papers/" in p.replace(os.sep, "/") or "T_Logo" in p else 256)      # the papers are there to be read
         # GPU-compressed pictures go into the game twice (one kind for phones, one for computers):
         # at this size one lossy picture is a tenth of the download
         imp = p + ".import"
