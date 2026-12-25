@@ -92,18 +92,19 @@ jobs:
       - name: It opens, builds the whole house and is ready
         run: |
           G="$(ls Game.app/Contents/MacOS/*)"
-          "$G" --headless --log-file "$PWD/run.log" > /dev/null 2>&1 &
-          for i in $(seq 80); do sleep 4; grep -q "building ready" run.log 2> /dev/null && break; kill -0 $! 2> /dev/null || break; done
-          kill -9 $! 2> /dev/null || true
+          # on a terminal of its own, so that every line is written at once
+          (script -q run.log "$G" --headless > /dev/null 2>&1 < /dev/null) &
+          for i in $(seq 80); do sleep 4; grep -q "building ready" run.log 2> /dev/null && break; pgrep -f "$G" > /dev/null || break; done
+          pkill -9 -f "$G" || true
           tail -15 run.log
           grep -q "building ready" run.log
       - name: And on the screen
         continue-on-error: true
         run: |
           G="$(ls Game.app/Contents/MacOS/*)"
-          "$G" --log-file "$PWD/gfx.log" > /dev/null 2>&1 &
-          for i in 1 2 3 4 5 6; do sleep 40; screencapture -x "mac-$i.png" || true; kill -0 $! 2> /dev/null || { echo "closed by itself"; break; }; done
-          kill -9 $! 2> /dev/null || true
+          (script -q gfx.log "$G" > /dev/null 2>&1 < /dev/null) &
+          for i in 1 2 3 4 5 6; do sleep 40; screencapture -x "mac-$i.png" || true; pgrep -f "$G" > /dev/null || { echo "closed by itself"; break; }; done
+          pkill -9 -f "$G" || true
           head -30 gfx.log
       - uses: actions/upload-artifact@v4
         if: always()

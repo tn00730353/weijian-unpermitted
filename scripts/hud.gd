@@ -388,18 +388,18 @@ func _build_title() -> void:
 	var banner := FolkUI.Banner.new("五福臨門", 270, 62)     # zh only
 	banner.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(banner)
-	# the game's own lettering (tools/logo): the two words are two blocks of flats
+	# the game's own lettering (tools/logo): brush writing
 	var logo := TextureRect.new()
 	logo.texture = load("res://textures/T_Logo.png")
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	logo.custom_minimum_size = Vector2(368, 280)
+	logo.custom_minimum_size = Vector2(436, 276)
 	logo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(logo)
 	var seal := FolkUI.Seal.new("違建查報", 66, -0.12)     # zh only
-	seal.position = Vector2(384, 30)
+	seal.position = Vector2(452, 34)
 	logo.add_child(seal)
 	var story := _label(L.t("一棟會自己長出房間的老公寓"), 24, Color(0.9, 0.88, 0.82), box)
 	story.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
