@@ -21,6 +21,7 @@ var _lamp: OmniLight3D
 var _quiet := 0.0
 var _said := false
 var _t := 0.0
+var _gap := -1.0          # between two songs
 
 func _ready() -> void:
 	_pl = AudioStreamPlayer3D.new()
@@ -30,6 +31,8 @@ func _ready() -> void:
 	_pl.panning_strength = 0.55
 	_pl.attenuation_filter_cutoff_hz = 9000.0
 	add_child(_pl)
+	# (stop() does not say finished: only a song that came to its end does)
+	_pl.finished.connect(func(): _gap = 3.0)
 	_lamp = OmniLight3D.new()       # the dial lights up
 	_lamp.light_color = Color(1.0, 0.72, 0.36)
 	_lamp.light_energy = 0.35
@@ -62,7 +65,8 @@ func press(it: Dictionary) -> String:
 func _play(i: int) -> String:
 	var s: AudioStream = load("res://audio/radio/%s.ogg" % SONGS[i][0])
 	if s is AudioStreamOggVorbis:
-		(s as AudioStreamOggVorbis).loop = true
+		(s as AudioStreamOggVorbis).loop = false
+	_gap = -1.0
 	song = i
 	_t = 0.0
 	_said = false
@@ -94,11 +98,21 @@ func off() -> void:
 
 ## The insects and the street, further away while there is music.
 func _night(db: float) -> void:
-	for n in building.get_children():
-		if n is AudioStreamPlayer and (n as AudioStreamPlayer).stream == building.sounds.get("Ambience"):
-			create_tween().tween_property(n, "volume_db", db, 0.8)
+	building.night(db)
 
 func _process(dt: float) -> void:
+	if _gap > 0.0:
+		# the tape runs on for a moment, then the next song; after the blank one it clicks off
+		_gap -= dt
+		if building.finished or (building.eggs and building.eggs.ending != ""):
+			_gap = -1.0
+		elif _gap <= 0.0:
+			if song == SONGS.size() - 1:
+				building.play_at("Click", at, -4.0, 0.8)
+				off()
+			else:
+				_play((song + 1) % (SONGS.size() - 1))
+		return
 	if not _pl.playing:
 		# an ending has silenced the house: stay off
 		_quiet += dt

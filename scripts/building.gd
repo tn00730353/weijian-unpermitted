@@ -894,54 +894,111 @@ func tube(x: float, y: float, z: float, chaos: float, along_y: bool = true, ener
 	if not mobile:
 		sound3d("Fluorescent", G(x, y, z), -22.0, 6.0)
 
-func sound3d(key: String, pos: Vector3, db: float, max_d: float, parent: Node3D = null) -> AudioStreamPlayer3D:
+const Bed := preload("res://scripts/bed.gd")
+## How long a sound that was recorded to go on (a breath, whispering, chanting) is heard when it
+## is played once: a stretch from somewhere in it, faded in and out.
+const ONCE := {"Breath": 3.0, "Whisper": 3.4, "Chant": 19.0, "Drip": 1.6, "Wind": 6.0, "TVStatic": 1.2}
+## Music and machines keep their pitch; everything else is never quite the same twice.
+const STEADY := ["Garbage", "Suona", "Phone", "Chant", "Song"]
+var variants := {}          # key -> [streams], for the sounds there are several recordings of
+var _last_take := {}
+
+func _loops(st: AudioStream) -> bool:
+	return st is AudioStreamWAV and (st as AudioStreamWAV).loop_mode != AudioStreamWAV.LOOP_DISABLED
+
+## A sound that stays where it is and goes on (scripts/bed.gd).
+func sound3d(key: String, pos: Vector3, db: float, max_d: float, parent: Node3D = null) -> Node3D:
 	if not sounds.has(key):
 		return null
 	var p := AudioStreamPlayer3D.new()
 	p.bus = "SFX"
 	p.stream = sounds[key]
-	p.volume_db = db
 	p.max_distance = max_d
 	p.unit_size = max_d * 0.25
 	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	p.position = pos
-	p.autoplay = true
-	(parent if parent else self).add_child(p)
-	return p
+	var bed := Bed.new()
+	bed.name = "Bed" + key
+	bed.position = pos
+	if key in ["Fluorescent", "FanHum", "Pump"]:
+		bed.drift = 0.003
+	bed.start(p, db)
+	(parent if parent else self).add_child(bed)
+	return bed
+
+## Another recording of the same thing than last time, when there are several.
+func _take(key: String) -> AudioStream:
+	if not variants.has(key):
+		return sounds[key]
+	var all: Array = variants[key]
+	var i := randi() % all.size()
+	if i == int(_last_take.get(key, -1)):
+		i = (i + 1 + randi() % (all.size() - 1)) % all.size()
+	_last_take[key] = i
+	return all[i]
+
+func _play_once(p: Node, key: String, db: float, pitch: float) -> void:
+	p.bus = "SFX"
+	p.stream = _take(key)
+	p.volume_db = db
+	p.pitch_scale = pitch if key in STEADY else pitch * randf_range(0.97, 1.03)
+	add_child(p)
+	p.finished.connect(p.queue_free)
+	if not _loops(p.stream):
+		p.play()
+		return
+	# it would never end: a stretch of it
+	p.volume_db = -50.0
+	p.play(_loud_spot(key, p.stream, ONCE.get(key, 3.0)))
+	var tw := p.create_tween()
+	tw.tween_property(p, "volume_db", db, 0.06 if key == "Drip" else 0.22)
+	tw.tween_interval(ONCE.get(key, 3.0))
+	tw.tween_property(p, "volume_db", -50.0, 1.4)
+	tw.tween_callback(p.queue_free)
+
+var _loud := {}
+
+## Where to come in: one of the places in the recording where something is to be heard.
+func _loud_spot(key: String, st: AudioStreamWAV, secs: float) -> float:
+	if not _loud.has(key):
+		var at := []
+		if st.format == AudioStreamWAV.FORMAT_16_BITS and not st.stereo:
+			var d := st.data
+			var step := int(st.mix_rate * 0.25)
+			var lv := PackedFloat32Array()
+			for i in range(0, int(d.size() / 2.0) - step, step):
+				var e := 0.0
+				for k in range(0, step, 48):
+					e += absf(d.decode_s16((i + k) * 2))
+				lv.append(e)
+			var top := 0.0
+			for v in lv:
+				top = maxf(top, v)
+			for i in lv.size():
+				if lv[i] > top * 0.4 and i * 0.25 + minf(secs, 2.0) < st.get_length():
+					at.append(maxf(0.0, i * 0.25 - 0.1))
+		_loud[key] = at
+	var a: Array = _loud[key]
+	return 0.0 if a.is_empty() else a[randi() % a.size()]
 
 func play_at(key: String, pos: Vector3, db: float = 0.0, pitch: float = 1.0) -> void:
 	if not sounds.has(key):
 		return
 	var p := AudioStreamPlayer3D.new()
-	p.bus = "SFX"
-	p.stream = sounds[key]
-	p.volume_db = db
-	p.pitch_scale = pitch
 	p.max_distance = 40.0
 	p.unit_size = 6.0
 	p.position = pos
-	add_child(p)
-	p.play()
-	p.finished.connect(p.queue_free)
+	_play_once(p, key, db, pitch)
 
 func play_2d(key: String, db: float = 0.0, pitch: float = 1.0) -> void:
-	if not sounds.has(key):
-		return
-	var p := AudioStreamPlayer.new()
-	p.bus = "SFX"
-	p.stream = sounds[key]
-	p.volume_db = db
-	p.pitch_scale = pitch
-	add_child(p)
-	p.play()
-	p.finished.connect(p.queue_free)
+	if sounds.has(key):
+		_play_once(AudioStreamPlayer.new(), key, db, pitch)
 
 const Scooter := preload("res://scripts/scooter.gd")
 
 const SOUND_KEYS := ["Ambience", "Fluorescent", "Heartbeat", "Footstep", "Spray", "Collapse", "Stinger", "Whisper", "Gate",
 	"Click", "Creak", "Garbage", "Drip", "FanHum", "TVStatic", "Mahjong", "Tiles", "Pump", "Wind", "Scooter", "Dog", "Knock",
 	"Knock2", "DoorSlam", "Thud", "Debris1", "Debris2", "Debris3", "Footsteps_Run", "Scream", "Breath", "PowerDown", "Phone", "Chant", "Suona", "Paper", "WoodDrop",
-	"DoorOpen", "DoorClose", "Howl", "Muyu", "Bell", "Firecracker", "Burning", "Flush", "Sewing", "TinRattle", "HollowKnock",
+	"DoorOpen", "DoorClose", "Howl", "Muyu", "Bell", "Firecracker", "Burning", "Flush", "Sewing", "TinRattle", "HollowKnock", "Drop", "Squelch",
 	"Step_Concrete_0", "Step_Concrete_1", "Step_Concrete_2", "Step_Concrete_3", "Step_Concrete_4",
 	"Step_Wood_0", "Step_Wood_1", "Step_Wood_2", "Step_Wood_3", "Step_Wood_4"]
 ## When a recorded sound couldn't be fetched, which synthesised one stands in.
@@ -961,6 +1018,14 @@ func _load_sounds() -> void:
 			real_sounds += 1
 		elif ResourceLoader.exists(synth):
 			sounds[n] = load(synth)
+		# more recordings of the same thing: S_Dog_1, S_Dog_2 ...
+		var more := []
+		for i in range(1, 6):
+			var f: String = (real if ResourceLoader.exists(real) else synth).replace(".wav", "_%d.wav" % i)
+			if ResourceLoader.exists(f):
+				more.append(load(f))
+		if not more.is_empty() and sounds.has(n):
+			variants[n] = [sounds[n]] + more
 	for n in SOUND_FALLBACK:
 		var alt: String = SOUND_FALLBACK[n]
 		if not sounds.has(n) and alt != "" and sounds.has(alt):
@@ -983,7 +1048,13 @@ func step_key(pos: Vector3) -> String:
 		n = step_variants[kind]
 	if n == 0:
 		return "Footstep"
-	return "Step_%s_%d" % [kind, rng.randi() % n]
+	var i := rng.randi() % n
+	if n > 1 and i == _last_step:
+		i = (i + 1 + rng.randi() % (n - 1)) % n
+	_last_step = i
+	return "Step_%s_%d" % [kind, i]
+
+var _last_step := -1
 
 ## 喇叭鎖: the round cylinder knob lock every 1970s flat door has, rose and knob turned on a lathe,
 ## a keyhole in the outside knob; old brass or tarnished chrome. A deadbolt above it on most doors.
@@ -1210,9 +1281,16 @@ func sound_2d_loop(key: String, db: float) -> void:
 	var p := AudioStreamPlayer.new()
 	p.bus = "SFX"
 	p.stream = sounds[key]
-	p.volume_db = db
-	p.autoplay = true
-	add_child(p)
+	var bed := Bed.new()
+	bed.name = "Bed" + key
+	bed.start(p, db)
+	add_child(bed)
+
+## The night outside, nearer or further away.
+func night(db: float, secs: float = 0.8) -> void:
+	var bed := get_node_or_null("BedAmbience")
+	if bed:
+		create_tween().tween_property(bed, "level", db, secs)
 
 # ---------------- street ----------------
 
@@ -4253,6 +4331,8 @@ func _update_near_shadows(at: Vector3) -> void:
 				var att: float = l.get_meta("att_full", 1.2)
 				l.omni_attenuation = att if want else maxf(att, 1.8)
 
+var _amb_last := ""
+
 ## Now and then: a scooter down 永泰街, a dog streets away, a knock from inside the wall.
 func _ambient_events(dt: float) -> void:
 	if player == null or finished:
@@ -4275,6 +4355,10 @@ func _ambient_events(dt: float) -> void:
 	var folk := clampf(0.15 + cleared_count * 0.09, 0.0, 0.7)
 	if rng.randf() < folk and _folk_event(pp, f):
 		return
+	# never the same twice running
+	if (r < 0.45 and _amb_last == "Scooter") or (r >= 0.45 and r < 0.75 and _amb_last == "Dog"):
+		r = rng.randf_range(0.45, 0.75) if _amb_last == "Scooter" else rng.randf_range(0.0, 0.45)
+	_amb_last = "Scooter" if r < 0.45 else ("Dog" if r < 0.75 else "Knock")
 	if r < 0.45:
 		play_at("Scooter", G(-560, rng.randf_range(-900, 900), 90), -4.0, rng.randf_range(0.9, 1.12))
 	elif r < 0.75:

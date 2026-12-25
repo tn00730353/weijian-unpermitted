@@ -301,7 +301,7 @@ func _language_rows() -> void:
 		b.set_meta("voice", c)
 		b.pressed.connect(_pick_voice.bind(c))
 		_voice_btns.append(b)
-	_voice_note = _note("原音：旁白和主任說國語，住戶說台語。選別的語言，旁白、主任和無線電會換成那個語言的配音；住戶在每個語言都說台語，看字幕就好。")
+	_voice_note = _note("原音：旁白和主任說國語，住戶說台語。選別的語言，整棟樓的人都會換成那個語言的配音，連住戶和新娘也是。")
 	_show_voice()
 
 func _pick_button(t: String, h: HBoxContainer) -> Button:

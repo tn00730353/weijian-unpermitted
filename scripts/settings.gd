@@ -176,8 +176,9 @@ static func ensure_buses() -> void:
 			AudioServer.add_bus_effect(i, ds)
 		elif pair[0] == "Ghost":
 			var rv := AudioEffectReverb.new()
+			# (the voices bring their own dark with them: tools/haunt.py)
 			rv.room_size = 0.6
-			rv.wet = 0.35
+			rv.wet = 0.18
 			rv.dry = 0.8
 			AudioServer.add_bus_effect(i, rv)
 

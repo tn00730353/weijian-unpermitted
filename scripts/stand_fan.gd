@@ -173,7 +173,7 @@ func _process(dt: float) -> void:
 		var lv := clampf(_spin / 26.0, 0.0, 1.0)
 		if lv > 0.04 and d < 9.0:
 			if not _hum.playing:
-				_hum.play()
+				_hum.play(randf() * _hum.stream.get_length() * 0.95)
 			_hum.volume_db = lerpf(-34.0, -13.0, lv)
 			_hum.pitch_scale = lerpf(0.6, 1.0, lv)
 		elif _hum.playing:

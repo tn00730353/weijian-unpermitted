@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""The dubbed voices: the narrator, the supervisor and the radio in 日本語, English and 한국어.
+"""The dubbed voices: everyone in the house in 日本語, English and 한국어.
 
 Same Fish Audio voices as the original (dialogue/lines.json, "fish"), speaking the translation in
-lang/<language>.json. The residents keep their 台語 in every language, so they are not in here.
+lang/<language>.json. A resident, the bride and the woman at the intercom have no library voice:
+their own 台語 lines (voice_fish/) are the sample, so each is the same person in every language.
+How a line is played comes from dialogue/acting.json, and what lies under it from tools/haunt.py.
 The takes go to voice_<language>/<line id>.ogg and are committed; the game picks them up there.
 A speech recogniser that knows the three languages (SenseVoice) listens to each take: the one it
 understands best is kept, and a take in the wrong language is made again.
 
     SENSE_VOICE_DIR=... python3 tools/fish_dub.py ja|en|ko [line ids]
 Lines that already have a file are left alone unless they are named."""
+import io
 import json
 import os
 import re
@@ -20,6 +23,7 @@ import numpy as np
 import soundfile as sf
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import acting  # noqa: E402
 import fish_voices as fv  # noqa: E402
 import make_voices as mv  # noqa: E402
 
@@ -76,13 +80,50 @@ def wrong(text, got, lang):
     return mv._edits(a, b) / max(1, len(a))
 
 
+def own_voice(line, data):
+    """Up to about ten seconds of the same person speaking 台語, the longest lines first."""
+    who = (line["speaker"], line["fish"]["name"])
+    same = [l for l in data["lines"] if l.get("lang") == "nan" and (l["speaker"], l["fish"]["name"]) == who]
+    clips = [(sf.read(os.path.join(fv.OUT, l["id"] + ".wav"), dtype="float32")[0], l["poj"]) for l in same]
+    clips.sort(key=lambda c: -c[0].size)
+    refs, got = [], 0.0
+    for x, poj in clips:
+        if refs and got + x.size / mv.RATE > 10.0:
+            break
+        f = io.BytesIO()
+        sf.write(f, x, mv.RATE, format="WAV", subtype="PCM_16")
+        refs.append({"audio": f.getvalue(), "text": poj})
+        got += x.size / mv.RATE
+    return {"refs": refs}
+
+
+def clear(x, line, text, lang):
+    """The take with what lies under it (tools/haunt.py), as much of it as leaves the words clear."""
+    x = mv.finish(x)
+    if not acting.layer(line):
+        return x
+    bare = wrong(text, hear(x, lang)[1], lang)
+    best = None
+    for much in (1.0, 0.75, 0.5, 0.3):
+        y = mv.haunted(x, line, much)
+        l, got = hear(y, lang)
+        # (somebody saying the end of it again is not a word misheard)
+        err = min(wrong(text, got, lang), wrong(text, got[: len(got) * 3 // 4], lang) if acting.layer(line) in ("answer", "echo") else 9.0) + (1.0 if l != lang else 0.0)
+        if best is None or err < best[1] - 0.02:
+            best = (y, err)
+        if err <= bare + 0.12:
+            break
+    return best[0]
+
+
 def make(line, lang, voice, words, out):
     text = words[line["text"]].replace("\n", " ")
     for a, b in SAY[lang].items():
         text = text.replace(a, b)
+    played = acting.directed(text, line["id"])
     best = None
     for take in range(5):
-        x = mv.trim(fv.tts(text, voice), mv.RATE, 0.12)
+        x = mv.trim(fv.tts(played, voice), mv.RATE, 0.12)
         if x.size < mv.RATE * 0.3:
             continue
         l, got = hear(x, lang)
@@ -96,8 +137,11 @@ def make(line, lang, voice, words, out):
             break
     if best is None:
         return line["id"], 9.0, "no audio", text
-    sf.write(os.path.join(out, line["id"] + ".ogg"), mv.finish(best[0]), mv.RATE, format="OGG", subtype="VORBIS")
-    return line["id"], best[1], best[2], text
+    if os.environ.get("DRY_DIR"):        # the bare take, to lay other things under it without asking again
+        os.makedirs(os.path.join(os.environ["DRY_DIR"], lang), exist_ok=True)
+        sf.write(os.path.join(os.environ["DRY_DIR"], lang, line["id"] + ".wav"), mv.finish(best[0]), mv.RATE, subtype="PCM_16")
+    sf.write(os.path.join(out, line["id"] + ".ogg"), clear(best[0], line, text, lang), mv.RATE, format="OGG", subtype="VORBIS")
+    return line["id"], best[1], best[2], played
 
 
 def main():
@@ -108,8 +152,8 @@ def main():
     os.makedirs(out, exist_ok=True)
     jobs = []
     for line in data["lines"]:
-        voice = line.get("fish") or data["speakers"].get(line["speaker"], {}).get("fish")
-        if line.get("lang") == "nan" or line["speaker"] not in ("旁白", "主任", "無線電") or not voice:
+        voice = own_voice(line, data) if line.get("lang") == "nan" else line.get("fish") or data["speakers"].get(line["speaker"], {}).get("fish")
+        if not voice:
             continue
         if line["id"] in pick or not pick and not os.path.exists(os.path.join(out, line["id"] + ".ogg")):
             jobs.append((line, voice))

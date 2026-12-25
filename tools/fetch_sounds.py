@@ -44,25 +44,28 @@ BSB_SLOTS = {
     "Debris2": (["1108", "1776", "1771"], False, 2.0, -14, 0.0),
     "Debris3": (["1643", "1644", "1645"], False, 2.0, -16, 0.0),
     "Collapse": (["1634", "1022"], False, 7.0, -10, 0.0),
-    "Drip": (["1384", "1386", "1385"], True, 14.0, -24, 1.0),
-    "Wind": (["1714", "1716", "0155"], True, 30.0, -22, 5.0),
+    "Drip": (["1384", "1386", "1385"], True, 40.0, -24, 1.0),
+    "Wind": (["1714", "1716", "0155"], True, 60.0, -22, 5.0),
     "Heartbeat": (["1929", "1930", "0770"], True, 8.0, -14, 2.0),
-    "FanHum": (["0078", "0079", "0032"], True, 9.0, -26, 0.5),
-    "Pump": (["0710", "1233"], True, 12.0, -24, 1.0),
-    "Fluorescent": (["2118", "2119", "2120"], True, 9.0, -28, 0.5),
+    "FanHum": (["0078", "0079", "0032"], True, 24.0, -26, 0.5),
+    "Pump": (["0710", "1233"], True, 30.0, -24, 1.0),
+    "Fluorescent": (["2118", "2119", "2120"], True, 20.0, -28, 0.5),
     "PowerDown": (["1092", "3061"], False, 3.0, -14, 0.0),
-    "TVStatic": (["0310", "2512", "0312"], True, 6.0, -24, 0.5),
+    "TVStatic": (["0310", "2512", "0312"], True, 20.0, -24, 0.5),
     "Phone": (["0063", "0250", "0253"], False, 10.0, -16, 0.0),
     "Paper": (["1251", "0785", "1250"], False, 3.0, -18, 2.0),
-    "Breath": (["2195", "1103"], True, 10.0, -20, 3.0),
+    "Breath": (["2195", "1103"], True, 30.0, -20, 3.0),
     "Scooter": (["0533"], False, 6.0, -16, 0.0),
     "Dog": (["2954", "0288", "2955"], False, 6.0, -18, 0.0),
-    "Ambience": (["0680+1470", "0680", "2722"], True, 40.0, -30, 10.0),   # a night street, insects close by
+    "Ambience": (["0680+1470", "0680", "2722"], True, 90.0, -30, 10.0),   # a night street, insects close by
     "Footsteps_Run": (["1318", "1319"], False, 6.0, -16, 3.0),
     "Spray": (["1486"], False, 3.0, -16, 0.0),
     "Burning": (["0030", "2857", "2855"], False, 10.0, -24, 5.0),   # 燒金紙 in a bucket
     "Bell": (["0292", "0294", "0293"], False, 6.0, -16, 0.0),        # 帝鐘: BigSoundBank "Small Bell"
 }
+# More recordings of a sound that is heard again and again: S_Dog_1, S_Dog_2 ... The game takes turns.
+BSB_MORE = {"Dog": ["0288", "2955"], "Creak": ["0302", "3205"], "Knock": ["0320"], "WoodDrop": ["1590"],
+            "Thud": ["2453", "2454"], "Paper": ["0785", "1250"]}
 # BigSoundBank recordings cut into single footsteps: kind -> (ids, how many steps, loudness)
 STEP_SOURCES = {
     "Concrete": (["0514", "0606"], 5, -20),   # shoe on concrete, shoe on a stone staircase
@@ -73,17 +76,17 @@ STEP_SOURCES = {
 # A file shorter than MIN_S[slot] after trimming is passed over (a spoken word, not the sound).
 # Commons wins over BigSoundBank for these when it has something.
 COMMONS_SLOTS = {
-    "Mahjong": (["mahjong", "mahjong tiles", "麻將", "majiang"], ["mahjong", "majiang", "mah-jong", "麻將", "麻雀"], 14, True, -22, False),
+    "Mahjong": (["mahjong", "mahjong tiles", "麻將", "majiang"], ["mahjong", "majiang", "mah-jong", "麻將", "麻雀"], 45, True, -22, False),
     "Tiles": (["mahjong tiles shuffling", "mahjong", "麻將"], ["mahjong", "majiang", "mah-jong", "麻將", "麻雀"], 2.5, False, -18, False),
     "Suona": (["suona", "嗩吶", "suona horn", "chinese funeral procession", "chinese wedding procession"],
               ["suona", "sona", "嗩吶", "唢呐", "funeral", "wedding", "procession"], 12, False, -16, False),
     "Chant": (["heart sutra mandarin", "般若心经", "sutra chanting", "buddhist chanting", "念經"],
-              ["sutra", "心经", "心經", "經", "chant", "buddhist"], 30, True, -20, False),
+              ["sutra", "心经", "心經", "經", "chant", "buddhist"], 70, True, -20, False),
     "Stinger": (["temple bell", "bonsho", "buddhist bell", "gong strike", "chinese gong"],
                 ["bell", "bonsho", "gong", "鐘", "鑼"], 6, False, -10, False),
     "Garbage": (["垃圾車", "taiwan garbage truck", "garbage truck music", "Für Elise", "Fur Elise piano"],
-                ["垃圾", "garbage", "elise", "für", "fur elise"], 24, False, -16, True),
-    "Whisper": (["whispering", "whisper"], ["whisper"], 10, True, -20, False),
+                ["垃圾", "garbage", "elise", "für", "fur elise"], 32, False, -16, True),
+    "Whisper": (["whispering", "whisper"], ["whisper"], 30, True, -20, False),
     "Scream": (["woman scream", "scream"], ["scream", "shriek"], 4, False, -10, False),
     "Spray": (["spray can", "aerosol spray", "spray paint"], ["spray", "aerosol"], 3, False, -16, False),
     # Taiwanese folk sounds for the dark: dogs howling at night (狗吠螺), a wooden fish
@@ -114,10 +117,10 @@ COMMONS_REJECT = re.compile(r" - \d\d - |\bsong\b|\balbum\b|remix|feat\.|paint i
 # BigSoundBank stands in when Commons has nothing for these
 BSB_BACKUP = {"Stinger": (["0830", "0135"], False, 6.0, -10, 0.0),
               # mahjong: dice on a wooden table is the same clatter of hard tiles on wood
-              "Mahjong": (["0582+0583+0581"], True, 14.0, -22, 2.0),
+              "Mahjong": (["0582+0583+0581"], True, 45.0, -22, 2.0),
               "Tiles": (["0582", "0581"], False, 2.5, -18, 0.0),
               "Howl": (["2450", "2451"], False, 3.0, -16, 0.0),
-              "Whisper": (["3255", "3256"], True, 10.0, -20, 2.0),
+              "Whisper": (["3255", "3256"], True, 30.0, -20, 2.0),
               "Muyu": (["1970", "1588"], False, 4.0, -16, 0.0),
               "Bell": (["0292", "0294", "0293"], False, 6.0, -16, 0.0),   # "Small Bell": a brass hand bell, as 帝鐘
               "Burning": (["0030", "2857"], False, 10.0, -24, 5.0),
@@ -128,7 +131,7 @@ OK_LICENCES = ("cc0", "public domain", "pd", "cc by", "cc-by", "attribution")
 GAME_SOUNDS = ["Ambience", "Fluorescent", "Heartbeat", "Footstep", "Spray", "Collapse", "Stinger", "Whisper", "Gate",
     "Click", "Creak", "Garbage", "Drip", "FanHum", "TVStatic", "Mahjong", "Tiles", "Pump", "Wind", "Scooter", "Dog", "Knock",
     "Knock2", "DoorSlam", "DoorOpen", "DoorClose", "Thud", "Debris1", "Debris2", "Debris3", "Footsteps_Run", "Scream", "Breath",
-    "PowerDown", "Phone", "Chant", "Suona", "Paper", "WoodDrop", "Howl", "Muyu", "Bell", "Firecracker", "Burning"] + \
+    "PowerDown", "Phone", "Chant", "Suona", "Paper", "WoodDrop", "Howl", "Muyu", "Bell", "Firecracker", "Burning", "Drop"] + \
     ["Step_%s_%d" % (k, i) for k in ("Concrete", "Wood") for i in range(5)]
 
 
@@ -142,20 +145,82 @@ def ffmpeg_to_wav(src_bytes, ext, dst, keep_s, loop, loud, start=0.0, speaker=Fa
     with tempfile.TemporaryDirectory() as td:
         src = os.path.join(td, "in" + ext)
         open(src, "wb").write(src_bytes)
-        # trim, mono, 44.1k, loudness-match, short fades so cuts never click
-        fade_in = 0.4 if loop else 0.005
-        fade_out = 0.6 if loop else 0.08
-        af = "loudnorm=I=%d:TP=-1.5:LRA=11,afade=t=in:d=%.3f,areverse,afade=t=in:d=%.3f,areverse" % (loud, fade_in, fade_out)
+        # the stretch we keep, mono, 44.1k, loudness-matched. The cut is made on the way in: made on
+        # the way out, the fade-out would fall after it and the sound would end as if by a switch.
+        af = "loudnorm=I=%d:TP=-1.5:LRA=11" % loud
         if speaker:   # heard from a truck's loudspeaker down the street
             af = "highpass=f=350,lowpass=f=3800,acompressor=threshold=-18dB:ratio=4," + af
         cmd = ["ffmpeg", "-loglevel", "error", "-y"]
         if start > 0:
             cmd += ["-ss", "%.2f" % start]
-        cmd += ["-i", src, "-t", str(keep_s), "-ac", "1", "-ar", "44100", "-af", af, "-c:a", "pcm_s16le", dst]
+        raw = os.path.join(td, "out.f32")
+        cmd += ["-t", str(keep_s), "-i", src, "-ac", "1", "-ar", "44100", "-af", af, "-f", "f32le", raw]
         subprocess.run(cmd, check=True)
+        import numpy as np
+        x = np.fromfile(raw, dtype=np.float32)
+        if loop:
+            y = seamless(x)
+            print("    %s: %.1f s, level at the join %+.1f dB against the rest" % (os.path.basename(dst), len(y) / 44100, seam(y)))
+        else:
+            y = x.copy()
+            fi = min(len(y), int(0.005 * 44100))
+            # as long a goodbye as the sound can bear: a tune or a rumble cut short is heard at once
+            fo = int(min(3.0, max(0.08, len(y) / 44100 * 0.22)) * 44100)
+            y[:fi] *= np.linspace(0, 1, fi, dtype=np.float32)
+            y[-fo:] *= np.cos(np.linspace(0, np.pi / 2, fo, dtype=np.float32)) ** 2
+        write_wav(dst, y)
     if os.path.getsize(dst) < 4000:
         os.remove(dst)
         raise ValueError("too short after conversion")
+
+
+def write_wav(dst, y):
+    import wave
+    import numpy as np
+    with wave.open(dst, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(44100)
+        w.writeframes((np.clip(y, -1.0, 1.0) * 32767).astype("<i2").tobytes())
+
+
+def seamless(x, sr=44100, cross=2.5):
+    """A loop nobody hears going round: silence at the ends taken off, the end laid over the
+    beginning where the two fit best, and blended by how alike they are, so that neither a hum
+    nor a noise dips or swells at the join."""
+    import numpy as np
+    hop = sr // 20
+    n = len(x) // hop
+    e = np.sqrt(np.mean(x[: n * hop].reshape(n, hop) ** 2, axis=1) + 1e-12)
+    ok = np.where(e > np.median(e) * 0.25)[0]
+    if len(ok) and (ok[-1] + 1 - ok[0]) * hop > sr * 3:
+        x = x[ok[0] * hop: (ok[-1] + 1) * hop]
+    c = int(min(cross, len(x) / sr / 4) * sr)
+    head = x[:c]
+    # slide the end by up to 40 ms to line up a hum's waves
+    best, at = -2.0, 0
+    k = min(c, sr // 2)
+    h = head[:k] - head[:k].mean()
+    for d in range(0, int(0.04 * sr), 4):
+        t = x[len(x) - c - d: len(x) - c - d + k]
+        t = t - t.mean()
+        q = float(np.dot(h, t) / (np.linalg.norm(h) * np.linalg.norm(t) + 1e-9))
+        if q > best:
+            best, at = q, d
+    tail = x[len(x) - c - at: len(x) - at]
+    r = max(0.0, best)
+    w = np.linspace(0.0, 1.0, c, dtype=np.float32)
+    mix = (head * w + tail * (1 - w)) / np.sqrt(w * w + (1 - w) ** 2 + 2 * r * w * (1 - w))
+    return np.concatenate([mix, x[c: len(x) - c - at]])
+
+
+def seam(y, sr=44100):
+    """How the level where the loop joins (0.3 s each side) compares with the quieter stretches of it."""
+    import numpy as np
+    k = int(0.3 * sr)
+    db = lambda a: 20 * np.log10(np.sqrt(np.mean(np.asarray(a, dtype=np.float64) ** 2)) + 1e-6)
+    parts = [db(y[i: i + k]) for i in range(0, len(y) - k, k)]
+    return min(db(y[:k]), db(y[-k:])) - float(np.percentile(parts, 20))
 
 
 # one-shots that must be a single clean event: loudnorm's dynamic mode, on a short clip, keeps
@@ -210,7 +275,7 @@ def oneshot_to_wav(src_bytes, ext, dst, keep_s, loud, start=0.0, last_hit=False)
         y.astype(np.float32).tofile(raw)
         gain = 10 ** ((loud + 12.0) / 20.0) / max(float(np.abs(y).max()), 1e-6)   # sample peak at loud + 12 dBFS
         af = ("highpass=f=40,afftdn=nf=-50:tn=1,volume=%.4f,alimiter=limit=0.89,"
-              "afade=t=in:d=0.004,areverse,afade=t=in:d=0.12,areverse" % gain)
+              "afade=t=in:d=0.004,areverse,afade=t=in:d=0.12:curve=hsin,areverse" % gain)
         subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "f32le", "-ar", str(sr), "-ac", "1", "-i", raw,
                         "-af", af, "-ar", str(sr), "-c:a", "pcm_s16le", dst], check=True)
     print("    %s: event %.2f s of %.2f s" % (os.path.basename(dst), len(y) / sr, len(x) / sr))
@@ -223,6 +288,53 @@ def write_import(path, loop):
         "force/8_bit=false\nforce/mono=false\nforce/max_rate=false\nforce/max_rate_hz=44100\n"
         "edit/trim=false\nedit/normalize=false\nedit/loop_mode=%d\nedit/loop_begin=0\nedit/loop_end=-1\n"
         "compress/mode=0\n" % (rel, 2 if loop else 0))
+
+
+def more(credits, index):
+    for slot, ids in BSB_MORE.items():
+        base = BSB_SLOTS[slot]
+        k = 0
+        for sid in ids:
+            if index.get(slot, {}).get("src", "").endswith(":" + sid):
+                continue
+            if bsb_slot("%s_%d" % (slot, k + 1), ([sid],) + tuple(base[1:]), credits, index):
+                k += 1
+
+
+def drops(credits, index):
+    """Single drops of water, cut from the dripping tap."""
+    import numpy as np
+    sr = 44100
+    k = 0
+    for sid in BSB_SLOTS["Drip"][0]:
+        try:
+            x = decode(*bsb_fetch(sid))
+        except Exception as e:
+            print("  ! drops <- bsb %s: %s" % (sid, e))
+            continue
+        on = onsets(x, sr)
+        cuts = []
+        for i, o in enumerate(on):
+            a = max(0, o - int(0.01 * sr))
+            b = min(len(x), a + int(0.9 * sr), (on[i + 1] - int(0.02 * sr)) if i + 1 < len(on) else len(x))
+            if b - a > int(0.18 * sr):
+                cuts.append(x[a:b].copy())
+        cuts.sort(key=lambda c: -float(np.abs(c).max()))
+        for c in cuts[: 4 - k]:
+            fo = len(c) // 2
+            c[-fo:] *= np.linspace(1, 0, fo, dtype=np.float32) ** 2
+            c[: int(0.002 * sr)] *= np.linspace(0, 1, int(0.002 * sr), dtype=np.float32)
+            name = "Drop" if k == 0 else "Drop_%d" % k
+            dst = os.path.join(OUT, "S_%s.wav" % name)
+            write_wav(dst, c / max(1e-6, float(np.abs(c).max())) * 0.6)
+            write_import(dst, False)
+            index[name] = {"src": "bigsoundbank:%s" % sid, "loop": False, "licence": "CC0"}
+            k += 1
+        if cuts:
+            credits.append("S_Drop*: single drops cut from BigSoundBank sound %s, Joseph Sardin, CC0, https://bigsoundbank.com/sound-%s.html" % (sid, sid))
+        if k >= 4:
+            break
+    print("  + %d single drops" % k)
 
 
 _bsb_cache = {}
@@ -266,7 +378,7 @@ def bsb_slot(slot, spec, credits, index):
         try:
             data, ext = bsb_mix(sid.split("+")) if "+" in sid else bsb_fetch(sid)
             dst = os.path.join(OUT, "S_%s.wav" % slot)
-            if slot in ONESHOT and not loop:
+            if slot.split("_")[0] in ONESHOT and not loop:
                 oneshot_to_wav(data, ext, dst, keep, loud, start, slot in LAST_HIT)
             else:
                 ffmpeg_to_wav(data, ext, dst, keep, loop, loud, start)
@@ -356,7 +468,7 @@ def steps(credits, index):
                 # level by the peak.
                 subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "f32le", "-ar", str(sr), "-ac", "1", "-i", raw,
                                 "-af", "highpass=f=55,lowpass=f=9000,afftdn=nf=-45:tn=1,agate=threshold=0.02:ratio=6:attack=2:release=90,"
-                                "volume=%.1fdB,alimiter=limit=0.7" % (loud + 26), "-ar", str(sr), "-c:a", "pcm_s16le", dst], check=True)
+                                "volume=%.1fdB,alimiter=limit=0.7,areverse,afade=t=in:d=0.11:curve=hsin,areverse" % (loud + 26), "-ar", str(sr), "-c:a", "pcm_s16le", dst], check=True)
             write_import(dst, False)
             index["Step_%s_%d" % (kind, i)] = {"src": "bigsoundbank:%s" % sid, "loop": False, "licence": "CC0"}
             if i == 0 and kind == "Concrete":
@@ -466,6 +578,7 @@ def main():
         if slot not in COMMONS_SLOTS and not bsb_slot(slot, spec, credits, index):
             print("  - %s: nothing fetched" % slot)
     steps(credits, index)
+    drops(credits, index)
     print("Wikimedia Commons:")
     used = set()
     for slot, spec in COMMONS_SLOTS.items():
@@ -475,6 +588,7 @@ def main():
         if backup and bsb_slot(slot, backup, credits, index):
             continue
         print("  - %s: nothing fetched" % slot)
+    more(credits, index)
     open(os.path.join(OUT, "credits.txt"), "w").write(
         "Recorded sound effects in 違建 UNPERMITTED\n\n" + "\n".join(credits) + "\n")
     json.dump(index, open(os.path.join(OUT, "index.json"), "w"), ensure_ascii=False, indent=1)

@@ -18,7 +18,12 @@ var _near_cd := 20.0
 var _cleared_seen := 0
 var _radio: AudioStreamPlayer
 var _ghost: AudioStreamPlayer3D
-var _ghost2d: AudioStreamPlayer
+var _ghost2d: AudioStreamPlayer3D   # at your ear, when nobody is to be seen
+var _ear := 0.0
+var _ear_to := 0.0
+var _air: AudioStreamPlayer        # the open channel under a voice on the radio
+var _air_t := 0.0
+var _air_gust := 0.0
 
 func _ready() -> void:
 	var f := FileAccess.open("res://dialogue/lines.json", FileAccess.READ)
@@ -35,8 +40,13 @@ func _ready() -> void:
 	_radio = AudioStreamPlayer.new()
 	_radio.bus = "Radio"
 	add_child(_radio)
-	_ghost2d = AudioStreamPlayer.new()
+	_air = AudioStreamPlayer.new()
+	_air.bus = "Radio"
+	add_child(_air)
+	_ghost2d = AudioStreamPlayer3D.new()
 	_ghost2d.bus = "Ghost"
+	_ghost2d.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+	_ghost2d.panning_strength = 1.6
 	add_child(_ghost2d)
 	_ghost = AudioStreamPlayer3D.new()
 	_ghost.bus = "Ghost"
@@ -151,8 +161,7 @@ func _say(l: Dictionary) -> void:
 		# the speaker's pitch is already in the recording (tools/make_voices.py keeps the timing)
 		var pitch := 1.0
 		if sp.get("bus", "") == "Radio":
-			if building:
-				building.play_2d("Click", -12.0, 1.8)
+			_open_channel(secs)
 			_radio.stream = stream
 			_radio.pitch_scale = pitch
 			_radio.play()
@@ -166,6 +175,10 @@ func _say(l: Dictionary) -> void:
 			else:
 				_ghost2d.stream = stream
 				_ghost2d.pitch_scale = pitch
+				# behind one shoulder, and by the last word behind the other
+				_ear = -1.0 if randf() < 0.5 else 1.0
+				_ear_to = -_ear
+				_at_ear(0.0)
 				_ghost2d.play()
 	if hud:
 		var who: String = sp.get("label", l.speaker)
@@ -174,8 +187,45 @@ func _say(l: Dictionary) -> void:
 		hud.subtitle(who, l.text, secs)
 	_busy = secs + 0.4
 
+## The key goes down, the channel hisses under him and gusts now and then, the key comes up.
+func _open_channel(secs: float) -> void:
+	if building == null:
+		return
+	building.play_2d("Squelch", -13.0, randf_range(0.9, 1.1))
+	if building.sounds.has("TVStatic"):
+		_air.stream = building.sounds["TVStatic"]
+		_air.volume_db = -50.0
+		_air.play(randf() * _air.stream.get_length() * 0.95)
+		_air_t = secs - 0.35
+		_air_gust = randf_range(0.6, 2.0)
+
+func _update_air(dt: float) -> void:
+	if _air_t <= 0.0:
+		return
+	_air_t -= dt
+	if _air_t <= 0.0 or not _radio.playing and _air_t < 0.3:
+		_air_t = 0.0
+		_air.stop()
+		if building and not building.finished:
+			building.play_2d("Squelch", -17.0, randf_range(1.0, 1.2))
+		return
+	_air_gust -= dt
+	if _air_gust < -0.28:
+		_air_gust = randf_range(0.8, 3.2)
+	_air.volume_db = move_toward(_air.volume_db, -17.0 if _air_gust < 0.0 else -29.0, dt * 90.0)
+
+func _at_ear(dt: float) -> void:
+	if player == null or not player.cam.is_inside_tree():
+		return
+	_ear = move_toward(_ear, _ear_to, dt * 0.45)
+	var t: Transform3D = player.cam.global_transform
+	_ghost2d.global_position = t.origin + t.basis.x * _ear * 0.3 + t.basis.z * 0.28
+
 func _process(dt: float) -> void:
 	_clock += dt
+	if _ghost2d and _ghost2d.playing:
+		_at_ear(dt)
+	_update_air(dt)
 	if _busy > 0.0:
 		_busy -= dt
 	elif not queue.is_empty():

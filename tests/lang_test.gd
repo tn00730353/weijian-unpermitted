@@ -177,7 +177,7 @@ func _initialize() -> void:
 					await shot("paper_" + id)
 				papers.next()
 			check(fine and not papers.reading(), "%s: %s opens plain, and has its words when asked" % [c, id])
-	# the voices: another language for the three who speak Mandarin, the original for the rest
+	# the voices: in another language everyone in the building speaks it
 	L.use("en")
 	for c in ["", "ja", "en", "ko"]:
 		L.voice = c
@@ -185,10 +185,8 @@ func _initialize() -> void:
 		for ev in main.dialogue.by_event:
 			for l in main.dialogue.by_event[ev]:
 				var f: String = L.voice_file(l.id)
-				if c != "" and l.speaker in ["旁白", "主任", "無線電"] and not f.begins_with("res://voice_"):
+				if c != "" and not f.begins_with("res://voice_%s/" % c):
 					lost.append(l.id)
-				if c != "" and l.get("lang", "") == "nan" and f.begins_with("res://voice_"):
-					lost.append(l.id + " dubbed")
 		check(lost.is_empty(), "voices %s %s" % [c if c != "" else "original", ", ".join(lost)])
 	print("screen ", root.get_visible_rect().size)
 	print("FAILS: %d" % fails)

@@ -20,6 +20,7 @@ extends Node3D
 ##  the newspaper at 3.5F / the rebar + 0.15 m on 4F. All four, nothing desecrated, and the roof
 ##  goes quiet: the mirror by the water tanks reads 0.15 m, and spraying it ends in 《結案》.
 
+const Bed := preload("res://scripts/bed.gd")
 const L := preload("res://scripts/lang.gd")
 const L_ME := 1 << 19          # the player's own body: only the peephole camera sees it
 const FRAG := ["mail", "intercom", "meter", "newspaper", "rebar", "range"]
@@ -913,7 +914,7 @@ func _update_meters(p: Node3D, dt: float) -> void:
 		mi.position.y -= d[2] * dt
 		if mi.position.y <= d[1]:
 			var fp2: Array = FOOT_PATH[d[3]]
-			building.play_at("Drip", mi.position, -12.0, randf_range(0.9, 1.1))
+			building.play_at("Drop", mi.position, -8.0, randf_range(0.9, 1.1))
 			mi.queue_free()
 			_drops.erase(d)
 			var nxt: Array = FOOT_PATH[mini(d[3] + 1, FOOT_PATH.size() - 1)]
@@ -2000,9 +2001,7 @@ func _update_route(p: Node3D) -> void:
 		var ap: AudioStreamPlayer3D = n
 		if ap.stream != building.sounds.get("Wind"):
 			ap.stop()
-	for n in building.get_children():
-		if n is AudioStreamPlayer and (n as AudioStreamPlayer).stream == building.sounds.get("Ambience"):
-			(n as AudioStreamPlayer).volume_db = -20.0
+	building.night(-20.0)
 	# the rooftop rooms are drawn on the permit: the newest one included
 	for r in building.growth_rects:
 		var x0: float = r[0]; var x1: float = r[1]; var o0: float = r[2]; var o1: float = r[3]; var s: int = r[4]
@@ -2179,6 +2178,8 @@ func bad_blocks(at: Vector3) -> void:
 	for n in building.get_children():
 		if n is AudioStreamPlayer:
 			(n as AudioStreamPlayer).stop()
+		elif n is Bed:
+			n.hush()
 	if p.has_method("hush"):
 		p.hush()
 	var back: Vector3 = p.global_transform.basis.z
@@ -2268,8 +2269,10 @@ func _truth() -> void:
 	get_tree().create_timer(6.0).timeout.connect(func():
 		# the night gives way: a garbage truck, scooters, the police radio
 		for n in building.find_children("*", "AudioStreamPlayer3D", true, false):
-			var ap: AudioStreamPlayer3D = n
-			create_tween().tween_property(ap, "volume_db", -60.0, 4.0)
+			if n.get_parent() is Bed:
+				create_tween().tween_property(n.get_parent(), "level", -60.0, 4.0)
+			else:
+				create_tween().tween_property(n, "volume_db", -60.0, 4.0)
 		building.dawn_hold = false
 		building.dawn_rate = 1.0 / 10.0
 		if building.sounds.has("Garbage"):
@@ -2461,19 +2464,54 @@ func _make_beep() -> AudioStreamWAV:
 		s[i] = (1.0 if sin(TAU * 2700.0 * t) > 0.0 else -1.0) * 0.25 * clampf((0.09 - t) / 0.01, 0.0, 1.0)
 	return _wav(s, rate, false)
 
-## A water meter's mechanism running much too fast.
-func _make_tick() -> AudioStreamWAV:
+## The end run into the beginning, so that a loop of it has no seam.
+func _joined(s: PackedFloat32Array, over: int) -> PackedFloat32Array:
+	var n := s.size() - over
+	for i in over:
+		var k := float(i) / over
+		s[i] = s[i] * sqrt(k) + s[n + i] * sqrt(1.0 - k)
+	s.resize(n)
+	return s
+
+## An empty channel, going on and on.
+func _make_snow(sec: float) -> AudioStreamWAV:
 	var rate := 22050
-	var n := int(0.5 * rate)
+	var over := int(0.6 * rate)
+	var n := int(sec * rate) + over
 	var s := PackedFloat32Array()
 	s.resize(n)
+	var lp := 0.0
+	var crackle := 0.0
+	for i in n:
+		lp = lp * 0.55 + randf_range(-1.0, 1.0) * 0.45
+		crackle = randf_range(0.4, 0.8) if randf() < 0.0004 else crackle * 0.6
+		s[i] = (lp * 0.45 + crackle + sin(TAU * 100.0 * i / rate) * 0.12) * 0.7
+	return _wav(_joined(s, over), rate, true)
+
+## A water meter's mechanism running much too fast. Old gears: no tick is as loud as the last or
+## quite on time, over long enough that nobody hears it come round.
+func _make_tick() -> AudioStreamWAV:
+	var rate := 22050
+	var over := int(0.05 * rate)
+	var n := 5 * rate + over
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var since := 0.0
+	var gap := 1.0 / 28.0
+	var loud := 0.5
+	var pitch := 2200.0
+	var ph := 0.0
 	for i in n:
 		var t := float(i) / rate
-		var ph := fmod(t * 28.0, 1.0)
-		var click := exp(-ph * 60.0) * sin(TAU * 2200.0 * t)
-		var whirr := sin(TAU * 180.0 * t + sin(TAU * 7.0 * t) * 2.0) * 0.08
-		s[i] = click * 0.5 + whirr
-	return _wav(s, rate, true)
+		since += 1.0 / rate
+		if since >= gap:
+			since = 0.0
+			gap = randf_range(0.8, 1.25) / 28.0
+			loud = randf_range(0.28, 0.55)
+			pitch = randf_range(1900.0, 2500.0)
+		ph += TAU * (180.0 + 9.0 * sin(TAU * 0.8 * t) + 4.0 * sin(TAU * 7.0 * t)) / rate
+		s[i] = exp(-since * 1680.0) * sin(TAU * pitch * since) * loud + sin(ph) * 0.07
+	return _wav(_joined(s, over), rate, true)
 
 
 # ---------------- the CRTs ----------------
@@ -2519,10 +2557,9 @@ void fragment() {
 func _build_tvs() -> void:
 	var sh := Shader.new()
 	sh.code = TV_SHADER
-	var hum := _make_static(2.0)
-	hum.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	hum.loop_begin = 0
-	hum.loop_end = int(hum.data.size() / 2.0)
+	# snow without a seam; the recording of a radio between stations when the build has it
+	var recorded: bool = building.sounds.has("TVStatic")
+	var hum: AudioStream = building.sounds["TVStatic"] if recorded else _make_snow(6.0)
 	for i in building.tvs.size():
 		var t: Dictionary = building.tvs[i]
 		var sd: int = t.s
@@ -2543,7 +2580,7 @@ func _build_tvs() -> void:
 		var a := AudioStreamPlayer3D.new()
 		a.stream = hum
 		a.bus = "SFX"
-		a.volume_db = -22.0
+		a.volume_db = -14.0 if recorded else -22.0
 		a.max_distance = 9.0
 		a.unit_size = 2.0
 		add_child(a)
@@ -2602,7 +2639,7 @@ func _tv_power(tv: Dictionary, on: bool) -> void:
 	(tv.light as OmniLight3D).light_energy = 0.55 if on else 0.0
 	var a: AudioStreamPlayer3D = tv.hum
 	if on and not a.playing:
-		a.play()
+		a.play(randf() * a.stream.get_length() * 0.95)      # no two sets hiss together
 	elif not on:
 		a.stop()
 

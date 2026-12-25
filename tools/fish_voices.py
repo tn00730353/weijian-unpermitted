@@ -15,16 +15,19 @@ a language recogniser (SENSE_VOICE_DIR) any take that sounds Cantonese is thrown
 Needs TAIGI_DIR (vits-mms-nan) and pyworld, only here, never on the build machine.
 
 The text sent to the voice is the subtitle with a few words rewritten so they are read the Taiwan
-way (SAY). Three takes of every line are made; a speech recogniser (Paraformer) listens and the
+way (SAY), with the directions of dialogue/acting.json in it (tools/acting.py: whispering, afraid, a
+pause before the last sentence). Five takes of every line are made; a speech recogniser (Paraformer) listens and the
 take it understands best is kept (Mandarin lines).
 
     FISH_API_KEY=... python3 tools/fish_voices.py [asr_dir] [line ids or speakers ...]
 Without FISH_API_KEY the request goes out with a placeholder key, for a proxy that adds the real one.
 """
+import concurrent.futures
 import io
 import json
 import os
 import sys
+import threading
 import urllib.error
 import urllib.request
 
@@ -33,6 +36,7 @@ import numpy as np
 import soundfile as sf
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import acting  # noqa: E402
 import make_voices as mv  # noqa: E402  (trim, finish, heard, recogniser, RATE)
 
 ROOT = mv.ROOT
@@ -116,7 +120,6 @@ def language(x):
 
 def speak_taigi(line, takes=6):
     """The best of the takes and how far it lies from the guide (about 1.5 good, over 2.5 wrong)."""
-    import concurrent.futures
     g = guide_voice(line)
     f = io.BytesIO()
     sf.write(f, g, mv.RATE, format="WAV", subtype="PCM_16")
@@ -147,6 +150,8 @@ def tts(text, voice):
     if voice.get("clip"):
         req["references"] = [{"audio": voice["clip"], "text": voice["text"]}]
         req["normalize"] = False
+    if voice.get("refs"):
+        req["references"] = voice["refs"]
     r = urllib.request.Request("https://api.fish.audio/v1/tts", data=msgpack.packb(req), method="POST",
                                headers={"Authorization": "Bearer " + KEY, "Content-Type": "application/msgpack", "model": MODEL})
     for attempt in range(3):
@@ -165,6 +170,29 @@ def tts(text, voice):
     return np.zeros(0, dtype=np.float32)
 
 
+_asr_lock = threading.Lock()
+
+
+def speak_mandarin(asr, line, voice):
+    text = say(line["text"])
+    played = acting.directed(text, line["id"])
+    best, best_err = None, 1 << 30
+    for take in range(5):
+        x = mv.trim(tts(played, voice), mv.RATE, 0.12)
+        if x.size < mv.RATE * 0.3:
+            continue
+        with _asr_lock:
+            err = mv.heard(asr, x, mv.RATE, text)
+        if err < best_err:
+            best, best_err = x, err
+        if err == 0 or asr is None:
+            break
+    if best is None:
+        return 0, "%s: no audio" % line["id"]
+    sf.write(os.path.join(OUT, line["id"] + ".wav"), mv.finish(best), mv.RATE, subtype="PCM_16")
+    return 1, "%s  %.1fs  %d misheard  %s" % (line["id"], best.size / mv.RATE, best_err, played)
+
+
 def main():
     asr_dir = sys.argv[1] if len(sys.argv) > 1 and os.path.isdir(sys.argv[1]) else mv.ASR_DIR
     pick = set(a for a in sys.argv[1:] if not os.path.isdir(a))
@@ -174,6 +202,7 @@ def main():
     data = json.load(open(os.path.join(ROOT, "dialogue", "lines.json"), encoding="utf-8"))
     os.makedirs(OUT, exist_ok=True)
     made = 0
+    mandarin = []
     for line in data["lines"]:
         sp = data["speakers"].get(line["speaker"], {})
         voice = line.get("fish") or (sp.get("fish") if line.get("lang") != "nan" else None)
@@ -190,23 +219,11 @@ def main():
             made += 1
             print("  %s  %.1fs  %.2f from the guide  %s" % (line["id"], got[0].size / mv.RATE, got[1], line["text"]), flush=True)
             continue
-        text = say(line["text"])
-        best, best_err = None, 1 << 30
-        for take in range(3):
-            x = mv.trim(tts(text, voice), mv.RATE, 0.12)
-            if x.size < mv.RATE * 0.3:
-                continue
-            err = mv.heard(asr, x, mv.RATE, text)
-            if err < best_err:
-                best, best_err = x, err
-            if err == 0 or asr is None:
-                break
-        if best is None:
-            print("  %s: no audio" % line["id"])
-            continue
-        sf.write(os.path.join(OUT, line["id"] + ".wav"), mv.finish(best), mv.RATE, subtype="PCM_16")
-        made += 1
-        print("  %s  %.1fs  %d misheard  %s" % (line["id"], best.size / mv.RATE, best_err, text))
+        mandarin.append((line, voice))
+    with concurrent.futures.ThreadPoolExecutor(4) as ex:
+        for ok, info in ex.map(lambda j: speak_mandarin(asr, *j), mandarin):
+            made += ok
+            print("  " + info, flush=True)
     print("made %d voices" % made)
 
 

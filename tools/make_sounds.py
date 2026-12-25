@@ -6,7 +6,7 @@
 Loops: Drip (bathrooms), FanHum (old ceiling fans), TVStatic (a CRT left on), Mahjong
 (behind a wall on 3F), Pump (the roof water pump), Wind (across the tin roofs).
 One-shots: Scooter (a two-stroke going past on 永泰街), Dog (a dog a few streets away),
-Knock (three knocks from inside a wall), Tiles (麻將 being shuffled, close).
+Drop (single drops of water), Squelch (the walkie-talkie's key), Knock (three knocks from inside a wall), Tiles (麻將 being shuffled, close).
 """
 import os
 import numpy as np
@@ -361,10 +361,39 @@ def hollow_knock():
     save("HollowKnock", x, 0.8)
 
 
+def drop():
+    """One drop into standing water: the little tick as it lands, then the bubble ringing upward."""
+    for k in range(4):
+        s = t(0.5)
+        f = rng.uniform(820, 1250)
+        x = np.sin(2 * np.pi * np.cumsum(f * (1 + 0.55 * s / 0.09 * (s < 0.09) + 0.55 * (s >= 0.09))) / SR) * np.exp(-s / rng.uniform(0.022, 0.04))
+        x += 0.35 * np.sin(2 * np.pi * f * 2.7 * s) * np.exp(-s / 0.006)
+        x = reverb(x, room=0.5, decay=0.7)[: int(0.8 * SR)]
+        x *= np.linspace(1, 0, len(x)) ** 0.7
+        save("Drop" + ("_%d" % k if k else ""), x, 0.6)
+
+
+def squelch():
+    """The walkie-talkie's key: a click, the noise of the open channel, cut off by the squelch.
+    Six of them, none alike, since it is heard before and after every word the supervisor says."""
+    for k in range(6):
+        sec = rng.uniform(0.09, 0.34)
+        s = t(sec)
+        n = fft_band(rng.standard_normal(len(s)), 420, 3100)
+        n /= np.abs(n).max()
+        lumps = np.interp(s, np.linspace(0, sec, 7), rng.uniform(0.35, 1.0, 7))
+        x = n * lumps * 0.5
+        x += np.sin(2 * np.pi * rng.uniform(900, 1500) * s) * np.exp(-s / 0.004) * 0.8
+        end = int(0.012 * SR)
+        x[-end:] *= np.linspace(1, 0, end)
+        x[: int(0.002 * SR)] *= np.linspace(0, 1, int(0.002 * SR))
+        save("Squelch" + ("_%d" % k if k else ""), np.concatenate([x, np.zeros(int(0.02 * SR))]), 0.5)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     import sys
     only = sys.argv[1:]          # names to make, all of them when none is given
-    for fn in (drip, fan_hum, tv_static, mahjong, tiles_close, pump, wind, scooter, dog, knock, flush, sewing, tin_rattle, hollow_knock):
+    for fn in (drip, fan_hum, tv_static, mahjong, tiles_close, pump, wind, scooter, dog, knock, flush, sewing, tin_rattle, hollow_knock, drop, squelch):
         if not only or fn.__name__ in only:
             fn()

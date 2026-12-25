@@ -369,8 +369,20 @@ def finish(x):
     return x / peak * 0.89
 
 
+def haunted(x, line, much=0.85):
+    """The voice with what lies under it (dialogue/acting.json, tools/haunt.py), at the usual level."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import acting
+    import haunt
+    kind = acting.layer(line)
+    return finish(haunt.haunt(x, RATE, kind, line["id"], much)) if kind else x
+
+
 def write(line_id, x):
     path = os.path.join(OUT, line_id + ".wav")
+    line = next((l for l in json.load(open(os.path.join(ROOT, "dialogue", "lines.json"), encoding="utf-8"))["lines"] if l["id"] == line_id), None)
+    if line and OUT != REC:
+        x = haunted(x, line)
     sf.write(path, x, RATE, subtype="PCM_16")
     # keep every line uncompressed: QOA's small loss is audible on a quiet voice in headphones
     with open(path + ".import", "w") as imp:

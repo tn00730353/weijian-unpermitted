@@ -28,6 +28,7 @@ var _blackout: Array = []
 var _blackout_t := 0.0
 var _chant: AudioStreamPlayer3D = null
 var _phone: AudioStreamPlayer3D = null
+var _phone_gap := 0.0
 var _phone_t := 0.0
 var envelope: StaticBody3D = null
 var took_envelope := false
@@ -352,12 +353,13 @@ func _start_blackout(f: int) -> void:
 		_chant = AudioStreamPlayer3D.new()
 		_chant.bus = "SFX"
 		_chant.stream = building.sounds["Chant"]
-		_chant.volume_db = -4.0
+		_chant.volume_db = -40.0
 		_chant.max_distance = 26.0
 		_chant.unit_size = 5.0
 		add_child(_chant)
 		_chant.global_position = building.far_point(f) + Vector3.UP * 0.4
 		_chant.play()
+		create_tween().tween_property(_chant, "volume_db", -4.0, 2.5)    # it was already going on
 	building.story.emit("blackout")
 
 func _update_blackout(dt: float) -> void:
@@ -404,8 +406,12 @@ func _update_phone(p: Node3D, dt: float) -> void:
 	if _phone == null:
 		return
 	_phone_t -= dt
-	if not _phone.playing and _phone_t > 0.0:
-		_phone.play()
+	if _phone.playing:
+		_phone_gap = randf_range(0.9, 1.6)        # the line's own pause between two rings
+	elif _phone_t > 0.0:
+		_phone_gap -= dt
+		if _phone_gap <= 0.0:
+			_phone.play()
 	if _phone_t <= 0.0 or _phone.global_position.distance_to(p.global_position) < 2.2:
 		var at := _phone.global_position
 		_phone.queue_free()

@@ -136,6 +136,7 @@ jobs:
           ~/godot/godot --headless --path . --script res://tests/font_test.gd
           ~/godot/godot --headless --path . --script res://tests/ui_test.gd
           ~/godot/godot --headless --path . --script res://tests/graphics_test.gd
+          timeout 600 ~/godot/godot --headless --path . --script res://tests/sound_test.gd
           ~/godot/godot --headless --path . --script res://tests/touch_test.gd -- --touch
           ~/godot/godot --headless --path . --script res://tests/screens_test.gd -- --touch
           timeout 900 ~/godot/godot --headless --fixed-fps 60 --path . --script res://tests/walk_test.gd
