@@ -1,0 +1,32 @@
+違建 UNPERMITTED
+Copyright (c) 2026 Dylan Liao. All rights reserved.
+著作權所有 © 2026 Dylan Liao，保留一切權利。
+
+中文
+
+這個遊戲的程式碼、關卡、劇情、文字、配音、圖像、音樂、名稱、標誌和圖示，著作權都屬於 Dylan Liao。
+能看到或拿到這些檔案，不代表取得任何授權。沒有事先得到書面同意，不可以：
+
+  1. 複製、修改、重新發布、上架、販售，或放到別的網站；
+  2. 拆解、解密、反組譯，或繞過保護措施取出程式碼和素材；
+  3. 拿去做成別的遊戲或產品；
+  4. 用來訓練機器學習模型。
+
+可以做的事：從作者公布的網址下載或遊玩遊戲；錄影、直播、截圖和寫心得，請註明遊戲名稱。
+
+English
+
+The code, levels, story, text, voices, pictures, music, name, logo and icon of this game belong to
+Dylan Liao. Being able to see or obtain these files grants no licence. Without prior written
+permission you may not copy, modify, redistribute, publish, sell or host them; take the game apart,
+decrypt it or get around its protection to extract code or assets; build another game or product
+from them; or use them to train machine learning models. You may download and play the game from the
+addresses its author gives, and record, stream, take pictures of and write about it with its name.
+
+第三方素材 / Third-party material
+
+以上不包含第三方素材。它們各自保留原本的授權，清單和出處見 README.md 的「授權」一節、
+sound-credits.txt、tv-credits.txt，以及各資料夾裡的授權檔。
+The above does not cover third-party material, which keeps its own licences: see 「授權」 in
+README.md, sound-credits.txt, tv-credits.txt and the licence files in the folders. The game is made
+with Godot Engine (MIT), https://godotengine.org/license.

@@ -1,5 +1,7 @@
 # 違建 UNPERMITTED
 
+![違建 UNPERMITTED](splash.png)
+
 一款台灣老公寓恐怖遊戲。用 Godot 4.6 製作，整棟建築、街景、家具和燈光都由程式產生。
 
 高雄市苓雅區，一棟民國六十六年蓋的四樓公寓下個月就要都更。你是稽查員，今晚要拿著測距儀和建照圖，一層一層量，找出圖上沒有的牆，噴上「拆」。
@@ -153,21 +155,45 @@ Apple 晶片（M4、M5、M6 與 Pro、Max）另外調過：3D 畫面依晶片等
 - `tests/screens_test.gd`：4:3、16:9、20:9、21:9 加假瀏海，檢查文字和按鈕都在安全範圍內。
 - `tests/shots.gd`：拍幾張關卡畫面，打包時附在 Release 的 `shots.zip`。
 
+## 防止盜用
+
+- 每一種匯出（Android、輕裝版的內容包、Mac、網頁）都用 AES-256 鎖住：程式、劇情、對白、場景和檔案目錄。大張貼圖和長音效不鎖，鎖了只會變慢，單獨拿到也沒有用處。
+- 遊戲用自己編譯的 Godot（`.github/workflows/templates.yml`），金鑰在引擎裡拆成兩張雜訊表，不會整把出現；官方的 Godot 和常見的解包工具打不開。金鑰和引擎放在只有倉庫擁有者看得到的草稿 Release `engine-4.6.3`，不進程式碼，也不出現在紀錄裡。
+- 網頁版只在自己的網址上跑（`scripts/guard.gd`、專案設定 `weijian/homes`），搬到別的網站只會看到「盜用者小心受到懲罰」。
+- 自己的網址（Cloudflare Pages，`tools/web_site.py`、`web/worker.js`）：遊戲檔案要有頁面發的通行證才拿得到，直接打網址、別的網站引用或嵌入都是 403；頁面只准執行列出雜湊值的程式，不准連到外面。
+- 在玩家裝置上執行的東西沒有辦法做到完全拿不走，這些做法是把代價拉高。最重要的是原始碼倉庫本身設成私人。
+
+### 要放在 GitHub Secrets 的東西
+
+Settings → Secrets and variables → Actions。沒設也能打包，只是少了那一項功能。
+
+| 名稱 | 用途 |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | 只有「Cloudflare Pages：編輯」權限的權杖。設了之後網頁版自動放到免費網址 `*.pages.dev` |
+| `CLOUDFLARE_ACCOUNT_ID` | 權杖看得到兩個以上帳號時才需要 |
+| `RELEASES_TOKEN` | 只能寫入 `weijian-releases` 的權杖。設了之後成品放到那個公開倉庫，這個倉庫就能改成私人 |
+| `WEIJIAN_SIGNING_PASSWORD` | 固定 APK 簽章，新版可以直接蓋過舊版 |
+
+打包會記住上次抓的素材和匯入結果，只重做有變動的部分。要拍關卡照片時，在提交訊息寫 `[pictures]`，或手動執行並勾選，會多一個小時。
+
 ## 製作
 
 遊戲製作　Dylan Liao
 
 ## 授權
 
+© 2026 Dylan Liao，保留一切權利，見 `LICENSE`。下面列的第三方素材保留各自的授權。
+
 - 程式、自製貼圖和合成音效都是這個專案自己做的。
+- 遊戲引擎是 Godot 4.6.3（MIT），金鑰的存放方式改過（`tools/engine/patch.py`）。
+- Logo、圖示和開場圖由 `tools/logo/make_logo.py` 一筆一筆畫成，兩個平面顏色。
 - 真實錄音音效來自 Kenney（CC0）和維基共享資源，各檔案的作者與授權見 `sound-credits.txt`。
 - 高解析度材質和家具模型來自 Poly Haven，CC0（公共領域）。
 - 電視畫面用的是台灣、中國等地的真實照片（CC BY 2.0，裁切、調色、加字幕，臉部都打了馬賽克；照片裡的人和故事無關），作者與出處見 `tv-credits.txt`；監視器和最後那張臉是在遊戲裡拍的（`tools/make_tv.py`、`tools/tv_render.gd`）。
 - 符咒由 `tools/make_fu.py` 依民間符令的一般格式畫成，不是照抄哪一間廟的符；字型是 Yuji Boku（SIL Open Font License）。
 - 紙本文件（報紙、海報、表單、筆記）由 `tools/make_papers.py` 畫成圖，內容都是虛構的地址和人物；3.5 樓提到的法規與日期（都市更新條例、九二一重建、釋字第七〇九號、一〇七年底修法）是可查證的公開事實，不寫任何真實人名。字型是芫荽、Yuji Boku、思源宋體、思源黑體（SIL Open Font License）。遊戲裡現寫的手寫字用 `fonts/WeijianHand.ttf`（芫荽的子集，`tools/make_hand_font.py`）。
 - 字型 `fonts/WeijianSans.ttf` 是文泉驛正黑的子集（`tools/make_font.py` 依遊戲用到的字重新產生），GPLv2 加字型嵌入例外，見 `fonts/LICENSE.txt`。日文、英文、韓文用 Noto Sans JP、Noto Sans KR 的子集（SIL Open Font License）。
-- 網頁版：就是同一個遊戲（同一份程式、同一棟樓、同樣的語音和彩蛋），每次推上 main 由 CI 匯出成 WebAssembly，放在 GitHub Pages：<https://tn00730353.github.io/weijian-unpermitted/>。手機瀏覽器打開會有和 APK 一樣的觸控按鈕；電腦用鍵盤滑鼠。為了讓瀏覽器下載得動，網頁版的家具與材質圖縮小（`tools/web_shrink.py`），大檔切成 8 MB 的分段、由頁面自己接回去（`tools/web_split.py`）。第一次要下載約 55 MB，之後瀏覽器會快取。主畫面右上角有一個「全螢幕」按鈕，按了才會變成全螢幕。
-  - 第一次要在 GitHub 的 Settings → Pages → Build and deployment → Source 選「GitHub Actions」，之後每次打包都會自動更新。
+- 網頁版：就是同一個遊戲（同一份程式、同一棟樓、同樣的語音和彩蛋），每次推上 main 由 CI 匯出成 WebAssembly。設好 Cloudflare 權杖後放在自己的網址，<https://tn00730353.github.io/weijian-unpermitted/> 會自動帶過去；還沒設好之前就放在這個 GitHub Pages 網址。手機瀏覽器打開會有和 APK 一樣的觸控按鈕；電腦用鍵盤滑鼠。為了讓瀏覽器下載得動，網頁版的家具與材質圖縮小（`tools/web_shrink.py`），大檔切成 8 MB 的分段、由頁面自己接回去（`tools/web_split.py`）。第一次要下載約 55 MB，之後瀏覽器會快取。主畫面右上角有一個「全螢幕」按鈕，按了才會變成全螢幕。
 - 舊的網頁原型（另做的簡化版）：`web/index.html`。
 - 改版企劃：`docs/改版企劃_v10.md`。
 - 第一人稱的手是 WebXR Input Profiles 的手部模型（`assets/hands/`，Amazon，MIT 授權，見該資料夾的 LICENSE.md），在遊戲裡逐根手指擺出握姿。

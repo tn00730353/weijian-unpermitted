@@ -4,12 +4,18 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      pictures:
+        description: Take the pictures of the level too (an hour more)
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 env:
   GODOT_VERSION: 4.6.3
+  RELEASES: tn00730353/weijian-releases      # the finished game only, in public; the source stays here
 
 jobs:
   build:
@@ -35,6 +41,73 @@ jobs:
           # keep only what we export, to save disk
           mv tpl/templates/android_release.apk tpl/templates/android_debug.apk tpl/templates/macos.zip tpl/templates/web_nothreads_release.zip tpl/templates/web_release.zip tpl/templates/version.txt ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
           rm -rf tpl tpl.tpz godot.zip
+
+      - name: The game's own engine (made by templates.yml, kept in a draft release)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          python3 -m pip install --quiet cryptography pillow
+          E="$RUNNER_TEMP/engine"; mkdir -p "$E"
+          T=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          ours=no
+          if gh release view "engine-${GODOT_VERSION}" > /dev/null 2>&1; then
+            # with some of it missing (one is being replaced just now) the build stops: packs locked with
+            # another key would be of no use to the light apps people already have
+            for i in 1 2 3 4 5; do
+              gh release download "engine-${GODOT_VERSION}" -D "$E" --clobber || true
+              ours=yes
+              for f in key.txt web_release.zip web_nothreads_release.zip android_release.apk linux_release.x86_64 macos_arm64; do
+                [ -s "$E/$f" ] || { ours=no; echo "no $f"; }
+              done
+              [ $ours = yes ] && break
+              sleep 90
+            done
+            [ $ours = yes ]
+          fi
+          if [ $ours = yes ]; then
+            K="$(cat "$E/key.txt")"
+            echo "::add-mask::$K"
+            cp "$E"/web_release.zip "$E"/web_nothreads_release.zip "$E"/android_release.apk "$T/"
+            [ -s "$E/macos_x86_64" ] || echo "::warning::no engine for Intel Macs yet: this Mac version runs on Apple's chips only"
+            python3 tools/engine/mac_template.py "$T/macos.zip" "$E/macos_arm64" $(ls "$E/macos_x86_64" 2> /dev/null)
+            mkdir -p "$RUNNER_TEMP/try" && mv "$E/linux_release.x86_64" "$RUNNER_TEMP/try/game" && chmod +x "$RUNNER_TEMP/try/game"
+          else
+            # Godot's own engine opens only packs locked with an empty key: no secret, but the game is built
+            echo "::warning::The game's own engine is not there, so this build is locked with an empty key."
+            K="$(printf '0%.0s' {1..64})"
+          fi
+          echo "GODOT_SCRIPT_ENCRYPTION_KEY=$K" >> "$GITHUB_ENV"
+          rm -rf "$E"
+
+      - name: Where the finished game goes
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          OUT="$GITHUB_REPOSITORY"
+          if [ -n "$GH_TOKEN" ]; then
+            if [ "$(gh api "repos/$RELEASES" --jq .permissions.push)" = true ]; then OUT="$RELEASES"; else echo "::warning::RELEASES_TOKEN cannot write to $RELEASES"; fi
+          fi
+          [ "$OUT" = "$GITHUB_REPOSITORY" ] && [ "${{ github.event.repository.private }}" = true ] && echo "::warning::This repository is private and RELEASES_TOKEN is not set: nobody else can download what is built."
+          echo "OUT_REPO=$OUT" >> "$GITHUB_ENV"
+          echo "The game goes to $OUT"
+
+      - name: What the last build fetched and imported
+        uses: actions/cache/restore@v4
+        id: kept
+        with:
+          path: |
+            .godot
+            hd
+            audio/real
+            voice
+          key: game-1-${{ hashFiles('textures/**', 'assets/**', 'audio/*', 'voice_*/**', 'dialogue/**', 'shell/**', 'fonts/**', 'tools/fetch*.py', 'tools/make_voices.py', 'tools/tw_lexicon.py', '*.png', '*.import', 'project.godot') }}
+          restore-keys: game-1-
+
+      - name: Is it still what would be fetched?
+        id: fetched
+        run: |
+          if python3 tools/fetched.py; then echo "same=true" >> "$GITHUB_OUTPUT"; else rm -rf voice/*.wav voice/*.import; fi
 
       - name: Android signing key and editor settings
         env:
@@ -90,6 +163,7 @@ jobs:
           cat ~/.config/godot/editor_settings-4.6.tres
 
       - name: Make the voices (Fish Audio lines from voice_fish/, ZipVoice for any Mandarin line without one)
+        if: steps.fetched.outputs.same != 'true'
         continue-on-error: true
         run: |
           set -e
@@ -111,6 +185,7 @@ jobs:
           ls -la voice
 
       - name: Fetch the textures and models (Poly Haven, CC0), the same for the phone and the Mac
+        if: steps.fetched.outputs.same != 'true'
         continue-on-error: true
         run: |
           # the sharpest set for the phone and the Mac alike: the loading page reads it with a bar
@@ -118,6 +193,7 @@ jobs:
           du -sh hd || true
 
       - name: Fetch real recorded sounds (Kenney CC0 and Wikimedia Commons)
+        if: steps.fetched.outputs.same != 'true'
         continue-on-error: true
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
@@ -128,6 +204,20 @@ jobs:
         run: |
           ~/godot/godot --headless --path . --import || true
           ~/godot/godot --headless --path . --import
+          python3 tools/fetched.py --keep
+          du -sh .godot hd audio/real voice || true
+
+      - name: Keep it for the next build
+        if: steps.kept.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .godot
+            hd
+            audio/real
+            voice
+          key: ${{ steps.kept.outputs.cache-primary-key }}
 
       - name: Smoke test (build the level and play it through)
         run: |
@@ -182,12 +272,25 @@ jobs:
           set -e
           mkdir -p "$RUNNER_TEMP/packs"
           ~/godot/godot --headless --path . --export-pack "Android" "$RUNNER_TEMP/full.pck"
-          python3 tools/packs.py "$RUNNER_TEMP/full.pck" "$RUNNER_TEMP/packs" "https://github.com/${GITHUB_REPOSITORY}/releases/download/build-${GITHUB_RUN_NUMBER}/"
+          python3 tools/packs.py "$RUNNER_TEMP/full.pck" "$RUNNER_TEMP/packs" "https://github.com/${OUT_REPO}/releases/download/build-${GITHUB_RUN_NUMBER}/"
+          # the locked game in the game's own engine: it must open, build the whole house and be ready
+          if [ -x "$RUNNER_TEMP/try/game" ]; then
+            mv "$RUNNER_TEMP/full.pck" "$RUNNER_TEMP/try/game.pck"
+            (cd "$RUNNER_TEMP/try" && timeout 300 script -qefc "./game --headless" game.log > /dev/null 2>&1) &
+            for i in $(seq 70); do sleep 4; grep -q "building ready" "$RUNNER_TEMP/try/game.log" 2> /dev/null && break; done
+            pkill -x game || true
+            grep "building ready" "$RUNNER_TEMP/try/game.log" || { tail -40 "$RUNNER_TEMP/try/game.log"; exit 1; }
+            # and in nobody else's
+            timeout 60 ~/godot/godot --headless --main-pack "$RUNNER_TEMP/try/game.pck" > other.log 2>&1 || true
+            grep -q "Can't open encrypted pack directory" other.log
+            rm -rf "$RUNNER_TEMP/try" other.log
+          fi
           rm -f "$RUNNER_TEMP/full.pck"
           ls -la "$RUNNER_TEMP/packs"
           df -h /
 
-      - name: Pictures of the level (software renderer)
+      - name: Pictures of the level (software renderer; an hour, so only when asked for)
+        if: inputs.pictures || contains(github.event.head_commit.message, '[pictures]')
         continue-on-error: true
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb mesa-vulkan-drivers > /dev/null
@@ -211,12 +314,6 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/weijian.keystore"
 
-      - name: Upload build files
-        uses: actions/upload-artifact@v4
-        with:
-          name: weijian-builds
-          path: build/*
-
       - name: Pictures for checking a work branch (a draft release only collaborators see)
         if: github.ref != 'refs/heads/main'
         env:
@@ -229,9 +326,20 @@ jobs:
       - name: Publish to the Latest release
         if: github.ref == 'refs/heads/main'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HERE: ${{ secrets.GITHUB_TOKEN }}
+          THERE: ${{ secrets.RELEASES_TOKEN }}
         run: |
           set -e
+          export GH_TOKEN="$HERE" GH_REPO="$OUT_REPO"
+          if [ "$OUT_REPO" != "$GITHUB_REPOSITORY" ]; then
+            export GH_TOKEN="$THERE"
+            # what the page of the downloads says; it also gives an empty repository its first commit
+            OLD="$(gh api "repos/$OUT_REPO/contents/README.md" --jq .sha 2> /dev/null || true)"
+            case "$OLD" in "{"*) OLD="" ;; esac
+            NEW="$(git hash-object web/downloads.md)"
+            [ "$OLD" = "$NEW" ] || gh api -X PUT "repos/$OUT_REPO/contents/README.md" -f message="違建 UNPERMITTED" \
+              -f content="$(base64 -w0 web/downloads.md)" $([ -n "$OLD" ] && echo "-f sha=$OLD") > /dev/null
+          fi
           TAG="build-${GITHUB_RUN_NUMBER}"
           ASSETS="build/Weijian.apk build/Weijian-mini.apk build/Weijian-macOS.zip"
           [ -f build/shots.zip ] && ASSETS="$ASSETS build/shots.zip"
@@ -245,13 +353,30 @@ jobs:
             --latest
 
       # --- the same game in a browser: lighter textures, then the Web export, cut into parts ---
+      - name: The game's own address (Cloudflare Pages, once its token is set)
+        id: site
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -e
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "CLOUDFLARE_API_TOKEN is not set: the web version goes to GitHub Pages only"; exit 0; }
+          P="$(python3 tools/cf_site.py)"
+          set -- $P
+          echo "The game's address: https://$2/"
+          printf 'name=%s\nhost=%s\naccount=%s\n' "$1" "$2" "$3" >> "$GITHUB_OUTPUT"
+          # the web version runs only at its own addresses (scripts/guard.gd)
+          sed -i "s/^homes=PackedStringArray(/&\"$2\", /" project.godot
+          grep "^homes=" project.godot
+
       - name: Export the web version
         id: web
         if: github.ref == 'refs/heads/main'
         continue-on-error: true
         run: |
           set -e
-          python3 -m pip install --quiet pillow
           python3 tools/web_shrink.py
           ~/godot/godot --headless --path . --import || true
           rm -rf build/web && mkdir -p build/web
@@ -265,17 +390,49 @@ jobs:
           python3 tools/web_split.py build/web
           python3 tools/web_split.py build/web/lite --share-pck ..
           touch build/web/.nojekyll
-          ls -la build/web
+          find build/web -name '*.import' -delete
+          ls -la build/web build/web/g
+
+      - name: Put it up at the game's own address
+        id: up
+        if: github.ref == 'refs/heads/main' && steps.web.outcome == 'success' && steps.site.outputs.host != ''
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ steps.site.outputs.account }}
+          SITE: ${{ steps.site.outputs.name }}
+          HOST: ${{ steps.site.outputs.host }}
+        run: |
+          set -e
+          python3 tools/web_site.py build/web build/site
+          # from an empty folder, so that nothing of the game is taken for a setting of the tool's
+          mkdir -p "$RUNNER_TEMP/up" && cd "$RUNNER_TEMP/up"
+          npx --yes wrangler@4.177.0 pages deploy "$GITHUB_WORKSPACE/build/site" --project-name "$SITE" --branch main --commit-hash "$GITHUB_SHA" --commit-message "build ${GITHUB_RUN_NUMBER}" --commit-dirty=true
+          sleep 20
+          G="$(ls "$GITHUB_WORKSPACE"/build/site/g | head -1)"
+          curl -sS --retry 8 --retry-all-errors --retry-delay 10 -f -o page.html -D head.txt "https://$HOST/"
+          grep -i "^content-security-policy\|^cross-origin\|^strict-transport\|^HTTP" head.txt | cut -c1-120
+          grep -qi "^cross-origin-embedder-policy: require-corp" head.txt
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "https://$HOST/g/$G")" = 403
+          echo "The door is shut: the game's files answer only to the page itself."
+          echo "::notice::網頁版 https://$HOST/"
+          # GitHub Pages now only shows the way
+          cd "$GITHUB_WORKSPACE" && rm -rf build/web && mkdir -p build/web/lite
+          for d in build/web build/web/lite; do
+            for f in web/moved/*; do sed "s#%URL%#https://$HOST/#g" "$f" > "$d/$(basename "$f")"; done
+          done
+          touch build/web/.nojekyll
 
       - name: Hand the web version to GitHub Pages
-        if: github.ref == 'refs/heads/main' && steps.web.outcome == 'success'
+        if: github.ref == 'refs/heads/main' && steps.web.outcome == 'success' && !github.event.repository.private
         uses: actions/upload-pages-artifact@v3
         with:
           path: build/web
+          retention-days: 1
 
   pages:
     needs: build
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private      # a private repository has no free Pages
     runs-on: ubuntu-latest
     continue-on-error: true
     permissions:

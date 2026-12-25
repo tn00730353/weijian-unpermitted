@@ -45,7 +45,7 @@ static func _cloth(c: Color, rough: float, scale: float) -> StandardMaterial3D:
 
 static func materials(who: String, shirt_col: Color = Color(0.72, 0.66, 0.5)) -> Dictionary:
 	var skin := _mat(Color.WHITE, 0.52, _tex(DIR + who + "_skin.jpg"))
-	skin.subsurf_scatter_enabled = true
+	skin.subsurf_scatter_enabled = RenderingServer.get_current_rendering_method() == "forward_plus"      # the only renderer that has it
 	skin.subsurf_scatter_strength = 0.32
 	skin.subsurf_scatter_skin_mode = true
 	skin.metallic_specular = 0.42
@@ -131,7 +131,7 @@ static func _rb_mat(part: String, sss: float) -> StandardMaterial3D:
 	m.roughness = 1.0
 	m.metallic_specular = 0.45
 	if sss > 0.0:
-		m.subsurf_scatter_enabled = true
+		m.subsurf_scatter_enabled = RenderingServer.get_current_rendering_method() == "forward_plus"      # the only renderer that has it
 		m.subsurf_scatter_strength = sss
 		m.subsurf_scatter_skin_mode = true
 	return m

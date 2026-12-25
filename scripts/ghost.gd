@@ -23,7 +23,7 @@ static func _mat(part: String) -> StandardMaterial3D:
 	if part == "body":
 		m.albedo_color = Color(0.62, 0.3, 0.3)   # deep red under a warm torch: not pink, not brown
 	if part == "head":
-		m.subsurf_scatter_enabled = true
+		m.subsurf_scatter_enabled = RenderingServer.get_current_rendering_method() == "forward_plus"      # the only renderer that has it
 		m.subsurf_scatter_strength = 0.15
 	return m
 

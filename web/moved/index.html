@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>違建 UNPERMITTED</title>
+<link rel="canonical" href="%URL%">
+<meta http-equiv="refresh" content="2; url=%URL%">
+<body style="margin:0;height:100vh;display:grid;place-content:center;text-align:center;background:#000;color:#ece4d2;font:20px sans-serif">
+<p>遊戲搬家了</p>
+<a href="%URL%" style="color:#cf3522;font-size:26px">%URL%</a>
+<script>
+// the old page kept itself in the browser with a service worker: let it go before moving on
+(navigator.serviceWorker ? navigator.serviceWorker.getRegistrations() : Promise.resolve([]))
+  .then(function (all) { return Promise.all(all.map(function (r) { return r.unregister(); })); })
+  .catch(function () {}).then(function () { location.replace("%URL%"); });
+</script>
