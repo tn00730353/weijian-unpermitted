@@ -1,0 +1,140 @@
+name: Open the finished game
+
+# Every build stays a draft until the game has been opened on a real Windows, a real Mac and an
+# Android device, straight from the files people download. build.yml calls this; pushing a change
+# of this file tries it on the newest release.
+on:
+  workflow_call:
+    inputs:
+      tag: { type: string, required: true }
+      repo: { type: string, required: true }
+  push:
+    branches-ignore: [main]
+    paths: [.github/workflows/check.yml]
+
+permissions:
+  contents: write      # a draft release is shown only to those who may write
+
+env:
+  GH_TOKEN: ${{ inputs.repo != '' && inputs.repo != github.repository && secrets.RELEASES_TOKEN || secrets.GITHUB_TOKEN }}
+  GH_REPO: ${{ inputs.repo || github.repository }}
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Download and unpack
+        run: |
+          set -e
+          [ -n "$TAG" ] || TAG="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"
+          if ! gh release download "$TAG" -p Weijian-Windows.zip; then
+            [ -z "${{ inputs.tag }}" ] && { echo "::notice::$TAG has no Windows version yet"; exit 0; }
+            exit 1
+          fi
+          unzip -q Weijian-Windows.zip && rm Weijian-Windows.zip
+          ls -la Weijian
+          echo "HAVE=yes" >> "$GITHUB_ENV"
+      - name: It opens, builds the whole house and is ready
+        if: env.HAVE == 'yes'
+        shell: pwsh
+        run: |
+          $log = "$pwd\run.log"
+          $g = Start-Process "Weijian\Weijian.exe" -ArgumentList "--headless","--log-file","`"$log`"" -PassThru
+          foreach ($i in 1..80) { Start-Sleep 4; if ((Test-Path $log) -and (Select-String -Quiet -Path $log -Pattern "building ready")) { break }; if ($g.HasExited) { break } }
+          if (!$g.HasExited) { Stop-Process $g -Force }
+          Get-Content $log -Encoding UTF8 -Tail 15
+          if (!(Select-String -Quiet -Path $log -Pattern "building ready")) { exit 1 }
+      - name: And on the screen (Windows' own software renderer, so only the first pages)
+        if: env.HAVE == 'yes'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $log = "$pwd\gfx.log"
+          $g = Start-Process "Weijian\Weijian.exe" -ArgumentList "--rendering-driver","d3d12","--log-file","`"$log`"" -PassThru
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          foreach ($i in 1..6) {
+            Start-Sleep 50
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $m = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $m.Save("$pwd\windows-$i.png")
+            if ($g.HasExited) { "closed by itself: $($g.ExitCode)"; break }
+          }
+          if (!$g.HasExited) { Stop-Process $g -Force }
+          Get-Content $log -Encoding UTF8 -TotalCount 30
+      - uses: actions/upload-artifact@v4
+        if: always() && env.HAVE == 'yes'
+        with: { name: windows, path: "*.{png,log}", retention-days: 3 }
+
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - name: Download and unpack
+        run: |
+          set -e
+          [ -n "$TAG" ] || TAG="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"
+          gh release download "$TAG" -p Weijian-macOS.zip
+          ditto -xk Weijian-macOS.zip . && rm Weijian-macOS.zip
+          mv ./*.app Game.app
+          codesign --verify --deep --strict --verbose=1 Game.app
+          lipo -archs Game.app/Contents/MacOS/*
+      - name: It opens, builds the whole house and is ready
+        run: |
+          G="$(ls Game.app/Contents/MacOS/*)"
+          "$G" --headless --log-file "$PWD/run.log" > /dev/null 2>&1 &
+          for i in $(seq 80); do sleep 4; grep -q "building ready" run.log 2> /dev/null && break; kill -0 $! 2> /dev/null || break; done
+          kill -9 $! 2> /dev/null || true
+          tail -15 run.log
+          grep -q "building ready" run.log
+      - name: And on the screen
+        continue-on-error: true
+        run: |
+          G="$(ls Game.app/Contents/MacOS/*)"
+          "$G" --log-file "$PWD/gfx.log" > /dev/null 2>&1 &
+          for i in 1 2 3 4 5 6; do sleep 40; screencapture -x "mac-$i.png" || true; kill -0 $! 2> /dev/null || { echo "closed by itself"; break; }; done
+          kill -9 $! 2> /dev/null || true
+          head -30 gfx.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: mac, path: "*.{png,log}", retention-days: 3 }
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: true      # an emulator, not a phone: worth a look, not worth stopping a release
+    steps:
+      - name: Download
+        run: |
+          set -e
+          [ -n "$TAG" ] || TAG="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"
+          gh release download "$TAG" -p Weijian-mini.apk
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          cat > try.sh <<'EOF'
+          adb shell getprop ro.product.cpu.abilist
+          adb install Weijian-mini.apk
+          P=$(adb shell pm list packages | tr -d '\r' | grep -i weijian | head -1 | cut -d: -f2)
+          adb logcat -c
+          adb shell monkey -p "$P" -c android.intent.category.LAUNCHER 1
+          for i in 1 2 3 4; do sleep 25; adb exec-out screencap -p > "android-$i.png"; done
+          adb logcat -d > android.log
+          adb shell pidof "$P" && echo "still running"
+          grep -iE "godot|FATAL|signal|vulkan" android.log | head -60
+          EOF
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash try.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: android, path: "*.{png,log}", retention-days: 3 }
