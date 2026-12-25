@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make the site for Cloudflare Pages out of the web export.
 
-    python3 tools/web_site.py build/web build/site
+    python3 tools/web_site.py build/web build/site https://NAME.pages.dev/
 
 What the export needs a service worker for on a plain host (cross-origin isolation, so the game may
 use threads) this site says with real headers, so that goes, and the first visit no longer loads the
@@ -42,11 +42,12 @@ def page_head(scripts):
     }
 
 
-def main(web, site):
+def main(web, site, url):
     shutil.rmtree(site, ignore_errors=True)
     shutil.copytree(web, site)
+    shutil.rmtree(os.path.join(site, "lite"), ignore_errors=True)      # the way from the game's old place, on GitHub Pages only
     scripts = set()
-    for d in ("", "lite"):
+    for d in ("", "play", "play/lite") + tuple(l for l in ("en", "ja", "ko") if os.path.isdir(os.path.join(site, l))):
         for n in ("index.service.worker.js", "index.offline.html", "parts.json", ".nojekyll"):
             p = os.path.join(site, d, n)
             if os.path.exists(p):
@@ -64,11 +65,11 @@ def main(web, site):
         assert w.count(a) == 1
         w = w.replace(a, b)
     open(os.path.join(site, "_worker.js"), "w", encoding="utf-8").write(w)
-    # only these go through the door; pictures and the engine's small scripts are plain files
-    json.dump({"version": 1, "include": ["/", "/index.html", "/lite", "/lite/", "/lite/index.html", "/g/*"], "exclude": []}, open(os.path.join(site, "_routes.json"), "w"))
+    # only the pages and the game's files go through the door; pictures and the engine's small scripts are plain files
+    json.dump({"version": 1, "include": ["/", "/index.html", "/en/*", "/ja/*", "/ko/*", "/play", "/play/", "/play/index.html", "/play/lite", "/play/lite/", "/play/lite/index.html", "/play/g/*"], "exclude": []}, open(os.path.join(site, "_routes.json"), "w"))
     with open(os.path.join(site, "_headers"), "w") as f:
         f.write("/*\n  ! Access-Control-Allow-Origin\n" + "".join("  %s: %s\n" % kv for kv in HEAD.items()))
-    open(os.path.join(site, "robots.txt"), "w").write("User-agent: *\nDisallow: /g/\nDisallow: /lite/\nAllow: /\n")
+    open(os.path.join(site, "robots.txt"), "w").write("User-agent: *\nDisallow: /play/g/\nDisallow: /play/lite/\nAllow: /\nSitemap: %ssitemap.xml\n" % url)
     open(os.path.join(site, "404.html"), "w", encoding="utf-8").write(
         '<!DOCTYPE html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>這一層不在建照上</title>'
         '<body style="margin:0;height:100vh;display:grid;place-content:center;text-align:center;background:#050505;color:#c8bea8;font:20px sans-serif">'
@@ -79,4 +80,4 @@ def main(web, site):
     print("web_site: %d files, %d scripts named in the policy" % (n, len(scripts)))
 
 
-main(*sys.argv[1:3])
+main(*sys.argv[1:4])

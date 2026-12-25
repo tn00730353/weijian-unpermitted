@@ -2,6 +2,8 @@
 
 ![違建 UNPERMITTED](splash.png)
 
+官網（下載與網頁遊玩）：<https://tn00730353.github.io/weijian-unpermitted/>
+
 一款台灣老公寓恐怖遊戲。用 Godot 4.6 製作，整棟建築、街景、家具和燈光都由程式產生。
 
 高雄市苓雅區，一棟民國六十六年蓋的四樓公寓下個月就要都更。你是稽查員，今晚要拿著測距儀和建照圖，一層一層量，找出圖上沒有的牆，噴上「拆」。
@@ -32,7 +34,7 @@
 
 已經看過的結局會記在遊戲裡，結局卡上會寫「已達成結局 n／5」。
 
-### Mac 鍵盤滑鼠
+### 電腦（Windows、Mac）鍵盤滑鼠
 
 | 按鍵 | 動作 |
 | --- | --- |
@@ -59,7 +61,7 @@
 開始畫面的「設定」，或遊戲中暫停，都能調整：
 
 - 語言：文字與字幕有繁體中文、日本語、English、한국어；語音可選「原音」或日、英、韓語配音。
-- 畫面：畫質（低、中、高）、解析度、亮度、陰影、霧氣、影格率上限（30、60、90、120、144、165、跟螢幕一樣或無上限）、視野，以及在角落顯示影格數（FPS）。Mac 版另外可以開關垂直同步、全域照明、環境光遮蔽和地面反光。
+- 畫面：畫質（低、中、高）、解析度、亮度、陰影、霧氣、影格率上限（30、60、90、120、144、165、跟螢幕一樣或無上限）、視野，以及在角落顯示影格數（FPS）。電腦版另外可以開關垂直同步、全域照明、環境光遮蔽和地面反光。
 - 操作：視角靈敏度、上下反轉。
 - 聲音：總音量、音效、對話語音、字幕。
 
@@ -95,7 +97,7 @@
 
 ## 下載與安裝
 
-每次推上 `main`，GitHub Actions 會自動打包，放在 [Releases](../../releases/latest)。
+每次推上 `main`，GitHub Actions 會自動打包，先存成草稿，在真的 Windows 和 Mac 上打開、把整棟樓蓋起來都沒問題（`.github/workflows/check.yml`），才公開到 [Releases](../../releases/latest)。官網的下載按鈕永遠指向最新版。
 
 ### Android 輕裝版（先裝空殼，內容在 App 裡下載）
 
@@ -115,13 +117,20 @@
 
 想讓之後的新版直接蓋過舊版安裝：在 repo 的 Settings → Secrets and variables → Actions 新增一個叫 `WEIJIAN_SIGNING_PASSWORD` 的 secret（自己取一組長密碼）。下一次打包會產生固定金鑰，用這組密碼加密後才存進 repo；密碼本身只存在 Actions secrets 裡。
 
+### Windows
+
+1. 下載 `Weijian-Windows.zip`，按右鍵「解壓縮全部」。
+2. 打開裡面的 `Weijian.exe`（`Weijian.pck` 要放在同一個資料夾）。
+3. 第一次可能跳出「Windows 已保護您的電腦」，按「其他資訊」，再按「仍要執行」。
+4. 需要 Windows 10 或 11（64 位元），顯示卡支援 Vulkan；沒有 Vulkan 時會自動改用 DirectX 12。
+
 ### Mac
 
 1. 下載 `Weijian-macOS.zip`，打開解壓縮，把「違建 Unpermitted」拖到「應用程式」。
 2. 第一次打開時 macOS 會說無法確認開發者。到「系統設定 → 隱私權與安全性」，往下找到這個 App，按「仍要打開」。
 3. Apple Silicon 和 Intel Mac 都可以跑。
 
-Mac 版用 Forward+ 算繪：即時全域照明（SDFGI）、體積霧、螢幕空間反射與環境光遮蔽。Android 版用行動算繪器，光影比較簡化。
+Windows 版和 Mac 版用 Forward+ 算繪：即時全域照明（SDFGI）、體積霧、螢幕空間反射與環境光遮蔽。Android 版用行動算繪器，光影比較簡化。
 
 Apple 晶片（M4、M5、M6 與 Pro、Max）另外調過：3D 畫面依晶片等級先畫一部分解析度，再由 MetalFX 補成 Retina 的完整解析度，全域照明、體積霧、反射都照樣開著；M4／M5／M6 標準版的間接光用一半解析度算；進到屋內時月光陰影從四層減成兩層。設定裡可以把「MetalFX 升頻」關掉。
 
@@ -169,7 +178,7 @@ Settings → Secrets and variables → Actions。沒設也能打包，只是少�
 
 | 名稱 | 用途 |
 | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | 只有「Cloudflare Pages：編輯」權限的權杖。設了之後網頁版自動放到免費網址 `*.pages.dev` |
+| `CLOUDFLARE_API_TOKEN` | 只有「Cloudflare Pages：編輯」權限的權杖。設了之後官網和網頁版自動放到免費網址 `*.pages.dev` |
 | `CLOUDFLARE_ACCOUNT_ID` | 權杖看得到兩個以上帳號時才需要 |
 | `RELEASES_TOKEN` | 只能寫入 `weijian-releases` 的權杖。設了之後成品放到那個公開倉庫，這個倉庫就能改成私人 |
 | `WEIJIAN_SIGNING_PASSWORD` | 固定 APK 簽章，新版可以直接蓋過舊版 |
@@ -193,7 +202,8 @@ Settings → Secrets and variables → Actions。沒設也能打包，只是少�
 - 符咒由 `tools/make_fu.py` 依民間符令的一般格式畫成，不是照抄哪一間廟的符；字型是 Yuji Boku（SIL Open Font License）。
 - 紙本文件（報紙、海報、表單、筆記）由 `tools/make_papers.py` 畫成圖，內容都是虛構的地址和人物；3.5 樓提到的法規與日期（都市更新條例、九二一重建、釋字第七〇九號、一〇七年底修法）是可查證的公開事實，不寫任何真實人名。字型是芫荽、Yuji Boku、思源宋體、思源黑體（SIL Open Font License）。遊戲裡現寫的手寫字用 `fonts/WeijianHand.ttf`（芫荽的子集，`tools/make_hand_font.py`）。
 - 字型 `fonts/WeijianSans.ttf` 是文泉驛正黑的子集（`tools/make_font.py` 依遊戲用到的字重新產生），GPLv2 加字型嵌入例外，見 `fonts/LICENSE.txt`。日文、英文、韓文用 Noto Sans JP、Noto Sans KR 的子集（SIL Open Font License）。
-- 網頁版：就是同一個遊戲（同一份程式、同一棟樓、同樣的語音和彩蛋），每次推上 main 由 CI 匯出成 WebAssembly。設好 Cloudflare 權杖後放在自己的網址，<https://tn00730353.github.io/weijian-unpermitted/> 會自動帶過去；還沒設好之前就放在這個 GitHub Pages 網址。手機瀏覽器打開會有和 APK 一樣的觸控按鈕；電腦用鍵盤滑鼠。為了讓瀏覽器下載得動，網頁版的家具與材質圖縮小（`tools/web_shrink.py`），大檔切成 8 MB 的分段、由頁面自己接回去（`tools/web_split.py`）。第一次要下載約 55 MB，之後瀏覽器會快取。主畫面右上角有一個「全螢幕」按鈕，按了才會變成全螢幕。
+- 官網：`web/home/`（版面 `index.html`、四種語言的文字 `text.json`、遊戲實際畫面），由 `tools/home.py` 產生，檔案大小在打包時自動填上。標題字是思源宋體 TC、JP、KR 的子集（SIL Open Font License）；改了標題文字後要跑 `python3 tools/home.py --font 字型資料夾`。
+- 網頁版：就是同一個遊戲（同一份程式、同一棟樓、同樣的語音和彩蛋），放在官網的 `play/`，每次推上 main 由 CI 匯出成 WebAssembly。設好 Cloudflare 權杖後，官網和網頁版都搬到自己的網址，<https://tn00730353.github.io/weijian-unpermitted/> 會自動帶過去；還沒設好之前就放在這個 GitHub Pages 網址。手機瀏覽器打開會有和 APK 一樣的觸控按鈕；電腦用鍵盤滑鼠。為了讓瀏覽器下載得動，網頁版的家具與材質圖縮小（`tools/web_shrink.py`），大檔切成 8 MB 的分段、由頁面自己接回去（`tools/web_split.py`）。第一次下載後瀏覽器會快取。主畫面右上角有一個「全螢幕」按鈕，按了才會變成全螢幕。
 - 舊的網頁原型（另做的簡化版）：`web/index.html`。
 - 改版企劃：`docs/改版企劃_v10.md`。
 - 第一人稱的手是 WebXR Input Profiles 的手部模型（`assets/hands/`，Amazon，MIT 授權，見該資料夾的 LICENSE.md），在遊戲裡逐根手指擺出握姿。

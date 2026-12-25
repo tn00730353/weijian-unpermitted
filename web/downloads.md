@@ -12,7 +12,8 @@
 | --- | --- |
 | `Weijian-mini.apk` | Android 輕裝版，約 26 MB。裝好後在 App 裡選語言和畫質再下載 |
 | `Weijian.apk` | Android 完整版，約 2 GB |
-| `Weijian-macOS.zip` | Mac |
+| `Weijian-Windows.zip` | Windows 10、11（64 位元）。整個解壓縮後打開 `Weijian.exe` |
+| `Weijian-macOS.zip` | Mac（Apple 晶片與 Intel） |
 
 `pack-*.pck` 和 `packs.json` 是輕裝版自己會抓的檔案，不必下載。
 
