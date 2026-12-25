@@ -2,7 +2,7 @@ name: Open the finished game
 
 # Every build stays a draft until the game has been opened on a real Windows, a real Mac and an
 # Android device, straight from the files people download. build.yml calls this; pushing a change
-# of this file tries it on the newest release.
+# of this file tries it on the newest build, a draft too.
 on:
   workflow_call:
     inputs:
@@ -31,12 +31,12 @@ jobs:
       - name: Download and unpack
         run: |
           set -e
-          [ -n "$TAG" ] || TAG="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"
+          [ -n "$TAG" ] || TAG="$(gh api "repos/$GH_REPO/releases?per_page=30" --jq '[.[].tag_name|select(startswith("build-"))][0]')"
           if ! gh release download "$TAG" -p Weijian-Windows.zip; then
             [ -z "${{ inputs.tag }}" ] && { echo "::notice::$TAG has no Windows version yet"; exit 0; }
             exit 1
           fi
-          unzip -q Weijian-Windows.zip && rm Weijian-Windows.zip
+          /c/Windows/System32/tar.exe -xf Weijian-Windows.zip && rm Weijian-Windows.zip      # what Explorer itself opens a zip with
           ls -la Weijian
           echo "HAVE=yes" >> "$GITHUB_ENV"
       - name: It opens, builds the whole house and is ready
@@ -83,7 +83,7 @@ jobs:
       - name: Download and unpack
         run: |
           set -e
-          [ -n "$TAG" ] || TAG="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"
+          [ -n "$TAG" ] || TAG="$(gh api "repos/$GH_REPO/releases?per_page=30" --jq '[.[].tag_name|select(startswith("build-"))][0]')"
           gh release download "$TAG" -p Weijian-macOS.zip
           ditto -xk Weijian-macOS.zip . && rm Weijian-macOS.zip
           mv ./*.app Game.app
@@ -130,7 +130,7 @@ jobs:
       - name: Download
         run: |
           set -e
-          [ -n "$TAG" ] || TAG="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"
+          [ -n "$TAG" ] || TAG="$(gh api "repos/$GH_REPO/releases?per_page=30" --jq '[.[].tag_name|select(startswith("build-"))][0]')"
           gh release download "$TAG" -p Weijian-mini.apk
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
