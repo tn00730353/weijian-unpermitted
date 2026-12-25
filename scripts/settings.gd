@@ -233,7 +233,7 @@ func apply(main: Node) -> void:
 		else:
 			env.volumetric_fog_enabled = bool(v.fog)
 			env.fog_enabled = false
-			env.sdfgi_enabled = bool(v.gi) and Device.can_bounce_light()
+			env.sdfgi_enabled = bool(v.gi)
 			env.ssil_enabled = bool(v.gi)
 			env.ssao_enabled = bool(v.ssao)
 			env.ssr_enabled = bool(v.reflections)

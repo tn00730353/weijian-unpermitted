@@ -79,6 +79,10 @@ jobs:
   mac:
     runs-on: macos-15
     timeout-minutes: 40
+    env:
+      # this virtual Mac's graphics core (Apple 5) has no atomic pictures, which the engine takes any
+      # macOS from 14 on to have; every real Mac with an Apple chip (7 and up) does
+      GODOT_MTL_DISABLE_IMAGE_ATOMICS: 1
     steps:
       - name: Download and unpack
         run: |

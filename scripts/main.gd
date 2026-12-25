@@ -331,7 +331,7 @@ func _setup_environment() -> void:
 	env.adjustment_contrast = 1.06
 	if not mobile:
 		# Forward+ on the Mac: real-time global illumination, volumetric fog, screen-space effects
-		env.sdfgi_enabled = Device.can_bounce_light()
+		env.sdfgi_enabled = true
 		env.sdfgi_use_occlusion = true
 		env.sdfgi_cascades = 4
 		env.sdfgi_min_cell_size = 0.12
