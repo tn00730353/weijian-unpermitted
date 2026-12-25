@@ -103,9 +103,16 @@ jobs:
         run: |
           G="$(ls Game.app/Contents/MacOS/*)"
           (script -q gfx.log "$G" > /dev/null 2>&1 < /dev/null) &
-          for i in 1 2 3 4 5 6; do sleep 40; screencapture -x "mac-$i.png" || true; pgrep -f "$G" > /dev/null || { echo "closed by itself"; break; }; done
+          for i in $(seq 12); do
+            sleep 40; screencapture -x "mac-$i.png" || true
+            P="$(pgrep -x "$(basename "$G")" | head -1)"
+            [ -n "$P" ] || { echo "closed by itself"; break; }
+            # what it is busy with, should it take long
+            case $i in 3|7|11) ps -o %cpu,rss,etime -p "$P"; sample "$P" 4 -mayDie -file "sample-$i.log" > /dev/null 2>&1 || true ;; esac
+          done
           pkill -9 -f "$G" || true
           head -30 gfx.log
+          for f in sample-*.log; do echo "== $f"; sed -n '/^Call graph/,/^Total number/p' "$f" | head -70 | cut -c1-200; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
