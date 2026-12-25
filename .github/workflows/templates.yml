@@ -24,6 +24,7 @@ env:
   STORE: engine-4.6.3
   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   GH_REPO: ${{ github.repository }}
+  PYTHONUTF8: 1
 
 jobs:
   key:
@@ -59,7 +60,7 @@ jobs:
           steps = open(".github/workflows/templates.yml", encoding="utf-8").read()
           todo = []
           for name, on in [("web", "ubuntu-24.04"), ("web_nothreads", "ubuntu-24.04"), ("android", "ubuntu-24.04"),
-                           ("linux", "ubuntu-24.04"), ("macos_arm64", "macos-latest"), ("macos_x86_64", "macos-15-intel")]:
+                           ("linux", "ubuntu-24.04"), ("macos_arm64", "macos-latest"), ("macos_x86_64", "macos-15-intel"), ("windows", "windows-2022")]:
               kind = name.split("_")[0]
               how = re.search(r"# recipe %s\n(.*?)# end\n" % kind, steps, re.S).group(1)
               em = os.environ["EM_VERSION"] if kind == "web" else ""
@@ -81,6 +82,9 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJson(needs.key.outputs.todo) }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
@@ -91,15 +95,16 @@ jobs:
       - name: Godot's source, with the key taken apart
         run: |
           set -e
-          curl -sSfL --retry 3 -o "$RUNNER_TEMP/godot.tgz" "https://codeload.github.com/godotengine/godot/tar.gz/refs/tags/${GODOT_VERSION}-stable"
-          mkdir -p "$RUNNER_TEMP/godot" && tar xzf "$RUNNER_TEMP/godot.tgz" -C "$RUNNER_TEMP/godot" --strip-components=1
-          python3 tools/engine/patch.py "$RUNNER_TEMP/godot"
-          python3 -m pip install --quiet scons==4.10.1
-          gh release download "$STORE" -p key.txt -D "$RUNNER_TEMP"
-          K="$(cat "$RUNNER_TEMP/key.txt")"
+          T="$RUNNER_TEMP"; [ "$RUNNER_OS" = Windows ] && T="$(cygpath "$RUNNER_TEMP")"      # tar takes D: for another machine
+          curl -sSfL --retry 3 -o "$T/godot.tgz" "https://codeload.github.com/godotengine/godot/tar.gz/refs/tags/${GODOT_VERSION}-stable"
+          mkdir -p "$T/godot" && tar xzf "$T/godot.tgz" -C "$T/godot" --strip-components=1
+          python tools/engine/patch.py "$T/godot"
+          python -m pip install --quiet scons==4.10.1
+          gh release download "$STORE" -p key.txt -D "$T"
+          K="$(cat "$T/key.txt")"
           echo "::add-mask::$K"
           echo "SCRIPT_AES256_ENCRYPTION_KEY=$K" >> "$GITHUB_ENV"
-          rm -f "$RUNNER_TEMP/key.txt" "$RUNNER_TEMP/godot.tgz"
+          rm -f "$T/key.txt" "$T/godot.tgz"
           mkdir -p out
 
       - name: Emscripten
@@ -149,6 +154,20 @@ jobs:
           strip bin/godot.linuxbsd.template_release.x86_64
           mv bin/godot.linuxbsd.template_release.x86_64 "$GITHUB_WORKSPACE/out/linux_release.x86_64"
 
+      - name: Windows
+        if: matrix.name == 'windows'
+        run: |
+          set -e
+          cd "$(cygpath "$RUNNER_TEMP")/godot"
+          # recipe windows
+          curl -sSfL --retry 3 -o a.zip https://github.com/godotengine/godot-accesskit-c-static/releases/download/0.21.2/accesskit-c-0.21.2.zip
+          unzip -q -o a.zip && rm a.zip
+          python misc/scripts/install_d3d12_sdk_windows.py
+          scons platform=windows target=template_release arch=x86_64 production=yes debug_symbols=no d3d12=yes "accesskit_sdk_path=$(cygpath -m "$PWD")/accesskit-c-0.21.2/" -j"$(nproc)"
+          # end
+          ls -la bin
+          mv bin/godot.windows.template_release.x86_64.exe "$GITHUB_WORKSPACE/out/windows_release_x86_64.exe"
+
       - name: macOS
         if: startsWith(matrix.name, 'macos')
         run: |
@@ -172,7 +191,7 @@ jobs:
 
       - name: Is the key in it as it stands?
         run: |
-          python3 - <<'EOF'
+          python - <<'EOF'
           import glob, os, zipfile
           key = bytes.fromhex(os.environ["SCRIPT_AES256_ENCRYPTION_KEY"])
           def look(name, data):
