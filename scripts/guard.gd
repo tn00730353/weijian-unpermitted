@@ -22,6 +22,10 @@ static func at_home() -> bool:
 static func notice(to: Control) -> void:
 	for c in to.get_children():
 		c.queue_free()
+	var bg := ColorRect.new()
+	bg.color = Color.BLACK
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	to.add_child(bg)
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER

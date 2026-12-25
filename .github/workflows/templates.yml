@@ -1,8 +1,8 @@
 name: Build the engine
 
 # The game's own export templates: Godot as it is, plus the key for the encrypted packs taken
-# apart (tools/engine/patch.py). Runs only when the engine's version or the patch changes. What it
-# makes, and the key, are kept in a draft release, which only the owner of the repository can see;
+# apart (tools/engine/patch.py). It builds only what is missing or was made by another recipe
+# (engine version, compiler, patch). What it makes, and the key, are kept in a draft release, which only the owner of the repository can see;
 # build.yml fetches them from there.
 on:
   push:
@@ -20,7 +20,7 @@ concurrency:
 
 env:
   GODOT_VERSION: 4.6.3
-  EM_VERSION: 4.0.11
+  EM_VERSION: 4.0.20
   STORE: engine-4.6.3
   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   GH_REPO: ${{ github.repository }}
@@ -28,7 +28,11 @@ env:
 jobs:
   key:
     runs-on: ubuntu-latest
+    outputs:
+      todo: ${{ steps.todo.outputs.todo }}
     steps:
+      - uses: actions/checkout@v4
+
       - name: The key, made once
         run: |
           set -e
@@ -42,21 +46,41 @@ jobs:
           fi
           test "$(wc -c < "$RUNNER_TEMP/key.txt")" = 64
 
+      - name: What is missing
+        id: todo
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/r"
+          gh release download "$STORE" -p '*.recipe' -D "$RUNNER_TEMP/r" || true
+          python3 - <<'EOF'
+          import hashlib, json, os, re
+          root = os.environ["RUNNER_TEMP"] + "/r/"
+          patch = open("tools/engine/patch.py", "rb").read()
+          steps = open(".github/workflows/templates.yml", encoding="utf-8").read()
+          todo = []
+          for name, on in [("web", "ubuntu-24.04"), ("web_nothreads", "ubuntu-24.04"), ("android", "ubuntu-24.04"),
+                           ("linux", "ubuntu-24.04"), ("macos_arm64", "macos-latest"), ("macos_x86_64", "macos-15-intel")]:
+              kind = name.split("_")[0]
+              how = re.search(r"# recipe %s\n(.*?)# end\n" % kind, steps, re.S).group(1)
+              em = os.environ["EM_VERSION"] if kind == "web" else ""
+              want = hashlib.sha256(b"|".join([os.environ["GODOT_VERSION"].encode(), em.encode(), how.encode(), patch])).hexdigest()
+              p = root + name + ".recipe"
+              if not os.path.exists(p) or open(p).read().strip() != want:
+                  todo.append({"name": name, "os": on, "recipe": want})
+          print([t["name"] for t in todo])
+          open(os.environ["GITHUB_OUTPUT"], "a").write("todo=" + json.dumps(todo) + "\n")
+          EOF
+
   engine:
     needs: key
+    if: needs.key.outputs.todo != '[]'
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 200
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: web, os: ubuntu-24.04 }
-          - { name: web_nothreads, os: ubuntu-24.04 }
-          - { name: android, os: ubuntu-24.04 }
-          - { name: linux, os: ubuntu-24.04 }
-          - { name: macos_arm64, os: macos-latest }
-          - { name: macos_x86_64, os: macos-latest }
+        include: ${{ fromJson(needs.key.outputs.todo) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -92,7 +116,9 @@ jobs:
           set -e
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           T=yes; [ "${{ matrix.name }}" = web_nothreads ] && T=no
+          # recipe web
           (cd "$RUNNER_TEMP/godot" && scons platform=web target=template_release production=yes use_closure_compiler=yes debug_symbols=no threads=$T -j"$(nproc)")
+          # end
           ls -la "$RUNNER_TEMP/godot/bin"
           mv "$RUNNER_TEMP"/godot/bin/*.zip "out/${{ matrix.name }}_release.zip"
 
@@ -102,9 +128,11 @@ jobs:
           set -e
           export JAVA_HOME="$JAVA_HOME_17_X64"
           cd "$RUNNER_TEMP/godot"
+          # recipe android
           python3 misc/scripts/install_swappy_android.py
           scons platform=android target=template_release arch=arm64 production=yes debug_symbols=no swappy=yes -j"$(nproc)"
           (cd platform/android/java && ./gradlew -q generateGodotTemplates)
+          # end
           ls -la bin
           mv bin/android_release.apk "$GITHUB_WORKSPACE/out/android_release.apk"
 
@@ -115,7 +143,9 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq pkg-config libx11-dev libxcursor-dev libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libpulse-dev libudev-dev libxi-dev libxrandr-dev libwayland-dev > /dev/null
           cd "$RUNNER_TEMP/godot"
+          # recipe linux
           scons platform=linuxbsd target=template_release arch=x86_64 production=yes debug_symbols=no lto=none -j"$(nproc)"
+          # end
           strip bin/godot.linuxbsd.template_release.x86_64
           mv bin/godot.linuxbsd.template_release.x86_64 "$GITHUB_WORKSPACE/out/linux_release.x86_64"
 
@@ -128,11 +158,15 @@ jobs:
           xcodebuild -version
           A="${{ matrix.name }}"; A="${A#macos_}"
           cd "$RUNNER_TEMP/godot"
-          curl -sSfL --retry 3 -o accesskit.zip https://github.com/godotengine/godot-accesskit-c-static/releases/download/0.21.2/accesskit-c-0.21.2.zip
-          unzip -q -o accesskit.zip
-          # the Metal and the Vulkan (MoltenVK) renderer, as in Godot's own builds
-          sh misc/scripts/install_vulkan_sdk_macos.sh > /dev/null
-          scons platform=macos target=template_release arch=$A production=yes debug_symbols=no vulkan=yes "accesskit_sdk_path=$PWD/accesskit-c-0.21.2/" -j"$(sysctl -n hw.logicalcpu)"
+          # recipe macos
+          # the libraries Godot's own 4.6 builds are made with
+          curl -sSfL --retry 3 -o a.zip https://github.com/godotengine/godot-accesskit-c-static/releases/download/0.21.2/accesskit-c-0.21.2.zip
+          curl -sSfL --retry 3 -o m.tar https://github.com/godotengine/moltenvk-osxcross/releases/download/vulkan-sdk-1.3.283.0-2/MoltenVK-all.tar
+          unzip -q -o a.zip
+          mkdir -p mvk/MoltenVK && tar xf m.tar -C mvk && mv mvk/MoltenVK/MoltenVK/static/MoltenVK.xcframework mvk/MoltenVK/
+          rm -f a.zip m.tar
+          scons platform=macos target=template_release arch=$A production=yes debug_symbols=no use_volk=no "vulkan_sdk_path=$PWD/mvk" "accesskit_sdk_path=$PWD/accesskit-c-0.21.2/" -j"$(sysctl -n hw.logicalcpu)"
+          # end
           strip "bin/godot.macos.template_release.$A"
           mv "bin/godot.macos.template_release.$A" "$GITHUB_WORKSPACE/out/${{ matrix.name }}"
 
@@ -154,4 +188,6 @@ jobs:
           EOF
 
       - name: Keep it
-        run: gh release upload "$STORE" out/* --clobber
+        run: |
+          printf '%s' "${{ matrix.recipe }}" > "${{ matrix.name }}.recipe"
+          gh release upload "$STORE" out/* "${{ matrix.name }}.recipe" --clobber
