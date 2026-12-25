@@ -373,7 +373,7 @@ func _build_title() -> void:
 	root.add_child(title_layer)
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_CENTER)
-	_offsets(box, Vector2(-460, -345), Vector2(920, 640))
+	_offsets(box, Vector2(-550, -345), Vector2(1100, 640))
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 12)
 	title_layer.add_child(box)

@@ -20,11 +20,20 @@ void sky() {
 	vec3 n_top = vec3(0.004, 0.006, 0.016);
 	vec3 n_hor = vec3(0.07, 0.045, 0.035);
 	vec3 night = mix(n_hor, n_top, smoothstep(-0.02, 0.45, h));
-	// stars, few and faint (it's Kaohsiung)
-	vec2 g = vec2(atan(d.x, d.z) * 180.0, h * 260.0);
-	float s = hash(floor(g));
-	float star = step(0.9965, s) * smoothstep(0.08, 0.4, h) * (0.5 + 0.5 * sin(TIME * 2.0 + s * 50.0));
-	night += vec3(star) * 0.6;
+	// stars, few and faint (it's Kaohsiung): round points of uneven size, none in the light the sky gives.
+	// They keep still: with TIME in here the sky's light on every surface was worked out anew each frame
+	if (!AT_CUBEMAP_PASS && h > 0.08) {
+		vec2 g = vec2(atan(d.x, d.z) * 40.0, h * 62.0);
+		vec2 cell = floor(g);
+		float s = hash(cell);
+		if (s > 0.952) {
+			vec2 at = vec2(0.25) + 0.5 * vec2(hash(cell + 3.7), hash(cell + 9.1));
+			vec2 off = (fract(g) - at) * vec2(sqrt(max(1.0 - h * h, 0.02)) / 40.0, 1.0 / 62.0);
+			float big = hash(cell + 17.3);
+			float star = smoothstep(0.0018, 0.0003, length(off)) * mix(0.18, 0.95, big * big);
+			night += mix(vec3(1.0, 0.86, 0.7), vec3(0.8, 0.88, 1.0), hash(cell + 5.5)) * star * smoothstep(0.08, 0.4, h);
+		}
+	}
 	// moon
 	float m = smoothstep(0.9992, 0.9996, dot(d, normalize(LIGHT0_DIRECTION)));
 	night += vec3(0.75, 0.8, 0.95) * m * 2.0;
@@ -44,6 +53,7 @@ var player: CharacterBody3D
 var hud: CanvasLayer
 var env: Environment
 var sky_mat: ShaderMaterial
+var _dawn_shown := 0.0
 var moon: DirectionalLight3D
 var mobile := false
 var settings: GameSettings
@@ -399,7 +409,9 @@ func _process(dt: float) -> void:
 				moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if inside else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 				moon.directional_shadow_max_distance = 30.0 if inside else 60.0
 	var d: float = building.dawn
-	sky_mat.set_shader_parameter("dawn", d)
+	if d != _dawn_shown:
+		_dawn_shown = d
+		sky_mat.set_shader_parameter("dawn", d)
 	if d > 0.0:
 		moon.light_energy = lerpf(0.32, 1.6, d)
 		moon.light_color = Color(0.62, 0.72, 1.0).lerp(Color(1.0, 0.78, 0.6), d)
