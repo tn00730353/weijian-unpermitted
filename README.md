@@ -186,7 +186,7 @@ Settings → Secrets and variables → Actions。沒設也能打包，只是少�
 
 - 程式、自製貼圖和合成音效都是這個專案自己做的。
 - 遊戲引擎是 Godot 4.6.3（MIT），金鑰的存放方式改過（`tools/engine/patch.py`）。
-- Logo、圖示和開場圖由 `tools/logo/make_logo.py` 一筆一筆畫成，兩個平面顏色。
+- Logo、圖示和開場圖由 `tools/logo/make_logo.py` 排成：毛筆字是 Yuji Boku，英文是 Shippori Mincho（都是 SIL Open Font License），圖示是貼在門上的斗方。
 - 真實錄音音效來自 Kenney（CC0）和維基共享資源，各檔案的作者與授權見 `sound-credits.txt`。
 - 高解析度材質和家具模型來自 Poly Haven，CC0（公共領域）。
 - 電視畫面用的是台灣、中國等地的真實照片（CC BY 2.0，裁切、調色、加字幕，臉部都打了馬賽克；照片裡的人和故事無關），作者與出處見 `tv-credits.txt`；監視器和最後那張臉是在遊戲裡拍的（`tools/make_tv.py`、`tools/tv_render.gd`）。
