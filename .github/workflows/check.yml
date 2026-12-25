@@ -153,3 +153,20 @@ jobs:
             *.png
             *.log
           retention-days: 3
+
+  pictures:
+    needs: [windows, mac, android]
+    if: always()
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: look }
+      - name: Kept as a draft release, the last one only
+        run: |
+          zip -q -r look.zip look
+          for old in $(gh api "repos/$GH_REPO/releases?per_page=50" --jq '.[]|select(.draft and (.tag_name|startswith("look-")))|.id'); do gh api -X DELETE "repos/$GH_REPO/releases/$old"; done
+          gh release create "look-$GITHUB_RUN_ID" look.zip --draft --title "look $GITHUB_RUN_ID" --notes "what the finished game showed on Windows, a Mac and Android"

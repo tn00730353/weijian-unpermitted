@@ -20,6 +20,8 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      repo: ${{ env.OUT_REPO }}
     steps:
       - uses: actions/checkout@v4
 
@@ -39,7 +41,7 @@ jobs:
           mkdir -p ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
           unzip -q tpl.tpz -d tpl
           # keep only what we export, to save disk
-          mv tpl/templates/android_release.apk tpl/templates/android_debug.apk tpl/templates/macos.zip tpl/templates/web_nothreads_release.zip tpl/templates/web_release.zip tpl/templates/version.txt ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
+          mv tpl/templates/android_release.apk tpl/templates/android_debug.apk tpl/templates/macos.zip tpl/templates/windows_release_x86_64.exe tpl/templates/web_nothreads_release.zip tpl/templates/web_release.zip tpl/templates/version.txt ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
           rm -rf tpl tpl.tpz godot.zip
 
       - name: The game's own engine (made by templates.yml, kept in a draft release)
@@ -57,7 +59,7 @@ jobs:
             for i in 1 2 3 4 5; do
               gh release download "engine-${GODOT_VERSION}" -D "$E" --clobber || true
               ours=yes
-              for f in key.txt web_release.zip web_nothreads_release.zip android_release.apk linux_release.x86_64 macos_arm64; do
+              for f in key.txt web_release.zip web_nothreads_release.zip android_release.apk linux_release.x86_64 macos_arm64 windows_release_x86_64.exe; do
                 [ -s "$E/$f" ] || { ours=no; echo "no $f"; }
               done
               [ $ours = yes ] && break
@@ -68,7 +70,7 @@ jobs:
           if [ $ours = yes ]; then
             K="$(cat "$E/key.txt")"
             echo "::add-mask::$K"
-            cp "$E"/web_release.zip "$E"/web_nothreads_release.zip "$E"/android_release.apk "$T/"
+            cp "$E"/web_release.zip "$E"/web_nothreads_release.zip "$E"/android_release.apk "$E"/windows_release_x86_64.exe "$T/"
             [ -s "$E/macos_x86_64" ] || echo "::warning::no engine for Intel Macs yet: this Mac version runs on Apple's chips only"
             python3 tools/engine/mac_template.py "$T/macos.zip" "$E/macos_arm64" $(ls "$E/macos_x86_64" 2> /dev/null)
             mkdir -p "$RUNNER_TEMP/try" && mv "$E/linux_release.x86_64" "$RUNNER_TEMP/try/game" && chmod +x "$RUNNER_TEMP/try/game"
@@ -149,8 +151,8 @@ jobs:
           # Each build gets a higher version number, so Android takes it as an update.
           VC=$((100 + ${{ github.run_number }}))
           sed -i "s/^version\/code=.*/version\/code=$VC/; s/^version\/name=.*/version\/name=\"0.$VC\"/" export_presets.cfg
-          sed -i "s/^application\/short_version=.*/application\/short_version=\"0.$VC\"/; s/^application\/version=.*/application\/version=\"$VC\"/" export_presets.cfg
-          grep -E "^version/|^application/(short_)?version" export_presets.cfg
+          sed -i "s/^application\/short_version=.*/application\/short_version=\"0.$VC\"/; s/^application\/version=.*/application\/version=\"$VC\"/; s/^application\/\(file\|product\)_version=.*/application\/\1_version=\"0.$VC.0.0\"/" export_presets.cfg
+          grep -E "^version/|^application/(short_|file_|product_)?version" export_presets.cfg
           mkdir -p ~/.config/godot
           cat > ~/.config/godot/editor_settings-4.6.tres <<EOT
           [gd_resource type="EditorSettings" format=3]
@@ -310,6 +312,19 @@ jobs:
           ls -la build
           du -sh hd .godot || true
 
+      - name: Export the Windows version
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/win/Weijian"
+          ~/godot/godot --headless --path . --export-release "Windows" "$RUNNER_TEMP/win/Weijian/Weijian.exe"
+          ls -la "$RUNNER_TEMP/win/Weijian"
+          [ -s "$RUNNER_TEMP/win/Weijian/Weijian.pck" ]
+          (cd "$RUNNER_TEMP/win" && zip -q -6 -r "$GITHUB_WORKSPACE/build/Weijian-Windows.zip" Weijian)
+          rm -rf "$RUNNER_TEMP/win"
+          # a release takes no file of 2 GiB or more
+          [ -z "$(find build -maxdepth 1 -type f -size +2047M)" ]
+          ls -la build && df -h /
+
       - name: Remove the signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/weijian.keystore"
@@ -323,7 +338,7 @@ jobs:
           # the fetched models, so the level can be looked at with them on a work machine
           (zip -q -r "$RUNNER_TEMP/hd.zip" hd -x 'hd/tex/*' && gh release upload "check-${GITHUB_RUN_NUMBER}" "$RUNNER_TEMP/hd.zip") || true
 
-      - name: Publish to the Latest release
+      - name: Hand it over as a draft release (it goes out once check.yml has opened it)
         if: github.ref == 'refs/heads/main'
         env:
           HERE: ${{ secrets.GITHUB_TOKEN }}
@@ -341,7 +356,7 @@ jobs:
               -f content="$(base64 -w0 web/downloads.md)" $([ -n "$OLD" ] && echo "-f sha=$OLD") > /dev/null
           fi
           TAG="build-${GITHUB_RUN_NUMBER}"
-          ASSETS="build/Weijian.apk build/Weijian-mini.apk build/Weijian-macOS.zip"
+          ASSETS="build/Weijian.apk build/Weijian-mini.apk build/Weijian-macOS.zip build/Weijian-Windows.zip"
           [ -f build/shots.zip ] && ASSETS="$ASSETS build/shots.zip"
           cp tv-credits.txt build/tv-credits.txt && ASSETS="$ASSETS build/tv-credits.txt"
           [ -f audio/real/credits.txt ] && cp audio/real/credits.txt build/sound-credits.txt && ASSETS="$ASSETS build/sound-credits.txt"
@@ -349,8 +364,8 @@ jobs:
           ASSETS="$ASSETS $(ls "$RUNNER_TEMP"/packs/pack-*.pck | tr '\n' ' ') $RUNNER_TEMP/packs/packs.json"
           gh release create "$TAG" $ASSETS \
             --title "違建 第 ${GITHUB_RUN_NUMBER} 版" \
-            --notes "自動打包：Android APK（Weijian.apk 完整版；Weijian-mini.apk 輕裝版，裝好後在 App 裡下載內容，pack-*.pck 是它要用的檔案，不必自己下載）和 Mac 版（Apple Silicon 與 Intel）。介面有繁體中文、日本語、English、한국어；旁白、主任、無線電另有日、英、韓語配音（Fish Audio 公開庫的聲音）。主任、旁白、無線電的華語語音由 Fish Audio 公開庫的台灣腔聲音念出，並用 Paraformer 語音辨識挑出最清楚的一次；住戶、新娘的台語台詞由 Fish Audio 跟著 MMS Min Nan（Meta，CC BY-NC 4.0，非商業）的台語示範音念出；場景材質與家具模型來自 Poly Haven（CC0）；手部模型來自 WebXR Input Profiles（MIT）；鏡中主角和大部分遺照人物是 Microsoft Rocketbox 角色庫的真人模型（MIT），另一位遺照人物以 MakeHuman 真人人體模型（CC0）製作；紅衣女是 Rocketbox 的 Female_Adult_11（MIT）重新上色；電視畫面是 Flickr 上的真實照片（CC BY 2.0，臉部已打馬賽克），作者見 tv-credits.txt；真實錄音音效來自 Kenney（CC0）與維基共享資源，作者與授權見 sound-credits.txt。安裝方式見 README。" \
-            --latest
+            --notes "自動打包：Android APK（Weijian.apk 完整版；Weijian-mini.apk 輕裝版，裝好後在 App 裡下載內容，pack-*.pck 是它要用的檔案，不必自己下載）、Windows 版（Weijian-Windows.zip，整個解壓縮後打開 Weijian.exe）和 Mac 版（Apple Silicon 與 Intel）。介面有繁體中文、日本語、English、한국어；旁白、主任、無線電另有日、英、韓語配音（Fish Audio 公開庫的聲音）。主任、旁白、無線電的華語語音由 Fish Audio 公開庫的台灣腔聲音念出，並用 Paraformer 語音辨識挑出最清楚的一次；住戶、新娘的台語台詞由 Fish Audio 跟著 MMS Min Nan（Meta，CC BY-NC 4.0，非商業）的台語示範音念出；場景材質與家具模型來自 Poly Haven（CC0）；手部模型來自 WebXR Input Profiles（MIT）；鏡中主角和大部分遺照人物是 Microsoft Rocketbox 角色庫的真人模型（MIT），另一位遺照人物以 MakeHuman 真人人體模型（CC0）製作；紅衣女是 Rocketbox 的 Female_Adult_11（MIT）重新上色；電視畫面是 Flickr 上的真實照片（CC BY 2.0，臉部已打馬賽克），作者見 tv-credits.txt；真實錄音音效來自 Kenney（CC0）與維基共享資源，作者與授權見 sound-credits.txt。安裝方式見官網。" \
+            --draft $([ "$OUT_REPO" = "$GITHUB_REPOSITORY" ] && echo "--target $GITHUB_SHA")
 
       # --- the same game in a browser: lighter textures, then the Web export, cut into parts ---
       - name: The game's own address (Cloudflare Pages, once its token is set)
@@ -375,23 +390,32 @@ jobs:
         id: web
         if: github.ref == 'refs/heads/main'
         continue-on-error: true
+        env:
+          HOST: ${{ steps.site.outputs.host }}
         run: |
           set -e
           python3 tools/web_shrink.py
           ~/godot/godot --headless --path . --import || true
-          rm -rf build/web && mkdir -p build/web
+          rm -rf build/web && mkdir -p build/web/play/lite
           # the game with threads (the sound mixes on its own thread, so a slow frame no longer
           # breaks it up), and lite/ without them for browsers that cannot isolate the page;
           # lite/ reads the same game data from the folder above
-          ~/godot/godot --headless --path . --export-release "Web" build/web/index.html
+          ~/godot/godot --headless --path . --export-release "Web" build/web/play/index.html
+          ~/godot/godot --headless --path . --export-release "WebLite" build/web/play/lite/index.html
+          test -f build/web/play/index.service.worker.js
+          python3 tools/web_split.py build/web/play
+          python3 tools/web_split.py build/web/play/lite --share-pck ..
+          # the game's site, with the downloads, in front of it
+          URL="${HOST:+https://$HOST/}"
+          URL="${URL:-https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/}"
+          python3 tools/home.py build/web --url "$URL" --repo "$OUT_REPO" --files build
+          # the game used to stand here: its old pages in people's browsers let go and show the site
           mkdir -p build/web/lite
-          ~/godot/godot --headless --path . --export-release "WebLite" build/web/lite/index.html
-          test -f build/web/index.service.worker.js
-          python3 tools/web_split.py build/web
-          python3 tools/web_split.py build/web/lite --share-pck ..
+          cp web/moved/index.service.worker.js build/web/ && cp web/moved/index.service.worker.js build/web/lite/
+          sed "s#%URL%#${URL}play/lite/#g" web/moved/index.html > build/web/lite/index.html
           touch build/web/.nojekyll
           find build/web -name '*.import' -delete
-          ls -la build/web build/web/g
+          ls -la build/web build/web/play build/web/play/g
 
       - name: Put it up at the game's own address
         id: up
@@ -404,22 +428,23 @@ jobs:
           HOST: ${{ steps.site.outputs.host }}
         run: |
           set -e
-          python3 tools/web_site.py build/web build/site
+          python3 tools/web_site.py build/web build/site "https://$HOST/"
           # from an empty folder, so that nothing of the game is taken for a setting of the tool's
           mkdir -p "$RUNNER_TEMP/up" && cd "$RUNNER_TEMP/up"
           npx --yes wrangler@4.177.0 pages deploy "$GITHUB_WORKSPACE/build/site" --project-name "$SITE" --branch main --commit-hash "$GITHUB_SHA" --commit-message "build ${GITHUB_RUN_NUMBER}" --commit-dirty=true
           sleep 20
-          G="$(ls "$GITHUB_WORKSPACE"/build/site/g | head -1)"
-          curl -sS --retry 8 --retry-all-errors --retry-delay 10 -f -o page.html -D head.txt "https://$HOST/"
+          G="$(ls "$GITHUB_WORKSPACE"/build/site/play/g | head -1)"
+          curl -sS --retry 8 --retry-all-errors --retry-delay 10 -f -o page.html -D head.txt "https://$HOST/play/"
           grep -i "^content-security-policy\|^cross-origin\|^strict-transport\|^HTTP" head.txt | cut -c1-120
           grep -qi "^cross-origin-embedder-policy: require-corp" head.txt
-          test "$(curl -sS -o /dev/null -w '%{http_code}' "https://$HOST/g/$G")" = 403
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "https://$HOST/play/g/$G")" = 403
           echo "The door is shut: the game's files answer only to the page itself."
-          echo "::notice::網頁版 https://$HOST/"
+          echo "::notice::官網 https://$HOST/"
           # GitHub Pages now only shows the way
-          cd "$GITHUB_WORKSPACE" && rm -rf build/web && mkdir -p build/web/lite
-          for d in build/web build/web/lite; do
-            for f in web/moved/*; do sed "s#%URL%#https://$HOST/#g" "$f" > "$d/$(basename "$f")"; done
+          cd "$GITHUB_WORKSPACE" && rm -rf build/web
+          for d in "" lite/ play/ play/lite/ en/ ja/ ko/; do
+            mkdir -p "build/web/$d"
+            for f in web/moved/*; do sed "s#%URL%#https://$HOST/$(echo "$d" | sed "s#^lite/#play/lite/#")#g" "$f" > "build/web/$d$(basename "$f")"; done
           done
           touch build/web/.nojekyll
 
@@ -430,8 +455,31 @@ jobs:
           path: build/web
           retention-days: 1
 
-  pages:
+  check:
     needs: build
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/check.yml
+    with:
+      tag: build-${{ github.run_number }}
+      repo: ${{ needs.build.outputs.repo }}
+    secrets: inherit
+
+  publish:
+    needs: [build, check]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ needs.build.outputs.repo != github.repository && secrets.RELEASES_TOKEN || secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ needs.build.outputs.repo }}
+    steps:
+      - name: It opens on Windows and on a Mac, so out it goes
+        run: |
+          gh release edit "build-${GITHUB_RUN_NUMBER}" --draft=false --latest
+          echo "::notice::https://github.com/$GH_REPO/releases/tag/build-${GITHUB_RUN_NUMBER}"
+
+  pages:
+    needs: publish      # the site links to the newest release
     if: github.ref == 'refs/heads/main' && !github.event.repository.private      # a private repository has no free Pages
     runs-on: ubuntu-latest
     continue-on-error: true
