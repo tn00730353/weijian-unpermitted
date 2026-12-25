@@ -5,7 +5,9 @@ extends Node3D
 ## What you have read is remembered (save_game.gd), and the supervisor has something to say to
 ## some of it (dialogue/lines.json, events read_<id>).
 
+const L := preload("res://scripts/lang.gd")
 const DIR := "res://textures/papers/"
+const CJK := preload("res://scripts/cjk.gd")
 const HAND := preload("res://fonts/WeijianHand.ttf")      # the inspector's hand, and everyone who filled in a form
 
 ## id -> [title, width in metres, steps]. A step is [sheet, view]: 0 the whole of it, 1 its upper
@@ -60,6 +62,13 @@ var _sheet: TextureRect
 var _marks: Control
 var _cap: Label
 var _strip: ColorRect
+var _said: Panel             # what stands on the sheet, for a reader in another language
+var _said_l: Label
+const SAID_W := 470.0
+# the translation is only shown when it is asked for: 譯文, or T (never there in Chinese)
+static var said_on := false
+var _ask: Panel
+var _ask_l: Label
 var _tw: Tween
 var _tape: StandardMaterial3D
 
@@ -103,6 +112,26 @@ func _ready() -> void:
 	_cap.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	_cap.add_theme_constant_override("outline_size", 6)
 	_dim.add_child(_cap)
+	_said = Panel.new()
+	_said.add_theme_stylebox_override("panel", FolkUI.lacquer())
+	_said.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_said.visible = false
+	_dim.add_child(_said)
+	_said_l = Label.new()
+	_said_l.add_theme_color_override("font_color", Color(0.97, 0.95, 0.88))
+	_said_l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_said.add_child(_said_l)
+	_ask = Panel.new()
+	_ask.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ask.visible = false
+	_dim.add_child(_ask)
+	_ask_l = Label.new()
+	_ask_l.add_theme_font_size_override("font_size", 20)
+	_ask_l.add_theme_color_override("font_color", Color(0.97, 0.95, 0.88))
+	_ask_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ask_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_ask_l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ask.add_child(_ask_l)
 	_layer.visible = false
 	set_process(false)
 
@@ -321,8 +350,10 @@ func page_text() -> String:
 	return str(_steps[step][0]) if doc != "" else ""
 
 ## The strip along the bottom, taller while somebody is speaking (hud.gd).
-func strip(tall: bool) -> void:
-	_strip.offset_top = -96.0 if tall else -46.0
+## (words of two lines need the caption's place too)
+func strip(tall: bool, lines := 1, below := 0.0) -> void:
+	_strip.offset_top = (-96.0 if tall else -46.0) - below
+	_cap.visible = not tall or lines < 2
 
 func _sound(pitch: float) -> void:
 	building.play_2d("Paper" if building.sounds.has("Paper") else "Click", -10.0, pitch * randf_range(0.95, 1.08))
@@ -339,23 +370,25 @@ func _show(first: bool) -> void:
 	var t := _tex_of(id)
 	var turned: bool = _sheet.texture != t
 	_sheet.texture = t
-	if turned:
+	# (the notices in the mailbox are the same printed form, filled in differently on each sheet)
+	if turned or first or doc == "mail":
 		_write_marks(id, t)
 	_sound(1.0 if turned else 1.25)
 	read[doc] = true
 	if building.eggs:
 		building.eggs.paper_read(doc, step, _steps.size())
 	var touch: bool = building.player and building.player.hud and building.player.hud.touch_ui
-	var key := "互動" if touch else "E"
-	var what := "放回去"
+	var key := L.t("互動") if touch else "E"
+	var what := L.t("放回去")
 	if step < _steps.size() - 1:
 		var nx: Array = _steps[step + 1]
-		what = "靠近看" if str(nx[0]).begins_with(id) and _steps[step][1] == 0 else ("看下半張" if nx[1] == 2 else ("看右半邊" if nx[1] == 4 else "翻過來" if doc == "photo" else "下一張"))
+		what = L.t("靠近看") if str(nx[0]).begins_with(id) and _steps[step][1] == 0 else (L.t("看下半張") if nx[1] == 2 else (L.t("看右半邊") if nx[1] == 4 else L.t("翻過來") if doc == "photo" else L.t("下一張")))
 	var n := 0
 	for k in read:
 		if k in DOCS:
 			n += 1
-	_cap.text = "《%s》　%s：%s　　已讀 %d／%d" % [title(doc), key, what, n, DOCS.size()]
+	_cap.text = L.t("《%s》　%s：%s　　已讀 %d／%d") % [L.t(title(doc)), key, what, n, DOCS.size()]
+	_translate()
 	var to := _rect(int(_steps[step][1]))
 	if _tw:
 		_tw.kill()
@@ -379,11 +412,84 @@ func _fit_marks() -> void:
 	if _sheet.texture:
 		_marks.scale = Vector2.ONE * _sheet.size.x / float(_sheet.texture.get_width())
 
+## The words of this look at the sheet, in the player's language, beside it.
+func _translate() -> void:
+	var t := _translation()
+	_show_ask(t != "")
+	_said.visible = t != "" and said_on
+	if not _said.visible:
+		return
+	var vp := _dim.get_viewport_rect().size
+	var w := SAID_W - 46.0
+	var top := _ask.position.y + _ask.size.y + 8.0
+	var room := vp.y - 62.0 - top - 30.0
+	var font := _said_l.get_theme_font("font")
+	var fs := 23
+	var s := ""
+	while fs >= 13:
+		s = CJK.wrap(t, font, fs, w)
+		if (s.count("\n") + 1) * font.get_height(fs) <= room:
+			break
+		fs -= 1
+	_said_l.text = s
+	_said_l.add_theme_font_size_override("font_size", fs)
+	_said_l.add_theme_constant_override("line_spacing", 0)
+	var h := (s.count("\n") + 1) * font.get_height(fs)
+	_said_l.position = Vector2(20, 14)
+	_said_l.size = Vector2(w, h)
+	_said.size = Vector2(SAID_W - 6.0, h + 30.0)
+	_said.position = Vector2(_left(), top + maxf(0.0, (vp.y - 62.0 - top - _said.size.y) * 0.4))
+
+func _show_ask(on: bool) -> void:
+	_ask.visible = on
+	if not on:
+		return
+	var touch: bool = building.player and building.player.hud and building.player.hud.touch_ui
+	_ask_l.text = L.t("譯文") + ("" if touch else "  T")
+	var w := _ask_l.get_theme_font("font").get_string_size(_ask_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+	_ask.size = Vector2(maxf(w + 44.0, 120.0), 56.0 if touch else 40.0)
+	_ask.position = Vector2(_left(), 12.0)
+	var f := StyleBoxFlat.new()
+	f.bg_color = Color(0.36, 0.09, 0.07, 0.92) if said_on else Color(0.05, 0.045, 0.04, 0.85)
+	f.border_color = Color(0.85, 0.66, 0.36, 0.9 if said_on else 0.5)
+	f.set_border_width_all(2)
+	f.set_corner_radius_all(8)
+	_ask.add_theme_stylebox_override("panel", f)
+
+func toggle_words() -> void:
+	if doc == "" or not _ask.visible:
+		return
+	said_on = not said_on
+	_translate()
+	var to := _rect(int(_steps[step][1]))
+	if _tw:
+		_tw.kill()
+	_dim.modulate.a = 1.0
+	_sheet.rotation = 0.0
+	_place(to)
+
+func _left() -> float:
+	var hud = building.player.hud if building.player else null
+	return 12.0 + (hud.safe_margins.x if hud else 0.0)
+
+func _translation() -> String:
+	if L.code == "zh":
+		return ""
+	if doc == "mail":
+		var r: Array = _notices[step]
+		return "\n".join([L.t("違章建築拆除通知單"), "", L.t("文號：%s") % str(r[0]).get_slice(" ", 1), L.t("查報日期：%s") % L.date_of(str(r[1])),
+			L.t("違建地點：%s") % L.t(str(r[2]).get_slice("　", 1)), L.t("違建情形：%s") % L.t(str(r[3])),
+			L.t("稽查員簽名：%s") % L.t(L.date_of(str(r[4]))), L.t("備註：%s") % L.t(str(r[5]))])
+	return L.paper(doc, step)
+
 ## Where the sheet goes for a view of it, in the screen's own units.
 func _rect(view: int) -> Rect2:
 	var vp := _dim.get_viewport_rect().size
 	var ts := _sheet.texture.get_size()
 	var room := Rect2(16, 14, vp.x - 32, vp.y - 62)
+	if _said.visible:
+		room.position.x = _left() + SAID_W + 6.0
+		room.size.x = vp.x - room.position.x - 16.0
 	var whole := minf(room.size.x / ts.x, room.size.y / ts.y)
 	var k := whole
 	if view in [1, 2]:
@@ -408,10 +514,10 @@ func _write_marks(id: String, _t: Texture2D) -> void:
 		var rows: Array = _notices[step]
 		for i in rows.size():
 			_mark(str(rows[i]), Vector2(306, 190 + 150 * i), Vector2(620, 150), 40)
-		_mark("第 %d／%d 張" % [step + 1, _notices.size()], Vector2(640, 1330), Vector2(300, 50), 30)
+		_mark("第 %d／%d 張" % [step + 1, _notices.size()], Vector2(640, 1330), Vector2(300, 50), 30)     # zh only
 	elif id == "household":
 		var d := Time.get_datetime_dict_from_system()
-		_mark("民國%d年%d月%d日遷入" % [int(d.year) - 1911, int(d.month), int(d.day)], Vector2(812, 672), Vector2(560, 110), 40, Color(0.55, 0.1, 0.08))
+		_mark("民國%d年%d月%d日遷入" % [int(d.year) - 1911, int(d.month), int(d.day)], Vector2(812, 672), Vector2(560, 110), 40, Color(0.55, 0.1, 0.08))     # zh only
 
 func _mark(s: String, at: Vector2, size_: Vector2, fs: int, c: Color = INK_BLUE) -> void:
 	var l := Label.new()
@@ -440,6 +546,12 @@ func _input(e: InputEvent) -> void:
 		return
 	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE:
 		close()
+		get_viewport().set_input_as_handled()
+	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_T:
+		toggle_words()
+		get_viewport().set_input_as_handled()
+	elif e is InputEventScreenTouch and e.pressed and _ask.visible and _ask.get_global_rect().grow(10.0).has_point(e.position):
+		toggle_words()
 		get_viewport().set_input_as_handled()
 	elif e is InputEventScreenTouch:
 		if e.pressed:

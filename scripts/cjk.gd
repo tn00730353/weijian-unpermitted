@@ -1,7 +1,8 @@
 extends RefCounted
-## Line breaking for Chinese: a line never starts with 。，」 and never ends with 「（.
+## Line breaking for Chinese and Japanese: a line never starts with 。，」 and never ends with 「（.
+## English and Korean break between words.
 
-const NO_START := "。，、；：？！」』）》…—,.!?)"
+const NO_START := "。，、；：？！」』）》…—,.!?)ーっゃゅょッャュョァィゥェォ々"
 const NO_END := "「『（《("
 
 static func wrap(text: String, font: Font, size: int, width: float) -> String:
@@ -23,6 +24,10 @@ static func wrap(text: String, font: Font, size: int, width: float) -> String:
 		out.append_array(lines)
 	return "\n".join(out)
 
+## Letters that stay together: Latin, and Korean syllables.
+static func _runs(c: int) -> bool:
+	return c < 0x250 or (c >= 0xAC00 and c < 0xD7A4)
+
 static func _lines(para: String, font: Font, size: int, width: float) -> PackedStringArray:
 	var out: PackedStringArray = []
 	var line := ""
@@ -31,8 +36,8 @@ static func _lines(para: String, font: Font, size: int, width: float) -> PackedS
 		# one Chinese character, or a whole run of Latin letters and digits
 		var tok := para[i]
 		i += 1
-		if tok.unicode_at(0) < 0x250 and tok != " ":
-			while i < para.length() and para.unicode_at(i) < 0x250 and para[i] != " ":
+		if _runs(tok.unicode_at(0)) and tok != " ":
+			while i < para.length() and _runs(para.unicode_at(i)) and para[i] != " ":
 				tok += para[i]
 				i += 1
 		while i < para.length() and NO_START.contains(para[i]):

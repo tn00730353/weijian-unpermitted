@@ -1,6 +1,7 @@
 extends Control
 ## Settings / pause menu. Works with a mouse, a gamepad and fingers (big rows, big buttons).
 
+const L := preload("res://scripts/lang.gd")
 signal closed
 
 var settings: GameSettings
@@ -8,6 +9,7 @@ var main: Node
 var in_game := false
 var touch_ui := false
 var _list: VBoxContainer
+var _scroll: ScrollContainer
 var _title: Label
 var _resume: Button
 var _home: Button
@@ -79,7 +81,7 @@ func _ready() -> void:
 	if not touch_ui:
 		# a pair of couplets in the margins, where there is room for them
 		for side in [-1, 1]:
-			var cp := FolkUI.Couplet.new("風調雨順" if side < 0 else "國泰民安", 58, 300)
+			var cp := FolkUI.Couplet.new("風調雨順" if side < 0 else "國泰民安", 58, 300)     # zh only
 			cp.set_anchors_preset(Control.PRESET_CENTER_LEFT if side < 0 else Control.PRESET_CENTER_RIGHT)
 			cp.offset_left = 30 if side < 0 else -88
 			cp.offset_right = cp.offset_left + 58
@@ -93,7 +95,7 @@ func _ready() -> void:
 	var head := HBoxContainer.new()
 	col.add_child(head)
 	_title = Label.new()
-	_title.text = "設定"
+	_title.text = L.t("設定")
 	_title.add_theme_font_size_override("font_size", _fs + 14)
 	_title.add_theme_color_override("font_color", Color(0.95, 0.94, 0.9))
 	head.add_child(_title)
@@ -112,6 +114,7 @@ func _ready() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	col.add_child(scroll)
+	_scroll = scroll
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 10)
@@ -121,7 +124,7 @@ func _ready() -> void:
 
 func _button(t: String, cb: Callable) -> Button:
 	var b := Button.new()
-	b.text = t
+	b.text = L.t(t)
 	b.add_theme_font_size_override("font_size", _fs)
 	b.custom_minimum_size = Vector2(150 if touch_ui else 120, 64 if touch_ui else 44)
 	b.focus_mode = Control.FOCUS_ALL
@@ -130,7 +133,7 @@ func _button(t: String, cb: Callable) -> Button:
 
 func _section(t: String) -> void:
 	var l := Label.new()
-	l.text = t
+	l.text = L.t(t)
 	l.add_theme_font_size_override("font_size", _fs + 2)
 	l.add_theme_color_override("font_color", Color(0.75, 0.74, 0.7))
 	l.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -145,7 +148,7 @@ func _row(label: String) -> HBoxContainer:
 	h.add_theme_constant_override("separation", 18)
 	h.custom_minimum_size = Vector2(0, 64 if touch_ui else 44)
 	var l := Label.new()
-	l.text = label
+	l.text = L.t(label)
 	l.add_theme_font_size_override("font_size", _fs)
 	l.add_theme_color_override("font_color", Color(0.9, 0.9, 0.86))
 	l.custom_minimum_size = Vector2(240 if touch_ui else 260, 0)
@@ -160,7 +163,7 @@ func _choice(key: String, label: String, names: Array, values: Array, after: Cal
 	var btns: Array = []
 	for i in names.size():
 		var b := Button.new()
-		b.text = names[i]
+		b.text = L.t(names[i])
 		b.toggle_mode = true
 		b.button_group = group
 		b.add_theme_font_size_override("font_size", _fs)
@@ -181,11 +184,11 @@ func _toggle(key: String, label: String) -> void:
 	var h := _row(label)
 	var c := CheckButton.new()
 	c.button_pressed = bool(settings.v[key])
-	c.text = "開" if c.button_pressed else "關"
+	c.text = L.t("開") if c.button_pressed else L.t("關")
 	c.add_theme_font_size_override("font_size", _fs)
 	c.toggled.connect(func(on: bool):
 		settings.v[key] = on
-		c.text = "開" if on else "關"
+		c.text = L.t("開") if on else L.t("關")
 		_changed())
 	h.add_child(c)
 	_rows[key] = {"kind": "toggle", "ctl": c}
@@ -223,7 +226,7 @@ func _mode_row() -> void:
 	var btns: Array = []
 	for i in GameSettings.MODES.size():
 		var b := Button.new()
-		b.text = GameSettings.MODE_NAMES[i]
+		b.text = L.t(GameSettings.MODE_NAMES[i])
 		b.toggle_mode = true
 		b.add_theme_font_size_override("font_size", _fs)
 		b.custom_minimum_size = Vector2(118 if touch_ui else 100, 56 if touch_ui else 40)
@@ -239,10 +242,10 @@ func _mode_row() -> void:
 
 func _note(t: String) -> Label:
 	var l := Label.new()
-	l.text = t
+	l.text = L.t(t)
 	l.add_theme_font_size_override("font_size", _fs - 5)
 	l.add_theme_color_override("font_color", Color(0.72, 0.71, 0.66))
-	l.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	l.autowrap_mode = L.wrap_mode()
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_child(l)
 	return l
@@ -254,17 +257,17 @@ func _update_load() -> void:
 	var d: Dictionary = Device.find(settings.mobile)
 	var l: float = Device.load_of(settings.drawn(), d.tier, settings.mobile)
 	var w: Array = Device.load_word(l)
-	var name_: String = d.chip
+	var name_: String = L.chip(d.chip)
 	if d.gpu != "" and d.gpu != d.chip:
 		name_ += "　" + str(d.gpu)
-	_load_label.text = "你的裝置：%s（%s）\n預估負載：約 %d%%，%s　目前 %d FPS（螢幕 %d Hz）" % [name_, Device.CLASS_NAMES[d.tier], roundi(l * 100.0), w[0], Engine.get_frames_per_second(), roundi(Device.screen_hz())]
+	_load_label.text = L.t("你的裝置：%s（%s）\n預估負載：約 %d%%，%s　目前 %d FPS（螢幕 %d Hz）") % [name_, L.t(Device.CLASS_NAMES[d.tier]), roundi(l * 100.0), L.t(w[0]), Engine.get_frames_per_second(), roundi(Device.screen_hz())]
 	if settings.mobile and not settings.web:
 		# what the screen can do, and what the system lets this game have right now
 		var g: Array = GameSettings.ScreenRate.granted()
 		if g[0] > 0.0:
-			_load_label.text += "\n螢幕最高 %d Hz，系統目前給 %d Hz" % [roundi(g[0]), roundi(g[1])]
+			_load_label.text += L.t("\n螢幕最高 %d Hz，系統目前給 %d Hz") % [roundi(g[0]), roundi(g[1])]
 			if g[1] < g[0] - 2.0 and int(settings.v.fps) in [0, -1, 144, 165]:
-				_load_label.text += "。要更高，請到系統設定的「更新率」選最高，並允許這個遊戲使用"
+				_load_label.text += L.t("。要更高，請到系統設定的「更新率」選最高，並允許這個遊戲使用")
 	_load_label.add_theme_color_override("font_color", w[1])
 
 func _process(dt: float) -> void:
@@ -278,8 +281,88 @@ func _process(dt: float) -> void:
 func _pct(x: float) -> String:
 	return "%d%%" % roundi(x * 100.0)
 
+## The words on the screen, and the voices: each language in its own words.
+func _language_rows() -> void:
+	_section("語言")
+	var h := _row("介面與字幕")
+	for i in L.CODES.size():
+		var b := _pick_button(L.NAMES[i], h)
+		b.button_pressed = L.code == L.CODES[i]
+		b.pressed.connect(func() -> void:
+			if main and main.hud:
+				main.hud.set_language(L.CODES[i]))
+	_voice_row = _row("語音")
+	_voice_btns = []
+	for i in L.CODES.size():
+		var c: String = "" if i == 0 else L.CODES[i]
+		if not L.has_voice(c) and not Packs.can_get("voice_" + c):
+			continue
+		var b := _pick_button(L.t("原音") if i == 0 else L.NAMES[i], _voice_row)
+		b.set_meta("voice", c)
+		b.pressed.connect(_pick_voice.bind(c))
+		_voice_btns.append(b)
+	_voice_note = _note("原音：旁白和主任說國語，住戶說台語。選別的語言，旁白、主任和無線電會換成那個語言的配音；住戶在每個語言都說台語，看字幕就好。")
+	_show_voice()
+
+func _pick_button(t: String, h: HBoxContainer) -> Button:
+	var b := Button.new()
+	b.text = t
+	b.toggle_mode = true
+	b.add_theme_font_size_override("font_size", _fs)
+	b.custom_minimum_size = Vector2(130 if touch_ui else 112, 56 if touch_ui else 40)
+	h.add_child(b)
+	return b
+
+const Packs := preload("res://shell/packs.gd")
+var _voice_row: HBoxContainer
+var _voice_btns: Array = []
+var _voice_note: Label
+var _voice_get: Node
+
+func _show_voice() -> void:
+	for b in _voice_btns:
+		b.set_pressed_no_signal(b.get_meta("voice") == L.voice)
+
+## Another language for the spoken lines. In the small app its voices are fetched now, once.
+func _pick_voice(c: String) -> void:
+	if not L.has_voice(c):
+		_show_voice()
+		if _voice_get != null:
+			return
+		_voice_get = Packs.new()
+		add_child(_voice_get)
+		_voice_get.progress.connect(func(got: int, all: int) -> void:
+			_voice_note.text = L.t("下載語音包　%d%%") % (100 * got / maxi(1, all)))
+		var ok: bool = await _voice_get.fetch(["voice_" + c])
+		_voice_get.queue_free()
+		_voice_get = null
+		_voice_note.text = L.t("語音包下載好了。") if ok else L.t("下載不了語音包。請檢查網路，再按一次。")
+		if not ok or not L.has_voice(c):
+			return
+	L.voice = c
+	settings.v.voice_lang = c
+	settings.save()
+	_show_voice()
+
+## Built again in another language; where the list stood, and whether it is open, stay.
+func relang() -> void:
+	var was: int = _scroll.scroll_vertical if _scroll else 0
+	for c in get_children():
+		if c != _voice_get:
+			c.free()
+	_rows.clear()
+	_ready()
+	if main and main.hud:
+		inset(main.hud.safe_margins)
+	if visible:
+		_words(in_game)
+		_refresh()
+		await get_tree().process_frame
+		_scroll.scroll_vertical = was
+
 func _build_rows() -> void:
 	var m := settings.mobile
+	_language_rows()
 	_section("畫面")
 	_load_label = _note("")
 	_mode_row()
@@ -288,6 +371,17 @@ func _build_rows() -> void:
 		_choice("quality", "畫質", ["低", "中", "高", "極致"], [0, 1, 2, 3], _on_preset)
 	else:
 		_choice("quality", "畫質", ["低", "中", "高"], [0, 1, 2], _on_preset)
+	if Packs.here() and not Packs.read("want.json").get("hd", false):
+		var h := _row("4K 材質")
+		var b := _button("下載完整畫質", func() -> void: pass)
+		h.add_child(b)
+		var n := _note("現在是基本版。按一下，下次打開 App 時會接著下載 4K 材質和精細模型。")
+		b.pressed.connect(func() -> void:
+			var w := Packs.read("want.json")
+			w["hd"] = true
+			Packs.write("want.json", w)
+			b.disabled = true
+			n.text = L.t("好了。把 App 關掉再打開，就會開始下載。"))
 	_slider("scale", "解析度", 0.4, 1.0, 0.05, _pct)
 	_toggle("dyn", "穩定影格率")
 	_note("影格數掉下來時，把 3D 畫面暫時縮小一點（最多到八成），順了再變回來。關掉就固定在上面的解析度。")
@@ -349,13 +443,16 @@ func _refresh() -> void:
 					r.btns[i].set_pressed_no_signal(settings.v[key] == r.values[i])
 			"toggle":
 				r.ctl.set_pressed_no_signal(bool(settings.v[key]))
-				r.ctl.text = "開" if r.ctl.button_pressed else "關"
+				r.ctl.text = L.t("開") if r.ctl.button_pressed else L.t("關")
 			"slider":
 				r.ctl.set_value_no_signal(float(settings.v[key]))
 				r.val.text = r.fmt.call(float(settings.v[key]))
 
 func _reset() -> void:
+	var lang := [settings.v.lang, settings.v.voice_lang]      # the language is not a matter of taste
 	settings.v = settings.defaults()
+	settings.v.lang = lang[0]
+	settings.v.voice_lang = lang[1]
 	_refresh()
 	_changed()
 
@@ -368,15 +465,20 @@ func _changed() -> void:
 		r.btns[i].set_pressed_no_signal(GameSettings.MODES[i] == now)
 	_update_load()
 
+func _words(game_running: bool) -> void:
+	if _bg:
+		_bg.material = _blur if game_running else null
+	_title.text = L.t("暫停") if game_running else L.t("設定")
+	_resume.text = L.t("繼續") if game_running else L.t("返回")
+	_home.visible = game_running
+	_home.text = L.t("回主畫面")
+	_home_armed_ms = -100000
+
 func open(game_running: bool) -> void:
 	in_game = game_running
 	if _bg:
 		_bg.material = _blur if game_running else null
-	_title.text = "暫停" if game_running else "設定"
-	_resume.text = "繼續" if game_running else "返回"
-	_home.visible = game_running
-	_home.text = "回主畫面"
-	_home_armed_ms = -100000
+	_words(game_running)
 	_refresh()
 	visible = true
 	_opened_frame = Engine.get_process_frames()
@@ -393,7 +495,7 @@ func _home_pressed() -> void:
 		return
 	if Time.get_ticks_msec() - _home_armed_ms > 3000:
 		_home_armed_ms = Time.get_ticks_msec()
-		_home.text = "再按一次確定"
+		_home.text = L.t("再按一次確定")
 		return
 	if main and "saver" in main and main.saver:
 		main.saver.save()

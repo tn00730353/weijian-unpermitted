@@ -6,6 +6,7 @@ extends Node
 ## heard, and stands you where you last wrote in the book. After an ending the save stays, so a
 ## different ending is one 「繼續」 away instead of the whole night again.
 
+const L := preload("res://scripts/lang.gd")
 const PATH := "user://save.json"
 const VERSION := 1
 
@@ -134,7 +135,7 @@ func _book(p: Vector3, n: Vector3, f: int) -> StaticBody3D:
 	clip.position = Vector3(0, 0.14, 0.008)
 	root.add_child(clip)
 	var title := Label3D.new()
-	title.text = "稽查日誌"
+	title.text = "稽查日誌"     # zh only
 	title.font_size = 48
 	title.pixel_size = 0.0011
 	title.modulate = Color(0.12, 0.14, 0.3)
@@ -142,7 +143,7 @@ func _book(p: Vector3, n: Vector3, f: int) -> StaticBody3D:
 	title.position = Vector3(0, 0.08, 0.0055)
 	root.add_child(title)
 	var lines := Label3D.new()
-	lines.text = "%s\n日期＿＿　時間＿＿\n樓層＿＿　簽名＿＿" % ("一樓" if f == 0 else ("頂樓" if f >= building.floors else "%d 樓" % (f + 1)))
+	lines.text = "%s\n日期＿＿　時間＿＿\n樓層＿＿　簽名＿＿" % ("一樓" if f == 0 else ("頂樓" if f >= building.floors else "%d 樓" % (f + 1)))     # zh only
 	lines.font_size = 32
 	lines.pixel_size = 0.0007
 	lines.modulate = Color(0.2, 0.2, 0.25)

@@ -5,6 +5,7 @@ extends Node
 ## it. Each thing says something of the family that lived with it (1977, 苓雅), a different
 ## line each time you come back to it, and now and then something that should not be there.
 
+const L := preload("res://scripts/lang.gd")
 var building: Node
 
 ## model or thing name -> [what it is called, what you do, the sound, lines]
@@ -198,14 +199,14 @@ func hint(it: Dictionary) -> String:
 	if k[1] == "stand":
 		return it.node.hint()
 	if it.name == "paper":
-		return "拿起《%s》來看" % building.papers.title(it.doc)
+		return L.t("拿起《%s》來看") % L.t(building.papers.title(it.doc))
 	if k[1] == "fan":
-		return ("關掉" if _fans.get(it.node, false) else "打開") + str(k[0])
+		return (L.t("關掉%s") if _fans.get(it.node, false) else L.t("打開%s")) % L.t(str(k[0]))
 	if k[1] == "radio":
 		return building.radio.hint(it)
 	if k[1] == "open" and it.node != null and (_doors_open.get(it.node, false) or int(_part_open.get(it.node, -1)) >= 0):
-		return "關上" + str(k[0])
-	return str(VERBS[k[1]]) % str(k[0])
+		return L.t("關上%s") % L.t(str(k[0]))
+	return L.t(str(VERBS[k[1]])) % L.t(str(k[0]))
 
 ## 互動 with it: the sound, the motion, and what you find. Returns the line to show.
 func use(it: Dictionary) -> String:

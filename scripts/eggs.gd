@@ -20,6 +20,7 @@ extends Node3D
 ##  the newspaper at 3.5F / the rebar + 0.15 m on 4F. All four, nothing desecrated, and the roof
 ##  goes quiet: the mirror by the water tanks reads 0.15 m, and spraying it ends in 《結案》.
 
+const L := preload("res://scripts/lang.gd")
 const L_ME := 1 << 19          # the player's own body: only the peephole camera sees it
 const FRAG := ["mail", "intercom", "meter", "newspaper", "rebar", "range"]
 
@@ -353,8 +354,8 @@ func _build_mid_mirrors() -> void:
 		var mq := _quad(node, glass, G(750, wy - side * 3.1, mz), 0.68, mh, n)
 		mirrors.add(mq, G(750, wy - side * 3.1, mz), n, 0.68, mh)
 		# the gold characters are painted on the glass: the mirror camera must not see them from behind
-		_label(node, "新居誌慶", G(750, wy - side * 3.2, z0 + 182), n, 64, 0.0011, Color(0.95, 0.72, 0.25)).layers = Mirrors.L_MIRROR
-		_label(node, "鄰長　林○○　敬賀", G(750, wy - side * 3.2, z0 + lo + 18), n, 40, 0.0009, Color(0.95, 0.72, 0.25)).layers = Mirrors.L_MIRROR
+		_label(node, "新居誌慶", G(750, wy - side * 3.2, z0 + 182), n, 64, 0.0011, Color(0.95, 0.72, 0.25)).layers = Mirrors.L_MIRROR     # zh only
+		_label(node, "鄰長　林○○　敬賀", G(750, wy - side * 3.2, z0 + lo + 18), n, 40, 0.0009, Color(0.95, 0.72, 0.25)).layers = Mirrors.L_MIRROR     # zh only
 		var sp := G(750, wy - side * 3.15, mz)
 		surfaces.append({"c": sp, "n": n, "w": 0.66, "h": mh - 0.04, "fog": false, "node": node})
 		_mid_mirrors[f] = node
@@ -495,9 +496,9 @@ func _vest(parent: Node3D, center: Vector3, w: float, h: float, d: float, layer:
 			sm.size = Vector3(w * 1.01, 0.035, 0.014)
 			var st := _mi(sm, strip, center + Vector3(0, -h * 0.15 - k * h * 0.25, side * d * 0.5), parent)
 			st.layers = layer
-	var lb := _label(parent, "違建稽查", center + Vector3(0, h * 0.25, -front * (d * 0.5 + 0.009)), Vector3(0, 0, -front), 48, 0.0018, Color(0.08, 0.08, 0.08))
+	var lb := _label(parent, "違建稽查", center + Vector3(0, h * 0.25, -front * (d * 0.5 + 0.009)), Vector3(0, 0, -front), 48, 0.0018, Color(0.08, 0.08, 0.08))     # zh only
 	lb.layers = layer
-	var lf := _label(parent, "市政府", center + Vector3(w * 0.22 * front, h * 0.3, front * (d * 0.5 + 0.009)), Vector3(0, 0, front), 32, 0.0011, Color(0.08, 0.08, 0.08))
+	var lf := _label(parent, "市政府", center + Vector3(w * 0.22 * front, h * 0.3, front * (d * 0.5 + 0.009)), Vector3(0, 0, front), 32, 0.0011, Color(0.08, 0.08, 0.08))     # zh only
 	lf.layers = layer
 
 func _build_me() -> void:
@@ -666,7 +667,7 @@ func _build_mailbox() -> void:
 		_box(n, rust, 313, 314, y0 + 1.5, y0 + 23.5, z0 + 107, z0 + 149)
 		_box(n, _lib("Black"), 314, 314.5, y0 + 4, y0 + 21, z0 + 140, z0 + 142.5)
 		_box(n, _lib("Paper"), 314, 314.3, y0 + 5, y0 + 20, z0 + 126, z0 + 134)
-		_label(n, "二樓之一" if k == 0 else "二　樓", G(314.5, y0 + 12.5, z0 + 130), N(1, 0, 0), 48, 0.0011, Color(0.12, 0.08, 0.05))
+		_label(n, "二樓之一" if k == 0 else "二　樓", G(314.5, y0 + 12.5, z0 + 130), N(1, 0, 0), 48, 0.0011, Color(0.12, 0.08, 0.05))     # zh only
 		_box(n, _lib("Steel"), 314, 315, y0 + 18, y0 + 21, z0 + 113, z0 + 119)
 		_box(n, _lib("Black"), 315, 315.2, y0 + 19.2, y0 + 19.8, z0 + 114.5, z0 + 117.5)
 		# yellowed paper jammed in the slot
@@ -677,7 +678,7 @@ func _build_mailbox() -> void:
 	building.decal("T_Grime_D.png", 300, -121, z0 + 100, Vector3(1, 0, 0), 60, 50, 0.7)
 
 func _roc(d: Dictionary) -> String:
-	return "民國%d年%d月%d日" % [int(d.year) - 1911, int(d.month), int(d.day)]
+	return "民國%d年%d月%d日" % [int(d.year) - 1911, int(d.month), int(d.day)]     # zh only
 
 func _make_notices() -> Array:
 	var today := Time.get_datetime_dict_from_system()
@@ -698,7 +699,7 @@ func _make_notices() -> Array:
 	for r in rows:
 		i += 1
 		# the six boxes of the form, from the top (tools/make_papers.py notice_form)
-		out.append(["高市違拆字第 %07d 號" % (830302 + i * 4117), r[0], "苓雅區永泰街七十七號　%s" % r[1], r[2], r[3], r[4]])
+		out.append(["高市違拆字第 %07d 號" % (830302 + i * 4117), r[0], "苓雅區永泰街七十七號　%s" % r[1], r[2], r[3], r[4]])     # zh only
 	return out
 
 # ---------------- 3F: the intercom ----------------
@@ -713,7 +714,7 @@ func _build_intercom() -> void:
 	for k in 5:
 		_box(_intercom, _lib("Black"), 304.5, 305, 118, 127, z0 + 152 + k * 2.0, z0 + 152.8 + k * 2.0)
 	_box(_intercom, _mat(Color(0.92, 0.9, 0.84), 0.5), 304.5, 305.6, 119, 126, z0 + 141, z0 + 146)
-	_label(_intercom, "通話", G(305.8, 122.5, z0 + 143.5), N(1, 0, 0), 20, 0.0007, Color(0.2, 0.2, 0.2))
+	_label(_intercom, "通話", G(305.8, 122.5, z0 + 143.5), N(1, 0, 0), 20, 0.0007, Color(0.2, 0.2, 0.2))     # zh only
 	_intercom_led = _mat(Color(0.3, 0.02, 0.02), 0.4)
 	_intercom_led.emission_enabled = true
 	_intercom_led.emission = Color(1, 0.05, 0.02)
@@ -774,7 +775,7 @@ func _build_meters() -> void:
 	var wy: float = -150.0   # -building.SH
 	var zb := z0 - 44.0          # low on the wall, the gift mirror hangs above
 	_box(_meters, iron, 708, 792, wy, wy + 5, zb + 132, zb + 137)
-	var names := ["三　樓", "三樓之一", "四　樓", "四樓之一"]
+	var names := ["三　樓", "三樓之一", "四　樓", "四樓之一"]     # zh only
 	for k in 4:
 		var lx := 717.0 + k * 22.0
 		_box(_meters, iron, lx - 1.5, lx + 1.5, wy + 1, wy + 4, zb + 112, zb + 134)
@@ -797,7 +798,7 @@ func _build_meters() -> void:
 		_needles.append(spin)
 		_label(_meters, names[k], G(lx, wy + 0.7, zb + 80), N(0, 1, 0), 26, 0.0009, Color(0.9, 0.88, 0.8))
 	# painted on the wall above them, so you can tell what they are from the stairs
-	_label(_meters, "自來水錶", G(750, wy + 0.7, zb + 144), N(0, 1, 0), 52, 0.0010, Color(0.75, 0.12, 0.08))
+	_label(_meters, "自來水錶", G(750, wy + 0.7, zb + 144), N(0, 1, 0), 52, 0.0010, Color(0.75, 0.12, 0.08))     # zh only
 	_body(_meters, 1, 706, 794, wy, wy + 14, zb + 84, zb + 140, "meter")
 	_f35_normal.append(_meters)
 	_foot_mat = _tex_mat(_footprint_tex(), true, 0.15)
@@ -817,7 +818,7 @@ func _build_sealed_door() -> void:
 	_box(n, _lib("Concrete"), 714, 786, wy - 2.5, wy, z0, z0 + 206)
 	var plate := _mat(Color(0.12, 0.25, 0.55), 0.5)
 	_box(n, plate, 735, 765, wy - 4.5, wy - 2.5, z0 + 178, z0 + 190)
-	_label(n, "永泰街77號3樓之1", G(750, wy - 4.6, z0 + 184), N(0, -1, 0), 22, 0.0008, Color(0.95, 0.95, 0.95))
+	_label(n, "永泰街77號3樓之1", G(750, wy - 4.6, z0 + 184), N(0, -1, 0), 22, 0.0008, Color(0.95, 0.95, 0.95))     # zh only
 	_chun(n, "ChunlianOld", building.Chun.piece(0, 1), G(726, wy - 2.8, z0 + 128), 0.13, 0.13 * building.Chun.TALL, N(0, -1, 0), 0.05)   # one strip of the pair, coming away
 	building.decal("T_Grime_D.png", 750, wy, z0 + 90, Vector3(0, -1, 0), 90, 170, 0.8)
 	_f35_normal.append(n)
@@ -1367,7 +1368,7 @@ func _build_ui() -> void:
 	_end_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_end_layer)
 	# each ending is written on a yellow talisman, with its name stamped in cinnabar
-	_end_card = FolkUI.Talisman.new("敕令")
+	_end_card = FolkUI.Talisman.new("敕令")     # zh only
 	_end_card.set_anchors_preset(Control.PRESET_CENTER)
 	_end_card.offset_left = -270
 	_end_card.offset_right = 270
@@ -1585,8 +1586,8 @@ func is_sacred(body: Object) -> bool:
 func desecrate(body: Object) -> String:
 	cursed = true
 	_bump(0.1)
-	var what := "全家福" if body.has_meta("egg") and body.get_meta("egg") == "photo" else ("祖先牌位" if body.has_meta("egg") else "神桌")
-	return "你在%s上噴了一個「拆」。\n……什麼事都沒有發生。" % what
+	var what := L.t("全家福") if body.has_meta("egg") and body.get_meta("egg") == "photo" else (L.t("祖先牌位") if body.has_meta("egg") else L.t("神桌"))
+	return L.t("你在%s上噴了一個「拆」。\n……什麼事都沒有發生。") % what
 
 ## Spraying the mirror on the roof.
 func spray_mirror() -> String:
@@ -2029,11 +2030,11 @@ func _card(kind: String, title: String, line: String, fade: float = 1.2) -> void
 	var pl := _player()
 	if pl and pl.hud:
 		pl.hud.begin_ending()     # the card: now the controls go
-	_end_kind.text = kind
-	_end_title.text = title
-	_end_line.text = line
+	_end_kind.text = L.t(kind)
+	_end_title.text = L.t(title)
+	_end_line.text = L.t(line)
 	var touch: bool = building.player and building.player.hud and building.player.hud.touch_ui
-	_end_hint.text = "已達成結局 %d／5\n\n遊戲製作　Dylan Liao\n\n%s" % [got, "點一下畫面回到標題" if touch else "按任意鍵回到標題"]
+	_end_hint.text = L.t("已達成結局 %d／5\n\n遊戲製作　Dylan Liao\n\n%s") % [got, "點一下畫面回到標題" if touch else "按任意鍵回到標題"]
 	if _end_seal:
 		_end_seal.queue_free()
 	_end_seal = FolkUI.Seal.new(title.replace("《", "").replace("》", "").left(4), 84, 0.1)
@@ -2061,7 +2062,7 @@ func _input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		# loading the building again takes a while on a phone: say so at once, then go
 		_end_hint.modulate.a = 1.0
-		_end_hint.text = "回到標題中……"
+		_end_hint.text = L.t("回到標題中……")
 		get_tree().paused = false
 		await get_tree().process_frame
 		await get_tree().process_frame
@@ -2336,7 +2337,7 @@ func _news_card() -> void:
 	bar.add_theme_stylebox_override("panel", bsb)
 	col.add_child(bar)
 	var head := Label.new()
-	head.text = "地方新聞快訊"
+	head.text = L.t("地方新聞快訊")
 	head.add_theme_font_size_override("font_size", 30)
 	head.add_theme_color_override("font_color", Color(1, 1, 1))
 	bar.add_child(head)
@@ -2348,19 +2349,19 @@ func _news_card() -> void:
 	body_col.add_theme_constant_override("separation", 14)
 	body_m.add_child(body_col)
 	var date := Label.new()
-	date.text = "%s　上午 07:42" % _roc(today)
+	date.text = L.t("%s　上午 07:42") % L.date(today)
 	date.add_theme_font_size_override("font_size", 18)
 	date.add_theme_color_override("font_color", Color(0.4, 0.4, 0.4))
 	body_col.add_child(date)
 	var title := Label.new()
-	title.text = "老公寓頂樓夾層驚見白骨　十年前失蹤稽查員尋獲"
+	title.text = L.t("老公寓頂樓夾層驚見白骨　十年前失蹤稽查員尋獲")
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.custom_minimum_size = Vector2(640, 0)
 	title.add_theme_font_size_override("font_size", 28)
 	title.add_theme_color_override("font_color", Color(0.08, 0.08, 0.08))
 	body_col.add_child(title)
 	var txt := Label.new()
-	txt.text = "高雄某 40 年老公寓昨日進行頂樓違建拆除作業，怪手敲開水塔旁夾層時，驚見一具白骨，經比對證件確認為十年前失蹤的市府違建稽查員。警方目前已朝他殺方向偵辦，本案正式結案。"
+	txt.text = L.t("高雄某 40 年老公寓昨日進行頂樓違建拆除作業，怪手敲開水塔旁夾層時，驚見一具白骨，經比對證件確認為十年前失蹤的市府違建稽查員。警方目前已朝他殺方向偵辦，本案正式結案。")
 	txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	txt.custom_minimum_size = Vector2(640, 0)
 	txt.add_theme_font_size_override("font_size", 22)
@@ -2586,7 +2587,7 @@ func _use_tv(i: int) -> String:
 	if first and n >= tv_sets.size() and not tv_all:
 		tv_all = true
 		_tv_story = 0.0
-	_say(line + ("\n（已打開的電視：%d／%d）" % [n, tv_sets.size()] if first and not tv_all else ""), 6.0)
+	_say(L.t(line) + (L.t("\n（已打開的電視：%d／%d）") % [n, tv_sets.size()] if first and not tv_all else ""), 6.0)
 	return ""
 
 func _tv_power(tv: Dictionary, on: bool) -> void:

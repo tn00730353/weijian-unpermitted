@@ -7,6 +7,7 @@ const DIRS := ["res://textures", "res://hd", "res://assets", "res://audio", "res
 const EXT := ["png", "jpg", "jpeg", "webp", "tga", "glb", "gltf", "fbx", "obj", "wav", "ogg", "mp3", "ttf", "otf"]
 const PARALLEL := 6
 const NEXT := "res://main.tscn"
+const L := preload("res://scripts/lang.gd")
 
 var _todo: Array = []
 var _busy: Array = []
@@ -22,12 +23,13 @@ var _title: Label
 var _keep: Array = []
 
 func _ready() -> void:
+	L.begin()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
 	bg.color = Color.BLACK
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
-	_title = _label("違建", 150, Color(0.78, 0.74, 0.66))
+	_title = _label("違建", 150, Color(0.78, 0.74, 0.66))     # zh only
 	_title.offset_top = -190
 	_title.offset_bottom = 10
 	_bar_bg = ColorRect.new()
@@ -36,7 +38,7 @@ func _ready() -> void:
 	_bar = ColorRect.new()
 	_bar.color = Color(0.78, 0.2, 0.14)
 	add_child(_bar)
-	_pct = _label("載入中……", 30, Color(0.6, 0.57, 0.5))
+	_pct = _label(L.t("載入中……"), 30, Color(0.6, 0.57, 0.5))
 	_pct.offset_top = 90
 	_pct.offset_bottom = 150
 	if get_tree().root.has_node("Preloaded"):
@@ -44,6 +46,8 @@ func _ready() -> void:
 	else:
 		for d in DIRS:
 			_scan(d)
+		if _todo.size() < 20:
+			_listed()
 	_total = _todo.size()
 
 func _label(t: String, sz: int, c: Color) -> Label:
@@ -68,6 +72,13 @@ func _scan(dir: String) -> void:
 			_scan(path)
 		elif n.get_extension().to_lower() in EXT:
 			_todo.append(path)
+
+## The small app: should the folders of the downloaded packs not show, tools/packs.py left a list.
+func _listed() -> void:
+	for path in FileAccess.get_file_as_string("res://files.txt").split("\n", false):
+		var p := "res://" + path
+		if path.get_extension().to_lower() in EXT and not p in _todo and DIRS.any(func(d): return p.begins_with(d + "/")) and ResourceLoader.exists(p):
+			_todo.append(p)
 
 func _process(dt: float) -> void:
 	_t += dt
@@ -107,7 +118,7 @@ func _process(dt: float) -> void:
 	# the title flickers like the stairwell tube
 	_title.modulate.a = 0.75 + 0.25 * sin(_t * 2.3) * sin(_t * 7.1)
 	if _stage == 0:
-		_pct.text = "載入中　%d%%" % int(_shown * 90.0)
+		_pct.text = L.t("載入中　%d%%") % int(_shown * 90.0)
 		if _todo.is_empty() and _busy.is_empty() and _shown >= 0.999:
 			_stage = 1
 			# held by a node beside the scenes, so the game finds every file cached, and it is
@@ -116,7 +127,7 @@ func _process(dt: float) -> void:
 			hold.name = "Preloaded"
 			hold.set_meta("res", _keep)
 			get_tree().root.add_child(hold)
-			_pct.text = "載入中　90%"
+			_pct.text = L.t("載入中　%d%%") % 90
 			_go.call_deferred()
 
 ## Two frames so the page is on screen, then the building goes up (a few seconds on a phone).

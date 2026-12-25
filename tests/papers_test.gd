@@ -39,6 +39,16 @@ func _initialize() -> void:
 			fine = fine and papers.reading() and papers._sheet.texture != null and papers._cap.text != ""
 			papers.next()
 		check(fine and not papers.reading(), "%s: %d views, and back it goes" % [id, n])
+	# each notice in the mailbox is filled in with its own number, date and place
+	papers.open("mail")
+	var own := true
+	for k in papers._steps.size():
+		await frames(2)
+		var on: Array = papers._marks.get_children().map(func(l): return l.text)
+		for row in papers.page_text().split("\n"):
+			own = own and row in on
+		papers.next()
+	check(own, "every notice in the mailbox shows its own words")
 	check(papers.read.size() == papers.DOCS.size(), "all %d counted as read" % papers.DOCS.size())
 	check(not papers.f35_left(), "nothing left on 3.5F")
 	# walking off puts it back

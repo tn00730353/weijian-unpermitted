@@ -8,6 +8,7 @@ extends Node3D
 ##   - someone calls you from behind in the corridor: don't turn round (three flames on your shoulders)
 ##   - the headlamp of a scooter in the arcade comes on by itself as you come down
 
+const L := preload("res://scripts/lang.gd")
 var building: Node3D
 var eggs: Node3D
 var done := {}
@@ -231,8 +232,8 @@ func use(what: String) -> String:
 			if int(now.hour) == 3:
 				return "掛鐘走到三點多，跟你那邊一樣。\n這個時間，你怎麼還沒睡？"
 			if _clock_looks == 1:
-				return "掛鐘的秒針倒著走。\n時間倒是很準：%02d:%02d。是你那邊的時間。" % [now.hour, now.minute]
-			return "%02d:%02d。它知道你坐在哪裡、玩了多久。" % [now.hour, now.minute]
+				return L.t("掛鐘的秒針倒著走。\n時間倒是很準：%02d:%02d。是你那邊的時間。") % [now.hour, now.minute]
+			return L.t("%02d:%02d。它知道你坐在哪裡、玩了多久。") % [now.hour, now.minute]
 		"rice":
 			_rice_looks += 1
 			if _rice_looks == 1:

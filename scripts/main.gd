@@ -1,6 +1,7 @@
 extends Node3D
 ## 違建 Unpermitted — entry point. Sets up input, the night, the building, the player and the HUD.
 
+const L := preload("res://scripts/lang.gd")
 const BuildingScript := preload("res://scripts/building.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const HudScript := preload("res://scripts/hud.gd")
@@ -49,6 +50,7 @@ var dialogue: Node
 var saver: Node
 
 func _ready() -> void:
+	L.begin()
 	mobile = OS.has_feature("mobile") or RenderingServer.get_current_rendering_method() != "forward_plus"
 	if OS.has_feature("web"):
 		# a browser runs everything on one thread: half the physics steps (the motion is
@@ -135,7 +137,7 @@ func _warm_shaders() -> void:
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	cover.add_child(bg)
 	var l := Label.new()
-	l.text = "載入中　95%"
+	l.text = L.t("載入中　%d%%") % 95
 	l.set_anchors_preset(Control.PRESET_CENTER)
 	l.offset_left = -300
 	l.offset_right = 300

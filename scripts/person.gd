@@ -102,7 +102,7 @@ static func build(parent: Node3D, layer: int, who: String = "inspector", shirt_c
 	parent.add_child(head)
 	if pts.has("vest_back"):
 		var lb := Label3D.new()
-		lb.text = "違建稽查"
+		lb.text = "違建稽查"     # zh only
 		lb.font_size = 48
 		lb.pixel_size = 0.0016
 		lb.modulate = Color(0.06, 0.06, 0.06)
@@ -111,7 +111,7 @@ static func build(parent: Node3D, layer: int, who: String = "inspector", shirt_c
 		lb.position = _v(pts["vest_back"]) + Vector3(0, 0, 0.006)
 		parent.add_child(lb)
 		var lf := Label3D.new()
-		lf.text = "市政府"
+		lf.text = "市政府"     # zh only
 		lf.font_size = 32
 		lf.pixel_size = 0.0011
 		lf.modulate = Color(0.06, 0.06, 0.06)

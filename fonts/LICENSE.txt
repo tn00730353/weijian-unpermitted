@@ -13,3 +13,9 @@ Source: https://github.com/ButTaiwan/iansui
 
 The pictures in textures/papers/ (tools/make_papers.py) are lettered with Iansui, Yuji Boku,
 Noto Serif TC and Noto Sans TC, all under the SIL Open Font License, Version 1.1.
+
+WeijianJP.ttf, WeijianKR.ttf and shell/boot_ja.ttf, shell/boot_ko.ttf are subsets of Noto Sans JP and
+Noto Sans KR at weight 450, renamed (tools/make_font.py)
+Copyright 2014-2021 Adobe (http://www.adobe.com/)
+Licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
+Source: https://github.com/notofonts/noto-cjk

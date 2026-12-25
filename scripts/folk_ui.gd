@@ -172,12 +172,12 @@ static func theme(font_size: int = 22) -> Theme:
 
 ## A red square seal (印章) with up to four characters, slightly crooked, ink uneven.
 class Seal extends Control:
-	var text := "稽查"
+	var text := "稽查"     # zh only
 	var ink := FolkUI.CINNABAR
 	var tilt := -0.08
 	var _noise: PackedFloat32Array
 
-	func _init(t: String = "稽查", sz: float = 64.0, angle: float = -0.08) -> void:
+	func _init(t: String = "稽查", sz: float = 64.0, angle: float = -0.08) -> void:     # zh only
 		text = t
 		tilt = angle
 		custom_minimum_size = Vector2(sz, sz)
@@ -260,9 +260,9 @@ class Banner extends Couplet:
 
 ## A diamond of red paper (斗方) with one character, as pasted on doors at New Year.
 class Diamond extends Control:
-	var text := "福"
+	var text := "福"     # zh only
 
-	func _init(t: String = "福", sz: float = 90.0) -> void:
+	func _init(t: String = "福", sz: float = 90.0) -> void:     # zh only
 		text = t
 		custom_minimum_size = Vector2(sz, sz)
 		size = Vector2(sz, sz)
@@ -288,11 +288,11 @@ class Diamond extends Control:
 ## A yellow talisman (符令): 敕令 at the head, a brushed 符 faint
 ## behind, and the text in cinnabar. Used behind the ending cards.
 class Talisman extends Control:
-	var head := "敕令"
+	var head := "敕令"     # zh only
 	var stroke := true
 	var _line: Texture2D = load("res://textures/T_Fu_Line.png")
 
-	func _init(h: String = "敕令") -> void:
+	func _init(h: String = "敕令") -> void:     # zh only
 		head = h
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 

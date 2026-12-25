@@ -121,6 +121,8 @@ func _base() -> Dictionary:
 		"metalfx": true,                   # Mac with an Apple chip: MetalFX builds the full picture
 		"crashes": 0,                      # times in a row the game did not close normally (main.gd)
 		"fullscreen": false,               # browser and computer: the game fills the whole screen
+		"lang": "",                        # zh, ja, en, ko ("" = what the device speaks)
+		"voice_lang": "",                  # the spoken lines: "" = the original, or ja, en, ko
 	}
 	return d
 

@@ -2,6 +2,7 @@ extends CanvasLayer
 ## Everything on screen: title, objective, rangefinder readout, the permit plan,
 ## the caught screen, the ending, and the touch controls on phones.
 
+const L := preload("res://scripts/lang.gd")
 var building: Node3D
 var player: CharacterBody3D
 var mobile := false
@@ -141,7 +142,10 @@ func _ready() -> void:
 	msg_label = _label("", 24, Color(0.96, 0.94, 0.88))
 	msg_label.set_anchors_preset(Control.PRESET_CENTER)
 	msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_offsets(msg_label, Vector2(-500, 60), Vector2(1000, 160))
+	# on a touch screen it stands above the middle: under it the subtitle keeps clear of the buttons
+	_offsets(msg_label, Vector2(-500, -200 if touch_ui else 60), Vector2(1000, 160))
+	if touch_ui:
+		msg_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	msg_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	msg_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 	msg_label.add_theme_constant_override("shadow_offset_x", 2)
@@ -159,7 +163,7 @@ func _ready() -> void:
 	tut_panel.size = Vector2(640, 160)
 	tut_panel.visible = false
 	root.add_child(tut_panel)
-	var tab := FolkUI.Couplet.new("須知", 38, 160)
+	var tab := FolkUI.Couplet.new("須知", 38, 160)     # zh only
 	tab.position = Vector2(0, 0)
 	tut_panel.add_child(tab)
 	tut_label = _label("", 18, Color(0.97, 0.95, 0.88), tut_panel)
@@ -292,6 +296,8 @@ func update_safe_area() -> void:
 	for cp in _title_couplets:
 		var right: bool = cp[1] > 0
 		_offsets(cp[0], Vector2(-108 - m.z if right else 32 + m.x, -250), Vector2(76, 500))
+	if _lang_row and is_instance_valid(_lang_row):
+		_lang_row.position = Vector2(32 + m.x, 24 + m.y)
 	if _title_by:
 		_offsets(_title_by, Vector2(-300, -54 - m.w), Vector2(600, 30))
 	if _intro_inner:
@@ -357,7 +363,7 @@ func _watch_load(dt: float) -> void:
 	_slow_said += 1
 	_slow_wait = 180.0
 	var d: Dictionary = Device.find(mobile)
-	show_message("裝置負載過高：%s 目前約 %d FPS。\n可以到「設定」把快速設定改成「%s」。" % [d.chip, roundi(got), "流暢" if mode == "balance" or got < 24.0 else "平衡"], 7.0)
+	show_message(L.t("裝置負載過高：%s 目前約 %d FPS。\n可以到「設定」把快速設定改成「%s」。") % [L.chip(d.chip), roundi(got), "流暢" if mode == "balance" or got < 24.0 else "平衡"], 7.0)
 
 func _build_title() -> void:
 	title_layer = ColorRect.new()
@@ -373,55 +379,57 @@ func _build_title() -> void:
 	title_layer.add_child(box)
 	# a door couplet on either side, and the cross banner above, as on any old flat's door
 	for side in [-1, 1]:
-		var cp := FolkUI.Couplet.new("向陽門第春常在" if side > 0 else "積善人家慶有餘", 76, 500)
+		var cp := FolkUI.Couplet.new("向陽門第春常在" if side > 0 else "積善人家慶有餘", 76, 500)     # zh only
 		cp.set_anchors_preset(Control.PRESET_CENTER_RIGHT if side > 0 else Control.PRESET_CENTER_LEFT)
 		_offsets(cp, Vector2(-132 if side > 0 else 56, -250), Vector2(76, 500))
 		cp.rotation = 0.012 * side
 		_title_couplets.append([cp, side])
 		title_layer.add_child(cp)
-	var banner := FolkUI.Banner.new("五福臨門", 270, 62)
+	var banner := FolkUI.Banner.new("五福臨門", 270, 62)     # zh only
 	banner.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(banner)
-	var t := _label("違　建", 96, Color(0.82, 0.08, 0.06), box)
+	var t := _label(L.t("違　建"), 96, Color(0.82, 0.08, 0.06), box)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.add_theme_color_override("font_shadow_color", Color(0.3, 0.0, 0.0, 0.8))
 	t.add_theme_constant_override("shadow_offset_x", 3)
 	t.add_theme_constant_override("shadow_offset_y", 3)
-	var seal := FolkUI.Seal.new("違建查報", 70, -0.12)
+	var seal := FolkUI.Seal.new("違建查報", 70, -0.12)     # zh only
 	seal.position = Vector2(640, 10)
 	t.add_child(seal)
 	var t2 := _label("UNPERMITTED", 22, Color(0.8, 0.78, 0.72), box)
 	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var story := _label("一棟會自己長出房間的老公寓", 24, Color(0.9, 0.88, 0.82), box)
+	var story := _label(L.t("一棟會自己長出房間的老公寓"), 24, Color(0.9, 0.88, 0.82), box)
 	story.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var ctl := ""
 	if touch_ui:
-		ctl = "左邊拖動：走路　右邊拖動：看　「跳」「蹲」在旁邊\n點一下「測距」拿起測距儀（再點一下收起來）對牆，數字跟建照圖不一樣就按「噴漆」；開門、神桌、信箱、對講機這些都按「互動」\n地上的紅包不要撿"
+		ctl = L.t("左邊拖動：走路　右邊拖動：看　「跳」「蹲」在旁邊\n點一下「測距」拿起測距儀（再點一下收起來）對牆，數字跟建照圖不一樣就按「噴漆」；開門、神桌、信箱、對講機這些都按「互動」\n地上的紅包不要撿")
 	else:
-		ctl = "WASD 移動　滑鼠 看　Shift 跑　Ctrl 蹲　空白鍵 跳\n按住右鍵 測距　左鍵或 Q 噴漆　E 互動　F 手電筒　Tab 建照圖\n地上的紅包不要撿"
+		ctl = L.t("WASD 移動　滑鼠 看　Shift 跑　Ctrl 蹲　空白鍵 跳\n按住右鍵 測距　左鍵或 Q 噴漆　E 互動　F 手電筒　Tab 建照圖\n地上的紅包不要撿")
 	var c := _label(ctl, 18, Color(0.7, 0.7, 0.66), box)
+	c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART     # a longer language never pushes the title aside
 	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 28)
 	box.add_child(row)
-	var pairs := [["開始", _start_intro], ["設定", _open_menu_title]]
+	var pairs := [[L.t("開始"), _start_intro], [L.t("設定"), _open_menu_title]]
 	var sv: Dictionary = preload("res://scripts/save_game.gd").info()
 	if not sv.is_empty():
-		pairs.push_front(["繼續", _continue])
+		pairs.push_front([L.t("繼續"), _continue])
 	for pair in pairs:
 		var b := Button.new()
-		b.text = pair[0]
+		b.text = L.t(pair[0])
 		b.add_theme_font_size_override("font_size", 28)
 		b.custom_minimum_size = Vector2(200, 72)
 		b.pressed.connect(pair[1])
 		row.add_child(b)
 	_web_full_button(title_layer)
-	var go := _label("點「開始」，或點畫面任何地方" if touch_ui else "點滑鼠或按空白鍵開始", 20, Color(1, 1, 1), box)
+	_language_buttons(title_layer)
+	var go := _label(L.t("點「開始」，或點畫面任何地方") if touch_ui else L.t("點滑鼠或按空白鍵開始"), 20, Color(1, 1, 1), box)
 	go.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# who made it, at the foot of the title, inside the safe area
-	var by := _label("遊戲製作　Dylan Liao", 18, Color(0.78, 0.74, 0.66), title_layer)
+	var by := _label(L.t("遊戲製作　Dylan Liao"), 18, Color(0.78, 0.74, 0.66), title_layer)
 	by.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	by.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_offsets(by, Vector2(-300, -64), Vector2(600, 30))
@@ -440,7 +448,7 @@ func _web_full_button(to: Control) -> void:
 	if not bool(JavaScriptBridge.eval("!!(document.fullscreenEnabled || document.webkitFullscreenEnabled)", true)):
 		return
 	_full_btn = Button.new()
-	_full_btn.text = "全螢幕"
+	_full_btn.text = L.t("全螢幕")
 	_full_btn.add_theme_font_size_override("font_size", 24)
 	_full_btn.focus_mode = Control.FOCUS_NONE
 	_full_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -456,8 +464,67 @@ func _web_full_button(to: Control) -> void:
 	t.wait_time = 0.5
 	t.autostart = true
 	t.timeout.connect(func() -> void:
-		_full_btn.text = "離開全螢幕" if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN else "全螢幕")
+		_full_btn.text = L.t("離開全螢幕") if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN else L.t("全螢幕"))
 	_full_btn.add_child(t)
+
+## 繁體中文, 日本語, English, 한국어 in the corner of the title, each in its own words, so whoever
+## opens the game finds theirs without reading another.
+var _lang_row: HBoxContainer
+
+func _language_buttons(to: Control) -> void:
+	if settings == null:
+		return
+	_lang_row = HBoxContainer.new()
+	_lang_row.add_theme_constant_override("separation", 8)
+	to.add_child(_lang_row)
+	_lang_row.position = Vector2(32 + safe_margins.x, 24 + safe_margins.y)
+	for i in L.CODES.size():
+		var c: String = L.CODES[i]
+		var b := Button.new()
+		b.text = L.NAMES[i]
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 20)
+		b.custom_minimum_size = Vector2(112, 56 if touch_ui else 42)
+		b.modulate.a = 1.0 if c == L.code else 0.55
+		b.pressed.connect(set_language.bind(c))
+		_lang_row.add_child(b)
+
+## Everything on the screen in another language, at once; the building stands as it is.
+func set_language(c: String) -> void:
+	if c == L.code:
+		return
+	L.use(c)
+	if settings:
+		settings.v.lang = c
+		settings.save()
+	_relang.call_deferred()
+
+func _relang() -> void:
+	var i := title_layer.get_index()
+	var shown := title_layer.visible
+	_title_couplets.clear()
+	title_layer.free()
+	_build_title()
+	root.move_child(title_layer, i)
+	title_layer.visible = shown and not started
+	i = intro_layer.get_index()
+	intro_layer.free()
+	_intro_voice.free()
+	_build_intro()
+	root.move_child(intro_layer, i)
+	if menu:
+		menu.relang()
+	_tut_shown = ""
+	msg_label.text = ""
+	_msg_t = 0.0
+	_sub_t = 0.0
+	sub_label.text = ""
+	_obj_t = 0.0
+	safe_margins.x += 1.0        # (so that the new pieces are put clear of the camera too)
+	update_safe_area()
+	plan_view.queue_redraw()
+	if plan_vp.render_target_update_mode == SubViewport.UPDATE_DISABLED:
+		plan_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 ## The title's 開始: play the opening story, then the game.
 func _start_intro() -> void:
@@ -502,12 +569,12 @@ func _build_intro() -> void:
 	_intro_inner.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_intro_inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	intro_layer.add_child(_intro_inner)
-	var hint := _label("點畫面看下一段" if touch_ui else "點滑鼠或按空白鍵看下一段", 18, Color(0.5, 0.5, 0.48), _intro_inner)
+	var hint := _label(L.t("點畫面看下一段") if touch_ui else L.t("點滑鼠或按空白鍵看下一段"), 18, Color(0.5, 0.5, 0.48), _intro_inner)
 	hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_offsets(hint, Vector2(-400, -70), Vector2(800, 30))
 	var skip := Button.new()
-	skip.text = "跳過"
+	skip.text = L.t("跳過")
 	skip.add_theme_font_size_override("font_size", 24)
 	skip.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_offsets(skip, Vector2(-190, 30), Vector2(150, 64))
@@ -522,16 +589,16 @@ func _show_card() -> void:
 		_end_intro()
 		return
 	var c: Dictionary = INTRO[_intro_i]
-	_intro_head.text = c.head
-	_intro_text.text = c.text
+	_intro_head.text = L.t(c.head)
+	_intro_text.text = L.t(c.text)
 	_intro_text.add_theme_color_override("font_color", Color(0.86, 0.1, 0.07) if c.get("red", false) else Color(0.92, 0.9, 0.85))
 	_intro_text.modulate.a = 0.0
 	var tw := create_tween()
 	tw.tween_property(_intro_text, "modulate:a", 1.0, 0.8)
 	_intro_t = 2.4 + c.text.length() * 0.14
 	_intro_voice.stop()
-	var vp := "res://voice/%s.wav" % c.id
-	if ResourceLoader.exists(vp):
+	var vp := L.voice_file(c.id)
+	if vp != "":
 		var st: AudioStream = load(vp)
 		_intro_voice.stream = st
 		_intro_voice.play()
@@ -566,7 +633,7 @@ func _start() -> void:
 	_intro_i = -1
 	if intro_layer:
 		intro_layer.hide()
-	var tw := create_tween()
+	var tw := title_layer.create_tween()       # gone with it, if the language changes meanwhile
 	tw.tween_property(title_layer, "modulate:a", 0.0, 1.2)
 	tw.tween_callback(title_layer.hide)
 	if touch:
@@ -577,7 +644,7 @@ func _start() -> void:
 		player.frozen = false
 	if building:
 		get_tree().create_timer(3.0).timeout.connect(func(): building.story.emit("start"))
-	show_message("騎樓下面就是樓梯間。\n建照圖在身上（%s）。" % ("點「建照圖」" if touch_ui else "按 Tab"), 6.0)
+	show_message(L.t("騎樓下面就是樓梯間。\n建照圖在身上（%s）。") % ("點「建照圖」" if touch_ui else "按 Tab"), 6.0)
 
 ## The title's 繼續: straight back to the last page of the 稽查日誌 (save_game.gd).
 func _continue() -> void:
@@ -588,7 +655,7 @@ func _continue() -> void:
 	var ok: bool = main_node != null and main_node.saver != null and main_node.saver.restore()
 	if ok:
 		var f: int = player.current_floor()
-		show_message("你翻開稽查日誌，接著上次簽名的地方做下去。\n（%s）" % ("一樓" if f == 0 else ("頂樓" if f >= building.floors else "%d 樓" % (f + 1))), 5.0)
+		show_message(L.t("你翻開稽查日誌，接著上次簽名的地方做下去。\n（%s）") % L.floor_name(f, building.floors), 5.0)
 
 func _open_menu_title() -> void:
 	if menu:
@@ -666,7 +733,7 @@ func _input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func show_message(t: String, seconds: float = 3.0) -> void:
-	msg_label.text = _fit(msg_label, t, 980.0)
+	msg_label.text = _fit(msg_label, L.t(t), 980.0)
 	_msg_t = seconds
 	msg_label.modulate.a = 1.0
 
@@ -674,9 +741,68 @@ func show_message(t: String, seconds: float = 3.0) -> void:
 func subtitle(speaker: String, text: String, seconds: float) -> void:
 	if not subtitles_on:
 		return
-	sub_label.text = _fit(sub_label, ("%s：%s" % [speaker, text]) if speaker != "" else text, 1100.0)
+	_sub_words = (L.t("%s：%s") % [L.t(speaker), L.t(text)]) if speaker != "" else L.t(text)
+	if _sub_strip:
+		sub_label.text = _fit(sub_label, _sub_words, _strip_width())
+	else:
+		_place_sub()
 	sub_label.modulate.a = 1.0
 	_sub_t = seconds
+
+var _sub_words := ""
+
+## Along the bottom under a paper: as wide as fits left of the 互動 button.
+func _strip_width() -> float:
+	if touch_ui and touch:
+		for b in touch._buttons():
+			if b.id == "use":
+				return clampf((b.c.x - b.r - 12.0 - root.size.x * 0.5) * 2.0, 480.0, 1100.0)
+	return 1100.0
+
+## The subtitle in its place: under the middle of the screen, or along the top while the drawing is
+## up. On a touch screen it takes the widest lines that touch none of the round buttons, whatever
+## the shape of the screen and however long the language makes the sentence.
+func _place_sub() -> void:
+	var font := sub_label.get_theme_font("font")
+	var fs := sub_label.get_theme_font_size("font_size")
+	var room := root.size
+	var foot := 160.0 if touch_ui else 120.0
+	var best := ""
+	var top := 60.0 if _sub_top else room.y - foot
+	if touch_ui and touch:
+		var discs: Array = touch._buttons()
+		for up in ([0.0] if _sub_top else [0.0, 40.0, 80.0, 120.0, 160.0, 200.0, 240.0]):
+			for w in [1100.0, 920.0, 780.0, 660.0, 560.0, 460.0]:
+				var t := _fit(sub_label, _sub_words, w)
+				var ls := t.split("\n")
+				var wide := 0.0
+				for l in ls:
+					wide = maxf(wide, font.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+				var high := ls.size() * (font.get_height(fs) + 3.0)
+				var y: float = 60.0 if _sub_top else room.y - foot - up - high
+				var box := Rect2(room.x * 0.5 - wide * 0.5, y, wide, high)
+				var clear := ls.size() <= 4
+				for b in discs:
+					var near := Vector2(clampf(b.c.x, box.position.x, box.end.x), clampf(b.c.y, box.position.y, box.end.y))
+					if near.distance_to(b.c) < b.r + 8.0:
+						clear = false
+				if clear:
+					best = t
+					top = y
+					break
+			if best != "":
+				break
+	if best == "":
+		best = _fit(sub_label, _sub_words, 1100.0)
+		if not _sub_top:
+			top = room.y - foot - 90.0
+	sub_label.text = best
+	if _sub_top:
+		sub_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		_offsets(sub_label, Vector2(-560, top), Vector2(1120, 90))
+	else:
+		sub_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+		_offsets(sub_label, Vector2(-560, top - room.y), Vector2(1120, 90))
 
 func floor_changed(f: int) -> void:
 	_obj_t = 0.0
@@ -727,12 +853,12 @@ func _process(dt: float) -> void:
 	if _obj_t <= 0.0 and building and player:
 		_obj_t = 0.5
 		var f: int = player.current_floor()
-		floor_label.text = "頂樓" if f >= building.floors else "%d 樓" % (f + 1)
-		objective.text = building.objective(f)
+		floor_label.text = L.floor_name(f, building.floors)
+		objective.text = L.t(building.objective(f))
 		if building.eggs:
 			var ft: String = building.eggs.floor_text(player.global_position.y)
 			if ft != "":
-				floor_label.text = ft
+				floor_label.text = L.t(ft)
 			var ob: String = building.eggs.objective_text()
 			if ob != "":
 				objective.text = ob
@@ -748,16 +874,13 @@ func _process(dt: float) -> void:
 	if plan_up != _sub_top and not paper_up:
 		_sub_top = plan_up
 		if plan_up:
-			sub_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-			_offsets(sub_label, Vector2(-560, 60), Vector2(1120, 90))
 			# the range reading too: it sat across the bottom of the drawing
 			range_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
 			_offsets(range_label, Vector2(-450, 150), Vector2(900, 40))
 		else:
 			range_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 			_offsets(range_label, Vector2(-450, -150), Vector2(900, 40))
-			sub_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-			_offsets(sub_label, Vector2(-560, -250 if touch_ui else -210), Vector2(1120, 90))
+		_place_sub()
 	use_hint.visible = not plan_up
 	_hint_t -= dt
 	if _hint_t <= 0.0:
@@ -766,12 +889,12 @@ func _process(dt: float) -> void:
 		if use_target == "":
 			use_hint.text = ""
 		else:
-			use_hint.text = ("「互動」：%s" if touch_ui else "E：%s") % use_target
+			use_hint.text = (L.t("「互動」：%s") if touch_ui else L.t("E：%s")) % L.t(use_target)
 		if touch:
 			touch.queue_redraw()
 	# a paper held up is read by itself: the job's own notes wait under it
 	floor_label.visible = started and not paper_up
-	objective.visible = started and not paper_up
+	objective.visible = started and not paper_up and not (plan_up and _sub_t > 0.0)     # the words are up there
 	msg_label.visible = not paper_up
 	range_label.visible = not paper_up
 	hint_label.visible = not paper_up
@@ -781,12 +904,13 @@ func _process(dt: float) -> void:
 	if paper_up != _sub_strip:
 		_sub_strip = paper_up
 		if paper_up:
+			sub_label.text = _fit(sub_label, _sub_words, _strip_width())
 			sub_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 			_offsets(sub_label, Vector2(-560, -92), Vector2(1120, 46))
 		else:
 			_sub_top = not plan_view.visible      # put back where it belongs next frame
 	if paper_up:
-		player.building.papers.strip(_sub_t > 0.0)
+		player.building.papers.strip(_sub_t > 0.0, sub_label.get_line_count(), safe_margins.w)
 	# the story waits on each card until you tap: it never turns the page by itself
 
 func _on_story(ev: String) -> void:
@@ -795,20 +919,20 @@ func _on_story(ev: String) -> void:
 
 ## What each card says, with the keys or buttons for this device.
 func _tut_text(i: int) -> String:
-	var k := func(keys: String, btn: String) -> String: return "「%s」" % btn if touch_ui else keys
+	var k := func(keys: String, btn: String) -> String: return L.t("「%s」") % L.t(btn) if touch_ui else keys
 	match i:
 		0:
-			return "怎麼玩 1/6\n你是市府的違建稽查員。這棟樓的住戶早就遷走，可是房間還在自己長出來。\n先爬樓梯上到二樓。"
+			return L.t("怎麼玩 1/6\n你是市府的違建稽查員。這棟樓的住戶早就遷走，可是房間還在自己長出來。\n先爬樓梯上到二樓。")
 		1:
-			return "怎麼玩 2/6\n打開建照圖（%s）。圖上畫的是合法的牆，圖上沒有的就是違建。" % k.call("Tab", "建照圖")
+			return L.t("怎麼玩 2/6\n打開建照圖（%s）。圖上畫的是合法的牆，圖上沒有的就是違建。") % k.call("Tab", "建照圖")
 		2:
-			return "怎麼玩 3/6\n%s拿起測距儀對著牆。量到的距離比建照圖短，代表中間多了一面牆，畫面下方會變紅。" % ("點一下「測距」（再點一下收起來）" if touch_ui else "按住右鍵")
+			return L.t("怎麼玩 3/6\n%s拿起測距儀對著牆。量到的距離比建照圖短，代表中間多了一面牆，畫面下方會變紅。") % ("點一下「測距」（再點一下收起來）" if touch_ui else "按住右鍵")
 		3:
-			return "怎麼玩 4/6\n走到那面多出來的牆前面，噴上「拆」（%s）。" % k.call("左鍵或 Q", "噴漆")
+			return L.t("怎麼玩 4/6\n走到那面多出來的牆前面，噴上「拆」（%s）。") % k.call("左鍵或 Q", "噴漆")
 		4:
-			return "怎麼玩 5/6\n牆一拆，這棟樓就開始不對勁。沒有東西會追你，但東西會在你轉身時移動。\n地上的紅包不要撿。拆出來的神桌可以擲筊問神（%s）。" % k.call("E", "互動")
+			return L.t("怎麼玩 5/6\n牆一拆，這棟樓就開始不對勁。沒有東西會追你，但東西會在你轉身時移動。\n地上的紅包不要撿。拆出來的神桌可以擲筊問神（%s）。") % k.call("E", "互動")
 		5:
-			return "怎麼玩 6/6\n一層清完，往上的鐵門就會打開。一路清到頂樓，那裡還有一間建照圖上沒有的房間。"
+			return L.t("怎麼玩 6/6\n一層清完，往上的鐵門就會打開。一路清到頂樓，那裡還有一間建照圖上沒有的房間。")
 	return ""
 
 func _update_tutorial(dt: float) -> void:
@@ -870,45 +994,45 @@ func _update_range() -> void:
 	var red := Color(1.0, 0.25, 0.2)
 	var ok := Color(0.75, 1.0, 0.8)
 	if r.is_empty() or not r.get("ok", false):
-		range_label.text = "測距　---"
+		range_label.text = L.t("測距　---")
 		range_label.add_theme_color_override("font_color", Color(0.8, 0.8, 0.8))
 		hint_label.text = ""
 		return
 	var m: float = r.measured
 	if r.get("fake", false):
 		# 0.15 m: something is standing right in front of the laser
-		range_label.text = "測距 %.2f m" % m
+		range_label.text = L.t("測距 %.2f m") % m
 		range_label.add_theme_color_override("font_color", red)
 		hint_label.text = ""
 		return
 	if r.ghost:
-		range_label.text = "測距 %.2f m　｜　那裡什麼都沒有" % m
+		range_label.text = L.t("測距 %.2f m　｜　那裡什麼都沒有") % m
 		range_label.add_theme_color_override("font_color", red)
-		hint_label.text = "……雷射打到了什麼。"
+		hint_label.text = L.t("……雷射打到了什麼。")
 		return
 	if r.steep:
-		range_label.text = "測距 %.2f m" % m
+		range_label.text = L.t("測距 %.2f m") % m
 		range_label.add_theme_color_override("font_color", Color(0.85, 0.85, 0.85))
-		hint_label.text = "對準牆面，平著量。"
+		hint_label.text = L.t("對準牆面，平著量。")
 		return
 	if r.plan < 0.0:
-		range_label.text = "測距 %.2f m　｜　圖上 沒有牆" % m
+		range_label.text = L.t("測距 %.2f m　｜　圖上 沒有牆") % m
 	else:
-		range_label.text = "測距 %.2f m　｜　圖上 %.2f m　｜　差 %.2f m" % [m, r.plan, r.diff]
+		range_label.text = L.t("測距 %.2f m　｜　圖上 %.2f m　｜　差 %.2f m") % [m, r.plan, r.diff]
 	if r.mismatch:
 		if building:
 			building.story.emit("mismatch")
 		range_label.add_theme_color_override("font_color", red)
-		hint_label.text = ("與建照圖不符。" + ("點「噴漆」噴上拆" if touch_ui else "按左鍵噴上「拆」")) if m < 2.6 else "與建照圖不符。走近一點。"
+		hint_label.text = (L.t("與建照圖不符。") + (L.t("點「噴漆」噴上拆") if touch_ui else L.t("按左鍵噴上「拆」"))) if m < 2.6 else L.t("與建照圖不符。走近一點。")
 	else:
 		range_label.add_theme_color_override("font_color", ok)
-		hint_label.text = "符合建照圖"
+		hint_label.text = L.t("符合建照圖")
 
 func _on_caught() -> void:
 	if building:
 		building.story.emit("caught")
 	var f: int = player.current_floor() if player else 0
-	caught_label.text = "你已被登記為本戶住戶\n\n高雄市苓雅區永泰街七十七號%s" % ("頂樓" if f >= building.floors else "%d樓" % (f + 1))
+	caught_label.text = L.t("你已被登記為本戶住戶\n\n高雄市苓雅區永泰街七十七號%s") % ("頂樓" if f >= building.floors else L.t("%d樓") % (f + 1))
 	var tw := create_tween()
 	tw.tween_interval(0.7)    # its face first (scares.gd), then the dark
 	tw.tween_property(caught_layer, "color:a", 1.0, 0.35)
@@ -945,7 +1069,7 @@ func begin_ending(walk_out: bool = false) -> void:
 
 
 func _final_card() -> void:
-	end_label.text = "違　建\n\n感謝遊玩"
+	end_label.text = L.t("違　建\n\n感謝遊玩")
 	end_label.add_theme_color_override("font_color", Color(0.6, 0.06, 0.04))
 
 
@@ -970,7 +1094,7 @@ class PlanView extends Control:
 		draw_line(j.call(c + Vector2(0, -h * 0.2)), j.call(c + Vector2(h * 0.22, h * 0.0)), red, w)
 		draw_line(j.call(c + Vector2(0.5, h * 0.12)), j.call(c + Vector2(-h * 0.16, h * 0.46)), red, w)
 		draw_line(j.call(c + Vector2(0.5, h * 0.12)), j.call(c + Vector2(h * 0.15, h * 0.47)), red, w)
-		draw_string(get_theme_default_font(), c + Vector2(h * 0.24, -h * 0.25), "待拆", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, red)
+		draw_string(get_theme_default_font(), c + Vector2(h * 0.24, -h * 0.25), "待拆", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, red)     # zh only
 
 	func _draw() -> void:
 		if hud == null or hud.building == null or hud.player == null:
@@ -1089,9 +1213,16 @@ class PlanView extends Control:
 			a += PI
 		_text(_c(x, y), t, fs, INK, a, true)
 
-	func _text(at: Vector2, t: String, fs: int, col: Color, turn: float = 0.0, clear: bool = false) -> void:
+	func _text(at: Vector2, t0: String, fs: int, col: Color, turn: float = 0.0, clear: bool = false) -> void:
 		var font := get_theme_default_font()
+		var t := L.t(t0)
 		var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		if t != t0:
+			# in another language the word keeps to about the room the Chinese one had
+			var room := maxf(font.get_string_size(t0, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * 1.35, fs * 2.6)
+			if w > room:
+				fs = maxi(int(fs * 0.6), int(fs * room / w))
+				w = font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		draw_set_transform(at, turn)
 		if clear:
 			draw_rect(Rect2(-w * 0.5 - 3, -fs * 0.55, w + 6, fs * 1.1), Color(PAPER, 0.85))
@@ -1329,7 +1460,7 @@ class PlanView extends Control:
 		var thin := Color(INK, 0.8)
 		draw_rect(r, PAPER)
 		draw_rect(r, INK, false, 2.6)
-		var name := "屋頂平面圖" if f >= b.floors else ("壹貳參肆伍"[clampi(f, 0, 4)] + "層平面圖")
+		var name: String = "屋頂平面圖" if f >= b.floors else (["壹層平面圖", "貳層平面圖", "參層平面圖", "肆層平面圖", "伍層平面圖"][clampi(f, 0, 4)])
 		var x1 := r.position.x + r.size.x * 0.36
 		var x2 := r.position.x + r.size.x * 0.73
 		for x: float in [x1, x2]:
@@ -1341,7 +1472,7 @@ class PlanView extends Control:
 		for i in rows.size():
 			var yy := y + 38 + i * 30.4
 			draw_line(Vector2(r.position.x, yy), Vector2(x1, yy), Color(INK, 0.55), 1.0)
-			draw_string(get_theme_default_font(), Vector2(r.position.x + 12, yy + 22), rows[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK)
+			draw_string(get_theme_default_font(), Vector2(r.position.x + 12, yy + 22), L.t(rows[i][0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK)
 			draw_string(get_theme_default_font(), Vector2(x1 - 92, yy + 22), rows[i][1], HORIZONTAL_ALIGNMENT_RIGHT, 80, 18, INK)
 		# the drawing's own name
 		var mid := (x1 + x2) * 0.5
@@ -1352,19 +1483,19 @@ class PlanView extends Control:
 		_text(Vector2(mid, y + 123), "永泰街七十七號　四層公寓新建工程", 16, INK)
 		draw_line(Vector2(x1, y + 140), Vector2(x2, y + 140), thin, 1.2)
 		_text(Vector2(mid - 60, y + 165), "比例 1/100", 19, INK)
-		_text(Vector2(mid + 78, y + 165), "圖號 A-%d" % (clampi(f, 0, 9) + 1), 19, INK)
+		_text(Vector2(mid + 78, y + 165), L.t("圖號 A-%d") % (clampi(f, 0, 9) + 1), 19, INK)
 		# 核准: the round stamp and the architect's seal, in red, not quite straight
 		var red := Color(0.76, 0.1, 0.08, 0.85)
 		var c := Vector2(x2 + 78, y + 72)
 		draw_arc(c, 54, 0, TAU, 48, red, 3.6, true)
 		draw_arc(c, 47, 0, TAU, 48, red, 1.4, true)
-		_text(c + Vector2(0, -24), "工務局", 18, red, -0.12)
+		_text(c + Vector2(0, -24), "工務局", 18, red, -0.12)     # zh only
 		_text(c, "66.8.12", 21, red, -0.12)
-		_text(c + Vector2(0, 25), "核　准", 18, red, -0.12)
+		_text(c + Vector2(0, 25), "核　准", 18, red, -0.12)     # zh only
 		draw_set_transform(Vector2(x2 + 172, y + 74), 0.07)
 		draw_rect(Rect2(-29, -40, 58, 80), red, false, 3.4)
 		for i in 4:
-			draw_string(get_theme_default_font(), Vector2(-24 + 26 * (1 - i / 2), -8 + 32 * (i % 2)), "建築師印"[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 23, red)
+			draw_string(get_theme_default_font(), Vector2(-24 + 26 * (1 - i / 2), -8 + 32 * (i % 2)), "建築師印"[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 23, red)     # zh only
 		draw_set_transform(Vector2.ZERO)
 		_text(Vector2((x2 + r.end.x) * 0.5, y + 152), "民國六十六年", 18, INK)
 		_text(Vector2((x2 + r.end.x) * 0.5, y + 175), "單位：公分", 15, INK)
@@ -1401,7 +1532,7 @@ class TouchPad extends Control:
 		# the right thumb rests on 互動 in the corner; what it needs most often sits in an arc
 		# round it, one short reach away (噴漆 to the left, 測距 up-left, 跳 straight up), the
 		# drawing a little further out; 蹲 by the left thumb; the rare ones along the top
-		return [
+		var all := [
 			{"id": "use", "label": "互動", "c": Vector2(rx - 1.1 * u, by - 1.1 * u), "r": u * 0.92},
 			{"id": "spray", "label": "噴漆", "c": Vector2(rx - 3.0 * u, by - 0.82 * u), "r": u * 0.72},
 			{"id": "range", "label": "測距", "c": Vector2(rx - 2.75 * u, by - 2.62 * u), "r": u * 0.72},
@@ -1411,6 +1542,8 @@ class TouchPad extends Control:
 			{"id": "menu", "label": "暫停", "c": Vector2(rx - 0.5 * u, p * 0.4 + 0.5 * u), "r": u * 0.48},
 			{"id": "flash", "label": "手電筒", "c": Vector2(rx - 1.75 * u, p * 0.4 + 0.5 * u), "r": u * 0.48},
 		]
+		# reading a paper takes the whole screen: only what is of use there stays
+		return [all[0], all[6]] if hud._sub_strip else all
 
 	func _hit(p: Vector2) -> String:
 		var best := ""
@@ -1506,16 +1639,19 @@ class TouchPad extends Control:
 			var fill := Color(1, 1, 1, 0.34) if down else (Color(0.95, 0.9, 0.72, 0.4) if on else Color(0.04, 0.04, 0.05, 0.36))
 			draw_circle(b.c, b.r, fill)
 			draw_arc(b.c, b.r - 0.75, 0, TAU, 48, Color(1, 1, 1, 0.75 if on or down else 0.42), 1.5, true)
-			var text: String = b.label
+			var text: String = L.t(b.label)
 			var fs := int(clampf(b.r * (0.42 if text.length() <= 2 else 0.36), 14.0, 40.0))
 			var sz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+			if sz.x > b.r * 1.72:       # a longer word in another language: as large as the button allows
+				fs = maxi(11, int(fs * b.r * 1.72 / sz.x))
+				sz = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 			draw_string(font, b.c + Vector2(-sz.x * 0.5, fs * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.92))
 		var R := stick_radius()
 		if stick_id >= 0:
 			draw_circle(stick_origin, R, Color(0.04, 0.04, 0.05, 0.25))
 			draw_arc(stick_origin, R, 0, TAU, 48, Color(1, 1, 1, 0.4), 1.5, true)
 			draw_circle(stick_origin + (stick_pos - stick_origin).limit_length(R), R * 0.38, Color(1, 1, 1, 0.32))
-		else:
+		elif not hud._sub_strip:
 			var c := Vector2(maxf(size.x * 0.17, unit() * 2.6), size.y - R - unit() * 0.45)
 			draw_arc(c, R, 0, TAU, 48, Color(1, 1, 1, 0.2), 1.5, true)
 

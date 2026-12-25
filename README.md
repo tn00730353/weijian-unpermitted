@@ -56,6 +56,7 @@
 
 開始畫面的「設定」，或遊戲中暫停，都能調整：
 
+- 語言：文字與字幕有繁體中文、日本語、English、한국어；語音可選「原音」或日、英、韓語配音。
 - 畫面：畫質（低、中、高）、解析度、亮度、陰影、霧氣、影格率上限（30、60、90、120、144、165、跟螢幕一樣或無上限）、視野，以及在角落顯示影格數（FPS）。Mac 版另外可以開關垂直同步、全域照明、環境光遮蔽和地面反光。
 - 操作：視角靈敏度、上下反轉。
 - 聲音：總音量、音效、對話語音、字幕。
@@ -65,6 +66,12 @@
 高影格率：角色移動用物理補間影格（physics interpolation），每一格畫面都平順，不受物理更新率限制。手機預設跟螢幕更新率一樣快；手機的螢幕更新率要在系統設定裡開到 120Hz，遊戲才跑得到 120。快速設定的「極速」給 144、165Hz 的螢幕用（例如 Xiaomi Pad Mini）：3D 畫面縮到約 760 線、關掉陰影，遊戲會向系統要求螢幕的最高更新率。
 
 螢幕比例：4:3 平板到 21:9 長螢幕都能玩，文字和按鈕會避開瀏海、挖孔和圓角。
+
+## 語言
+
+介面、字幕、任務和操作說明都有繁體中文、日本語、English、한국어。第一次打開跟著系統語言，標題畫面左上角和「設定」都能換，遊戲中換也會馬上生效。住戶永遠講台語，其他語言看字幕；旁白、主任、無線電另有日、英、韓語配音，也可以一直聽原音。樓裡的紙本維持中文原樣；用其他語言玩時，角落有一個「譯文」按鈕（電腦按 T），按了才會顯示翻譯。
+
+譯文在 `lang/*.json`（`tools/check_lang.py` 檢查有沒有漏翻、數字和代號對不對），配音在 `voice_ja/`、`voice_en/`、`voice_ko/`，由 Fish Audio 公開庫的聲音念出（`tools/fish_dub.py`），用語音辨識挑最清楚的一次。
 
 ## 場景素材
 
@@ -86,7 +93,15 @@
 
 每次推上 `main`，GitHub Actions 會自動打包，放在 [Releases](../../releases/latest)。
 
-### Android
+### Android 輕裝版（先裝空殼，內容在 App 裡下載）
+
+1. 下載 `Weijian-mini.apk` 並安裝，打開後選語言。
+2. 選「完整畫質」（約 1.6 GB，和完整版一樣）或「基本版」（約 160 MB，材質較簡單，之後可以在設定補上完整畫質），要不要配音也在這裡選。
+3. 下載時可以暫停；斷線或關掉 App，下次會從斷掉的地方接著下載。每一塊都會核對，壞掉的會自動重抓。下載好之後不用網路也能玩。
+
+以後有新版本，打開 App 會問要不要更新內容，只下載有變動的部分，不必重新安裝。輕裝版和完整版是兩個不同的 App，可以同時裝，存檔各自分開。內容由 `tools/packs.py` 切成 Release 裡的 `pack-*.pck`，不需要自己下載；下載器在 `shell/`。
+
+### Android 完整版
 
 1. 在手機上下載 `Weijian.apk`。
 2. 打開檔案。第一次會問要不要允許這個來源安裝應用程式，允許後再按安裝。
@@ -121,6 +136,7 @@ Apple 晶片（M4、M5、M6 與 Pro、Max）另外調過：3D 畫面依晶片等
 - `scripts/scooter.gd`：騎樓下停的 125cc 機車。
 - `scripts/folk_ui.gd`：紅紙、金紙、符令、春聯和印章的介面樣式。
 - `scripts/hud.gd`：畫面文字、建照圖、觸控按鈕、結局。
+- `scripts/lang.gd`：換語言。`shell/`：輕裝版的第一個畫面和下載器。
 - `scripts/main.gd`：夜空、月光、霧、輸入設定。
 - `scripts/settings.gd`、`scripts/settings_menu.gd`：設定和設定選單。
 - `scripts/dialogue.gd`、`dialogue/lines.json`：對話、字幕、語音。
@@ -128,6 +144,7 @@ Apple 晶片（M4、M5、M6 與 Pro、Max）另外調過：3D 畫面依晶片等
 - `tests/layout_test.gd`：檢查每層樓的物件沒有穿牆、浮空或擋路。
 - `tests/plan_test.gd`：站在每層樓梯間拿測距儀轉一圈，建照圖要跟真的牆一致，不能誤報「不符」。
 - `tests/papers_test.gd`：每份紙本都放在樓裡、都打得開也放得回去；主任的每句新台詞都有配音，不會連著說。
+- `tests/lang_test.gd`：四種語言的標題、設定、遊戲畫面和每份紙本都放得下、字都印得出來。
 - `tests/eggs_test.gd`：七條路線各玩一遍，每個彩蛋和結局都要觸發得到。
 - `tests/ui_test.gd`：測設定選單、暫停、字幕和對話。
 - `tests/touch_test.gd`：模擬手指點擊開始畫面、設定、開場劇情和暫停。
@@ -146,7 +163,7 @@ Apple 晶片（M4、M5、M6 與 Pro、Max）另外調過：3D 畫面依晶片等
 - 電視畫面用的是台灣、中國等地的真實照片（CC BY 2.0，裁切、調色、加字幕，臉部都打了馬賽克；照片裡的人和故事無關），作者與出處見 `tv-credits.txt`；監視器和最後那張臉是在遊戲裡拍的（`tools/make_tv.py`、`tools/tv_render.gd`）。
 - 符咒由 `tools/make_fu.py` 依民間符令的一般格式畫成，不是照抄哪一間廟的符；字型是 Yuji Boku（SIL Open Font License）。
 - 紙本文件（報紙、海報、表單、筆記）由 `tools/make_papers.py` 畫成圖，內容都是虛構的地址和人物；3.5 樓提到的法規與日期（都市更新條例、九二一重建、釋字第七〇九號、一〇七年底修法）是可查證的公開事實，不寫任何真實人名。字型是芫荽、Yuji Boku、思源宋體、思源黑體（SIL Open Font License）。遊戲裡現寫的手寫字用 `fonts/WeijianHand.ttf`（芫荽的子集，`tools/make_hand_font.py`）。
-- 字型 `fonts/WeijianSans.ttf` 是文泉驛正黑的子集（`tools/make_font.py` 依遊戲用到的字重新產生），GPLv2 加字型嵌入例外，見 `fonts/LICENSE.txt`。
+- 字型 `fonts/WeijianSans.ttf` 是文泉驛正黑的子集（`tools/make_font.py` 依遊戲用到的字重新產生），GPLv2 加字型嵌入例外，見 `fonts/LICENSE.txt`。日文、英文、韓文用 Noto Sans JP、Noto Sans KR 的子集（SIL Open Font License）。
 - 網頁版：就是同一個遊戲（同一份程式、同一棟樓、同樣的語音和彩蛋），每次推上 main 由 CI 匯出成 WebAssembly，放在 GitHub Pages：<https://tn00730353.github.io/weijian-unpermitted/>。手機瀏覽器打開會有和 APK 一樣的觸控按鈕；電腦用鍵盤滑鼠。為了讓瀏覽器下載得動，網頁版的家具與材質圖縮小（`tools/web_shrink.py`），大檔切成 8 MB 的分段、由頁面自己接回去（`tools/web_split.py`）。第一次要下載約 55 MB，之後瀏覽器會快取。主畫面右上角有一個「全螢幕」按鈕，按了才會變成全螢幕。
   - 第一次要在 GitHub 的 Settings → Pages → Build and deployment → Source 選「GitHub Actions」，之後每次打包都會自動更新。
 - 舊的網頁原型（另做的簡化版）：`web/index.html`。

@@ -5,6 +5,7 @@ extends Node3D
 ## Y = across the building (stairwell in the middle), Z = up. G() turns that into Godot space.
 ## Unit B is +Y, unit A is -Y. "off" is the distance from the stairwell wall into a unit.
 
+const L := preload("res://scripts/lang.gd")
 signal message(text: String, seconds: float)
 signal ending_started
 signal story(event_name: String)   # for the spoken lines (scripts/dialogue.gd)
@@ -3613,11 +3614,11 @@ func objective(pf: int) -> String:
 	if pf == 0:
 		return "上樓。從二樓開始，對照建照圖，一間一間量。"
 	if pf >= floors:
-		return "樓下還有 %d 處跟建照圖不符。" % left
+		return L.t("樓下還有 %d 處跟建照圖不符。") % left
 	var here := remaining_on(pf)
 	if here > 0:
-		return "%d樓：還有 %d 處跟建照圖不符。拿測距儀量牆，找到就噴「拆」。" % [pf + 1, here]
-	return "%d樓清查完畢。往上的鐵門已經開了。" % (pf + 1)
+		return L.t("%d樓：還有 %d 處跟建照圖不符。拿測距儀量牆，找到就噴「拆」。") % [pf + 1, here]
+	return L.t("%d樓清查完畢。往上的鐵門已經開了。") % (pf + 1)
 
 ## Door or gate interaction. Returns a message ("" if fine), or null when the body isn't a door.
 func interact(body: Object) -> Variant:
@@ -3632,7 +3633,7 @@ func interact(body: Object) -> Variant:
 	var d: Dictionary = doors[body.get_meta("door")]
 	if d.lock >= 0 and remaining_on(d.lock) > 0:
 		play_at("Gate", d.hinge.global_position, -6.0, 1.6)
-		return "鐵門鎖著。這層還有 %d 處違建沒有標記。" % remaining_on(d.lock)
+		return L.t("鐵門鎖著。這層還有 %d 處違建沒有標記。") % remaining_on(d.lock)
 	var now: bool = not d.open
 	for o in doors:
 		if is_same(o, d) or (d.gate and o.gate and o.lock == d.lock and absf(o.hinge.position.y - d.hinge.position.y) < 0.5):

@@ -16,6 +16,7 @@ extends Node3D
 ##      * the second room you open: someone is already standing inside, facing the wall.
 ## `unease` (0..1) drives the heartbeat and the vignette in place of a monster.
 
+const L := preload("res://scripts/lang.gd")
 var building: Node3D
 var unease := 0.0
 var _floor_time := 0.0
@@ -625,7 +626,7 @@ func _make_effigy(robe: Color, girl: bool, side: float = 1.0) -> Array:
 	var tag := _eff_box(Vector3(0.05, 0.19, 0.003), _flat_mat(Color(0.93, 0.86, 0.6) if girl else Color(0.8, 0.1, 0.08), 0.9), Vector3(0, 0.86, 0.118), body)
 	tag.rotation.x = -atan((0.145 - 0.1) / 0.34)
 	var name_l := Label3D.new()
-	name_l.text = "玉\n女" if girl else "金\n童"
+	name_l.text = "玉\n女" if girl else "金\n童"     # zh only
 	name_l.font = load("res://fonts/WeijianSans.ttf")
 	name_l.font_size = 64
 	name_l.pixel_size = 0.0011
@@ -751,7 +752,7 @@ func _make_effigy(robe: Color, girl: bool, side: float = 1.0) -> Array:
 		_mi(strip, sm, Vector3(0, -0.31, 0), flag)
 		for face_side in [1.0, -1.0]:
 			var words := Label3D.new()
-			words.text = "接\n引\n西\n方"
+			words.text = "接\n引\n西\n方"     # zh only
 			words.font = load("res://fonts/WeijianSans.ttf")
 			words.font_size = 72
 			words.pixel_size = 0.0012

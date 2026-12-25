@@ -3,6 +3,7 @@ extends CharacterBody3D
 
 signal caught_by_resident
 
+const L := preload("res://scripts/lang.gd")
 const WALK := 2.6
 const RUN := 4.4
 const CROUCH := 1.3
@@ -274,7 +275,7 @@ func spray() -> void:
 		if hit.is_empty() or cam.global_position.distance_to(h1.position) < cam.global_position.distance_to(hit.position):
 			hit = h1
 	if hit.is_empty():
-		_say("太遠了，走近一點再噴。", 1.6)
+		_say(L.t("太遠了，走近一點再噴。"), 1.6)
 		return
 	var msg: String = building.spray(hit.position, hit.normal, hit.collider)
 	if msg != "":
@@ -329,7 +330,7 @@ func use_hint() -> String:
 	if building == null or building.papers.reading():
 		return ""
 	if seated:
-		return "站起來"
+		return L.t("站起來")
 	var h := _ray(2.2, 1 | 2)
 	if h.is_empty() or h.collider == null:
 		var t0 := _thing(h)
@@ -342,7 +343,7 @@ func use_hint() -> String:
 		return USE_NAMES.save
 	if c.has_meta("door"):
 		var d: Dictionary = building.doors[c.get_meta("door")]
-		return ("關上" if d.open else "打開") + ("鐵門" if d.gate else "門")
+		return (L.t("關上%s") if d.open else L.t("打開%s")) % L.t("鐵門" if d.gate else "門")
 	var t := _thing(h)
 	return building.things.hint(t) if not t.is_empty() else ""
 

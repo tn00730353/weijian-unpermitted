@@ -3,6 +3,8 @@ extends Node
 ## Text lives in res://dialogue/lines.json; voices (if built) in res://voice/<id>.wav.
 ## Every line is also shown as a subtitle.
 
+const L := preload("res://scripts/lang.gd")
+
 var hud: CanvasLayer
 var building: Node3D
 var player: CharacterBody3D
@@ -137,16 +139,13 @@ func _watch(dt: float) -> void:
 		remark("do_many", 20.0)
 
 func _voice(id: String) -> AudioStream:
-	for ext in [".wav", ".ogg"]:
-		var p := "res://voice/%s%s" % [id, ext]
-		if ResourceLoader.exists(p):
-			return load(p)
-	return null
+	var p := L.voice_file(id)
+	return load(p) if p != "" else null
 
 func _say(l: Dictionary) -> void:
 	var sp: Dictionary = speakers.get(l.speaker, {})
 	var stream := _voice(l.id)
-	var secs: float = 1.6 + l.text.length() * 0.2
+	var secs: float = 1.6 + L.t(l.text).length() * (0.2 if not L.code in ["en", "ko"] else (0.075 if L.code == "en" else 0.13))
 	if stream:
 		secs = stream.get_length() + 0.7
 		# the speaker's pitch is already in the recording (tools/make_voices.py keeps the timing)

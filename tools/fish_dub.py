@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""The dubbed voices: the narrator, the supervisor and the radio in 日本語, English and 한국어.
+
+Same Fish Audio voices as the original (dialogue/lines.json, "fish"), speaking the translation in
+lang/<language>.json. The residents keep their 台語 in every language, so they are not in here.
+The takes go to voice_<language>/<line id>.ogg and are committed; the game picks them up there.
+A speech recogniser that knows the three languages (SenseVoice) listens to each take: the one it
+understands best is kept, and a take in the wrong language is made again.
+
+    SENSE_VOICE_DIR=... python3 tools/fish_dub.py ja|en|ko [line ids]
+Lines that already have a file are left alone unless they are named."""
+import json
+import os
+import re
+import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+import numpy as np
+import soundfile as sf
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fish_voices as fv  # noqa: E402
+import make_voices as mv  # noqa: E402
+
+# what is spoken differs from the subtitle where a name or a sign would be read wrongly
+SAY = {
+    "ja": {"阿測": "アーツォ", "永泰街七十七号": "えいたいがい七十七号", "余分な壁には全部「拆」と吹きつけろ": "余分な壁には、全部、印を吹きつけろ",
+           "「拆」の字を吹きつける": "取り壊しの印を吹きつける", "市の": "しの", "上がりにしよう": "あがりにしよう", "今夜": "こんや", "上だ": "うえだ",
+           "二階": "にかい", "三階半": "さんがいはん", "三階": "さんがい", "四階": "よんかい", "四時": "よじ", "八号室": "はちごうしつ", "その階": "そのかい",
+           "二〇二六年、十二月十八日、午前一時。": "にせんにじゅうろくねん、じゅうにがつ、じゅうはちにち。ごぜん、いちじ。", "一戸": "いっこ", "明かりが、今": "明かりが、いま、", "開けろ": "あけろ", "検査員": "けんさいん", "許可図面": "きょかずめん", "午前一時": "ごぜんいちじ"},
+    "en": {"Ah-Tse": "Ah-Tseh", "77 Yongtai": "seventy-seven Yongtai"},
+    "ko": {"77호": "칠십칠 호", "「拆」 자를 뿌려야": "철거 표시를 뿌려야", "1977년": "천구백칠십칠년", "1976년": "천구백칠십육년", "2026년": "이천이십육년"},
+}
+_lock = threading.Lock()
+_rec = None
+_kks = None
+
+
+def hear(x, lang):
+    global _rec
+    import sherpa_onnx
+    y = mv.resample(x, mv.RATE, 16000)
+    with _lock:
+        if _rec is None:
+            d = os.environ["SENSE_VOICE_DIR"]
+            _rec = sherpa_onnx.OfflineRecognizer.from_sense_voice(model=os.path.join(d, "model.int8.onnx"), tokens=os.path.join(d, "tokens.txt"), num_threads=2, use_itn=True)
+        s = _rec.create_stream()
+        s.accept_waveform(16000, y)
+        _rec.decode_stream(s)
+        return s.result.lang.strip("<|>"), s.result.text
+
+
+NUM = {"seventy seven": "77", "nineteen seventy seven": "1977", "twenty twenty six": "2026"}
+
+
+def plain(t, lang):
+    global _kks
+    t = t.lower()
+    if lang == "ja":
+        import pykakasi
+        if _kks is None:
+            _kks = pykakasi.kakasi()
+        t = "".join(w["hira"] for w in _kks.convert(t))
+    t = re.sub(r"[^\w]", " " if lang == "en" else "", t)
+    if lang == "en":
+        t = re.sub(r"\s+", " ", t)
+        for a, b in NUM.items():
+            t = t.replace(a, b)
+        t = t.replace(" ", "")
+    return t
+
+
+def wrong(text, got, lang):
+    a, b = plain(text, lang), plain(got, lang)
+    return mv._edits(a, b) / max(1, len(a))
+
+
+def make(line, lang, voice, words, out):
+    text = words[line["text"]].replace("\n", " ")
+    for a, b in SAY[lang].items():
+        text = text.replace(a, b)
+    best = None
+    for take in range(5):
+        x = mv.trim(fv.tts(text, voice), mv.RATE, 0.12)
+        if x.size < mv.RATE * 0.3:
+            continue
+        l, got = hear(x, lang)
+        err = wrong(text, got, lang) + (1.0 if l != lang else 0.0)
+        # far too long for its words: the voice wandered off or left a hole
+        rate = x.size / mv.RATE / max(1, len(plain(text, lang)))
+        err += 0.5 if rate > {"ja": 0.32, "en": 0.16, "ko": 0.38}[lang] and x.size > 3 * mv.RATE else 0.0
+        if best is None or err < best[1]:
+            best = (x, err, got)
+        if err <= 0.1:
+            break
+    if best is None:
+        return line["id"], 9.0, "no audio", text
+    sf.write(os.path.join(out, line["id"] + ".ogg"), mv.finish(best[0]), mv.RATE, format="OGG", subtype="VORBIS")
+    return line["id"], best[1], best[2], text
+
+
+def main():
+    lang, pick = sys.argv[1], set(sys.argv[2:])
+    data = json.load(open(os.path.join(mv.ROOT, "dialogue", "lines.json"), encoding="utf-8"))
+    words = json.load(open(os.path.join(mv.ROOT, "lang", lang + ".json"), encoding="utf-8"))
+    out = os.path.join(mv.ROOT, "voice_" + lang)
+    os.makedirs(out, exist_ok=True)
+    jobs = []
+    for line in data["lines"]:
+        voice = line.get("fish") or data["speakers"].get(line["speaker"], {}).get("fish")
+        if line.get("lang") == "nan" or line["speaker"] not in ("旁白", "主任", "無線電") or not voice:
+            continue
+        if line["id"] in pick or not pick and not os.path.exists(os.path.join(out, line["id"] + ".ogg")):
+            jobs.append((line, voice))
+    with ThreadPoolExecutor(4) as ex:
+        for lid, err, got, text in ex.map(lambda j: make(j[0], lang, j[1], words, out), jobs):
+            print("%-4s %-12s %.2f  %s\n%25s%s" % ("ok" if err <= 0.2 else "??", lid, err, text, "", got), flush=True)
+
+
+if __name__ == "__main__":
+    main()
