@@ -53,6 +53,12 @@ static func find(mobile: bool) -> Dictionary:
 	_found = {"chip": chip if chip != "" else gpu, "gpu": gpu, "tier": tier}
 	return _found
 
+## Bounced light in real time writes into its pictures from many threads at once. A Mac on an older
+## macOS (before 14) or an older graphics core cannot, and the game closed itself on the first picture.
+static func can_bounce_light() -> bool:
+	var rd := RenderingServer.get_rendering_device()
+	return rd == null or rd.texture_is_format_supported_for_usage(RenderingDevice.DATA_FORMAT_R32_UINT, RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_STORAGE_ATOMIC_BIT)
+
 ## The class by the graphics core's name, for a chip that is not in the table.
 static func tier_of_gpu(gpu: String, mobile: bool) -> int:
 	var g := gpu.to_lower()

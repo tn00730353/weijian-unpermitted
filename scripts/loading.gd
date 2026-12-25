@@ -141,6 +141,11 @@ func _process(dt: float) -> void:
 			hold.set_meta("res", _keep)
 			get_tree().root.add_child(hold)
 			_pct.text = L.t("載入中　%d%%") % 90
+			# the page stands still from here: the building goes up, and the first time the graphics
+			# core also has to get every surface ready
+			var note := _label(L.t("正在把房子蓋起來。第一次打開會比較久，請不要關掉。"), 20, Color(0.5, 0.48, 0.43))
+			note.offset_top = 150
+			note.offset_bottom = 190
 			_go.call_deferred()
 
 ## Two frames so the page is on screen, then the building goes up (a few seconds on a phone).
