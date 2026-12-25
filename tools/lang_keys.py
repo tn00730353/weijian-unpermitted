@@ -29,7 +29,10 @@ def keys():
             for m in STR.findall(line):
                 if CJK.search(m):
                     out.setdefault(m.replace("\\n", "\n").replace('\\"', '"'), (n, i))
-    for l in json.load(open(os.path.join(ROOT, "dialogue", "lines.json"), encoding="utf-8"))["lines"]:
+    said = json.load(open(os.path.join(ROOT, "dialogue", "lines.json"), encoding="utf-8"))
+    for n, v in said["speakers"].items():     # who speaks stands before the subtitle
+        out.setdefault(v.get("label", n), ("speakers", n))
+    for l in said["lines"]:
         out.setdefault(l["text"], ("lines", l["id"]))
     return out
 

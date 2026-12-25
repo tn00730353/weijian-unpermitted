@@ -157,6 +157,32 @@ func _initialize() -> void:
 				check(not egm.in_sight(m.c - m.n * 1.2, m), "a mirror behind a wall is not drawn")
 				p.frozen = false
 
+	# so is the full-length glass on a wardrobe's door, shut or swung open
+	var doors := 0
+	for m: Dictionary in egm._list:
+		if not m.has("moving"):
+			continue
+		doors += 1
+		var hinge: Node3D = (m.mi as Node3D).get_parent()
+		var shut := hinge.rotation.y
+		for open in [0.0, 1.2]:
+			hinge.rotation.y = shut + open
+			egm._follow(m)
+			var mn: Vector3 = m.n
+			p.frozen = true
+			p.global_position = m.c + mn * 0.7 - Vector3.UP * 1.4
+			p.yaw = atan2(mn.x, mn.z)
+			p.pitch = -0.1
+			p._apply_look(); p.snap()
+			for i in 4:
+				await physics_frame
+			egm.update(p.cam)
+			if doors == 1:
+				check(egm.live_one() == m and m.w > 0.2 and m.h > 0.8, "a wardrobe's glass shows you yourself (%.2f x %.2f m, door at %.1f)" % [m.w, m.h, open])
+		hinge.rotation.y = shut
+		p.frozen = false
+	check(doors > 0, "wardrobe doors with a real mirror: %d" % doors)
+
 	# the radio-cassette recorder: on, through the songs, off
 	var ra = main.building.radio
 	var sets: Array = []

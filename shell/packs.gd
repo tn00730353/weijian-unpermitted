@@ -34,6 +34,20 @@ var _all := 0
 var _files := {}           # pack id -> {f, map, left, urls}
 var _busy := 0
 
+## Time that this app was really running. On a phone everything stands still while another app is in
+## front: that time must not count as silence from the network.
+var _now := 0
+var _tick := 0
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_tick = Time.get_ticks_msec()
+
+func _process(_dt: float) -> void:
+	var t := Time.get_ticks_msec()
+	_now += mini(t - _tick, 1000)
+	_tick = t
+
 static func here() -> bool:
 	return OS.has_feature("shell") or OS.has_environment("WEIJIAN_PACKS")
 
@@ -171,7 +185,7 @@ func get_packs(packs: Array) -> bool:
 	DisplayServer.screen_set_keep_on(true)
 	progress.emit(_got, _all)
 	_busy = WORKERS
-	_good_ms = Time.get_ticks_msec()
+	_good_ms = _now
 	for i in WORKERS:
 		_work()
 	while _busy > 0:
@@ -192,6 +206,11 @@ func get_packs(packs: Array) -> bool:
 			return false
 		DirAccess.remove_absolute(fl.path + ".map")
 	var have := read("have.json")
+	# a pack that the newest game no longer has would be opened over it with old things
+	var known: Array = manifest.packs.map(func(p): return p.id)
+	for id in have.keys():
+		if not id in known:
+			have.erase(id)
 	for p in packs:
 		have[p.id] = file_of(p)
 	if not write("have.json", have):
@@ -213,16 +232,18 @@ func _work() -> void:
 	while not _queue.is_empty() and why == "" and not _stop:
 		var job: Array = _queue.pop_front()
 		if await _piece(h, job[0], job[1]):
-			_good_ms = Time.get_ticks_msec()
+			_good_ms = _now
 			continue
 		if why != "" or _stop:
 			break
 		job[2] += 1
-		if job[2] >= TRIES or Time.get_ticks_msec() - _good_ms > GIVE_UP_S * 1000.0 and not _live.keys().any(func(o: HTTPRequest) -> bool: return o.get_downloaded_bytes() > 0):
+		if job[2] >= TRIES or _now - _good_ms > GIVE_UP_S * 1000.0 and not _live.keys().any(func(o: HTTPRequest) -> bool: return o.get_downloaded_bytes() > 0):
 			why = "net"
 			break
 		_queue.append(job)
-		await get_tree().create_timer(minf(1.0 * pow(2.0, job[2] - 1), 15.0)).timeout
+		var until := _now + int(minf(pow(2.0, job[2] - 1), 15.0) * 1000.0)
+		while _now < until and why == "" and not _stop:
+			await get_tree().process_frame
 	h.queue_free()
 	_busy -= 1
 
@@ -298,14 +319,14 @@ func _ask(h: HTTPRequest, url: String, head: Array, count: bool) -> Array:
 	if count:
 		_live[h] = true
 	var last := -1
-	var t := Time.get_ticks_msec()
+	var t := _now
 	while box.r.is_empty():
 		await get_tree().process_frame
 		var n := h.get_downloaded_bytes()
 		if n != last:
 			last = n
-			t = Time.get_ticks_msec()
-		if Time.get_ticks_msec() - t > STALL_S * 1000.0 or _stop or why != "":
+			t = _now
+		if _now - t > STALL_S * 1000.0 or _stop or why != "":
 			break
 	_live.erase(h)
 	if box.r.is_empty():

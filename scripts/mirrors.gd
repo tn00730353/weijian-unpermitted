@@ -180,6 +180,21 @@ func add(mi: MeshInstance3D, c: Vector3, n: Vector3, w: float, h: float, fog: fl
 	m.set_shader_parameter("flip", 1.0 if qx.dot(cx) < 0.0 else 0.0)
 	_list.append({"mi": mi, "mat": m, "c": c, "n": n.normalized(), "w": w, "h": h, "fog": fog, "glass": glass})
 
+## A mirror on something that moves (the glass on a wardrobe door): a QuadMesh facing its own +Z.
+## Where it is and which way it faces are read off it again every frame.
+func add_moving(mi: MeshInstance3D) -> void:
+	add(mi, mi.global_position, mi.global_basis.z, 1.0, 1.0)
+	_list[-1]["moving"] = true
+	_follow(_list[-1])
+
+func _follow(m: Dictionary) -> void:
+	var mi: MeshInstance3D = m.mi
+	var q: Vector2 = (mi.mesh as QuadMesh).size
+	m.c = mi.global_position
+	m.n = mi.global_basis.z.normalized()
+	m.w = q.x * mi.global_basis.x.length()
+	m.h = q.y * mi.global_basis.y.length()
+
 ## Is a mirror showing a live reflection, and which one (for the tests and the eggs).
 func live_one():
 	return _active
@@ -211,30 +226,37 @@ func update(cam: Camera3D) -> void:
 	var eye := cam.global_position
 	var fwd := -cam.global_transform.basis.z
 	var best = null
-	var best_d := 8.0
+	var best_a := 0.0          # the one that is largest to the eye: near, and seen face on
 	for m in _list:
 		var mi: MeshInstance3D = m.mi
 		if not is_instance_valid(mi) or not mi.is_visible_in_tree():
 			continue
+		if m.has("moving"):
+			if mi.global_position.distance_squared_to(eye) > 100.0:
+				continue
+			_follow(m)
 		var n: Vector3 = m.n
 		var d: float = (eye - m.c).dot(n)
-		if d < 0.05 or d > best_d:
-			continue
 		var to: Vector3 = (m.c - eye)
+		if d < 0.05 or to.length() > 10.0:
+			continue
 		if fwd.dot(to.normalized()) < 0.15 and to.length() > 0.8:
 			continue
 		if not cam.is_position_in_frustum(m.c) and to.length() > 1.2:
 			continue
 		# a real mirror comes before a window, whose reflection is only faint
+		var area: float = m.w * m.h * d / pow(maxf(to.length(), 0.3), 3.0)
 		if glass_only(m):
-			d += 2.5
-			if d > best_d or to.length() > 5.5:
+			area *= 0.06
+			if to.length() > 5.5:
 				continue
+		if area <= best_a:
+			continue
 		# behind a wall or a shut door it would draw the whole flat again for nobody to see
 		if not in_sight(eye, m):
 			continue
 		best = m
-		best_d = d
+		best_a = area
 	if best != _active:
 		if _active != null:
 			(_active.mat as ShaderMaterial).set_shader_parameter("live", 0.0)

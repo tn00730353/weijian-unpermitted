@@ -164,7 +164,7 @@
 "地方新聞快訊": "LOCAL NEWS",
 "%s　上午 07:42": "%s, 7:42 am",
 "老公寓頂樓夾層驚見白骨　十年前失蹤稽查員尋獲": "Skeleton found in sealed rooftop space of old apartment block; inspector missing ten years identified",
-"高雄某 40 年老公寓昨日進行頂樓違建拆除作業，怪手敲開水塔旁夾層時，驚見一具白骨，經比對證件確認為十年前失蹤的市府違建稽查員。警方目前已朝他殺方向偵辦，本案正式結案。": "During demolition of illegal rooftop structures at a 40-year-old apartment block in Kaohsiung yesterday, an excavator broke open a sealed space beside the water tower and exposed a skeleton. From the identity card found with it, it has been confirmed as the city building inspector who went missing ten years ago. Police are treating the death as homicide. The missing-person case is formally closed.",
+"高雄一棟屋齡近 50 年的老公寓昨日進行頂樓違建拆除作業，怪手敲開水塔旁夾層時，驚見一具白骨，經比對證件確認為十年前失蹤的市府違建稽查員。警方目前已朝他殺方向偵辦，懸了十年的失蹤案，正式結案。": "During demolition of illegal rooftop structures at an apartment block nearly 50 years old in Kaohsiung yesterday, an excavator broke open a sealed space beside the water tower and exposed a skeleton. From the identity card found with it, it has been confirmed as the city building inspector who went missing ten years ago. Police are treating the death as homicide. The missing-person case is formally closed.",
 "隱藏真結局": "Hidden true ending",
 "《結案》": "CASE CLOSED",
 "十年前走上頂樓的那個稽查員，\n終於下班了。": "The inspector who climbed to the roof ten years ago\nis finally off duty.",
@@ -841,5 +841,9 @@
 "4K 材質": "4K textures",
 "下載完整畫質": "Get full quality",
 "現在是基本版。按一下，下次打開 App 時會接著下載 4K 材質和精細模型。": "This is the basic version. Press this, and the 4K textures and detailed models are downloaded the next time the app is opened.",
-"好了。把 App 關掉再打開，就會開始下載。": "Done. Close the app and open it again, and the download begins."
+"好了。把 App 關掉再打開，就會開始下載。": "Done. Close the app and open it again, and the download begins.",
+"住戶": "Resident",
+"旁白": "Narrator",
+"新娘": "Bride",
+"無線電": "Radio"
 }

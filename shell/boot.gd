@@ -85,6 +85,7 @@ func _ready() -> void:
 	if not had.is_empty():
 		want = had
 		want["voices"] = had.get("voices", [])
+		want["hd"] = had.get("hd", false)
 	_begin()
 
 func s(k: String) -> String:
@@ -303,12 +304,14 @@ func _download() -> void:
 
 ## The voices of the chosen language are heard from the first word on.
 func _dub() -> void:
-	if not CODES[lang] in want.voices:
+	# (of several, the one that goes with the words; a single one was chosen to be heard)
+	var c: String = CODES[lang] if CODES[lang] in want.voices else str(want.voices[0]) if want.voices.size() == 1 else ""
+	if c == "":
 		return
 	var cf := ConfigFile.new()
 	cf.load(CFG)
 	if not cf.has_section_key("s", "voice_lang"):
-		cf.set_value("s", "voice_lang", CODES[lang])
+		cf.set_value("s", "voice_lang", c)
 		cf.save(CFG)
 
 func _process(_dt: float) -> void:

@@ -199,6 +199,7 @@ func _ready() -> void:
 	_build_mid_mirrors()
 	_build_bath_mirrors()
 	_build_dresser_mirrors()
+	_build_door_mirrors()
 	_build_unit_glass()
 	_build_reflection()
 	_build_me()
@@ -385,6 +386,11 @@ func _build_dresser_mirrors() -> void:
 		var mq := _quad(self, _mat(Color(0.1, 0.1, 0.11), 0.1, 0.9), c, d.w * 0.01, d.h * 0.01, n)
 		mq.name = "DresserMirror"
 		mirrors.add(mq, c, n, d.w * 0.01, d.h * 0.01)
+
+## The full-length glass on a wardrobe's door, which swings with it.
+func _build_door_mirrors() -> void:
+	for q: MeshInstance3D in building.find_children("DoorMirror*", "MeshInstance3D", true, false):
+		mirrors.add_moving(q)
 
 func _build_unit_glass() -> void:
 	for f in range(1, building.floors):
@@ -2034,7 +2040,7 @@ func _card(kind: String, title: String, line: String, fade: float = 1.2) -> void
 	_end_title.text = L.t(title)
 	_end_line.text = L.t(line)
 	var touch: bool = building.player and building.player.hud and building.player.hud.touch_ui
-	_end_hint.text = L.t("已達成結局 %d／5\n\n遊戲製作　Dylan Liao\n\n%s") % [got, "點一下畫面回到標題" if touch else "按任意鍵回到標題"]
+	_end_hint.text = L.t("已達成結局 %d／5\n\n遊戲製作　Dylan Liao\n\n%s") % [got, L.t("點一下畫面回到標題" if touch else "按任意鍵回到標題")]
 	if _end_seal:
 		_end_seal.queue_free()
 	_end_seal = FolkUI.Seal.new(title.replace("《", "").replace("》", "").left(4), 84, 0.1)
@@ -2361,7 +2367,7 @@ func _news_card() -> void:
 	title.add_theme_color_override("font_color", Color(0.08, 0.08, 0.08))
 	body_col.add_child(title)
 	var txt := Label.new()
-	txt.text = L.t("高雄某 40 年老公寓昨日進行頂樓違建拆除作業，怪手敲開水塔旁夾層時，驚見一具白骨，經比對證件確認為十年前失蹤的市府違建稽查員。警方目前已朝他殺方向偵辦，本案正式結案。")
+	txt.text = L.t("高雄一棟屋齡近 50 年的老公寓昨日進行頂樓違建拆除作業，怪手敲開水塔旁夾層時，驚見一具白骨，經比對證件確認為十年前失蹤的市府違建稽查員。警方目前已朝他殺方向偵辦，懸了十年的失蹤案，正式結案。")
 	txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	txt.custom_minimum_size = Vector2(640, 0)
 	txt.add_theme_font_size_override("font_size", 22)

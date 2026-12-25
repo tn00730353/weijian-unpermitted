@@ -363,7 +363,7 @@ func _watch_load(dt: float) -> void:
 	_slow_said += 1
 	_slow_wait = 180.0
 	var d: Dictionary = Device.find(mobile)
-	show_message(L.t("裝置負載過高：%s 目前約 %d FPS。\n可以到「設定」把快速設定改成「%s」。") % [L.chip(d.chip), roundi(got), "流暢" if mode == "balance" or got < 24.0 else "平衡"], 7.0)
+	show_message(L.t("裝置負載過高：%s 目前約 %d FPS。\n可以到「設定」把快速設定改成「%s」。") % [L.chip(d.chip), roundi(got), L.t("流暢" if mode == "balance" or got < 24.0 else "平衡")], 7.0)
 
 func _build_title() -> void:
 	title_layer = ColorRect.new()
@@ -644,7 +644,7 @@ func _start() -> void:
 		player.frozen = false
 	if building:
 		get_tree().create_timer(3.0).timeout.connect(func(): building.story.emit("start"))
-	show_message(L.t("騎樓下面就是樓梯間。\n建照圖在身上（%s）。") % ("點「建照圖」" if touch_ui else "按 Tab"), 6.0)
+	show_message(L.t("騎樓下面就是樓梯間。\n建照圖在身上（%s）。") % L.t("點「建照圖」" if touch_ui else "按 Tab"), 6.0)
 
 ## The title's 繼續: straight back to the last page of the 稽查日誌 (save_game.gd).
 func _continue() -> void:
@@ -861,7 +861,7 @@ func _process(dt: float) -> void:
 				floor_label.text = L.t(ft)
 			var ob: String = building.eggs.objective_text()
 			if ob != "":
-				objective.text = ob
+				objective.text = L.t(ob)
 	if plan_view.visible:
 		plan_view.queue_redraw()
 	_update_range()
@@ -919,14 +919,14 @@ func _on_story(ev: String) -> void:
 
 ## What each card says, with the keys or buttons for this device.
 func _tut_text(i: int) -> String:
-	var k := func(keys: String, btn: String) -> String: return L.t("「%s」") % L.t(btn) if touch_ui else keys
+	var k := func(keys: String, btn: String) -> String: return L.t("「%s」") % L.t(btn) if touch_ui else L.t(keys)
 	match i:
 		0:
 			return L.t("怎麼玩 1/6\n你是市府的違建稽查員。這棟樓的住戶早就遷走，可是房間還在自己長出來。\n先爬樓梯上到二樓。")
 		1:
 			return L.t("怎麼玩 2/6\n打開建照圖（%s）。圖上畫的是合法的牆，圖上沒有的就是違建。") % k.call("Tab", "建照圖")
 		2:
-			return L.t("怎麼玩 3/6\n%s拿起測距儀對著牆。量到的距離比建照圖短，代表中間多了一面牆，畫面下方會變紅。") % ("點一下「測距」（再點一下收起來）" if touch_ui else "按住右鍵")
+			return L.t("怎麼玩 3/6\n%s拿起測距儀對著牆。量到的距離比建照圖短，代表中間多了一面牆，畫面下方會變紅。") % L.t("點一下「測距」（再點一下收起來）" if touch_ui else "按住右鍵")
 		3:
 			return L.t("怎麼玩 4/6\n走到那面多出來的牆前面，噴上「拆」（%s）。") % k.call("左鍵或 Q", "噴漆")
 		4:
@@ -1032,7 +1032,7 @@ func _on_caught() -> void:
 	if building:
 		building.story.emit("caught")
 	var f: int = player.current_floor() if player else 0
-	caught_label.text = L.t("你已被登記為本戶住戶\n\n高雄市苓雅區永泰街七十七號%s") % ("頂樓" if f >= building.floors else L.t("%d樓") % (f + 1))
+	caught_label.text = L.t("你已被登記為本戶住戶\n\n高雄市苓雅區永泰街七十七號%s") % (L.t("頂樓") if f >= building.floors else L.t("%d樓") % (f + 1))
 	var tw := create_tween()
 	tw.tween_interval(0.7)    # its face first (scares.gd), then the dark
 	tw.tween_property(caught_layer, "color:a", 1.0, 0.35)

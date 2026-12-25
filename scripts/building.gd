@@ -2225,7 +2225,7 @@ func _living_room(f: int, s: int, t: int, z0: float, hh: int, hr: RandomNumberGe
 func _altar_party(s: int, xc: float, z0: float) -> void:
 	ubx("RedWood", s, xc - 60, xc + 60, UW - 62, UW - 12, z0, z0 + 92)
 	ubx("RedWood", s, xc - 50, xc + 50, UW - 40, UW - 12, z0 + 92, z0 + 132)
-	Chun.pair(world, "Chunlian", 4 + (roundi(z0 / FH) % 2), G(xc, UY(s, UW - 12.6), z0 + 158), 1.4, 0.18, yaw_dir(-90.0 * s))
+	Chun.pair(world, "Chunlian", 4 + ((roundi(z0 / FH) + (1 if s > 0 else 0)) % 2), G(xc, UY(s, UW - 12.6), z0 + 158), 1.4, 0.18, yaw_dir(-90.0 * s))
 	offerings(s, xc, UW - 50, z0 + 92, 0, -1, 112)
 	_put(s, xc, UW - 26, z0 + 132, 0, -1, Small.tablet)
 	_thing("tablet", G(xc - 12, UY(s, UW - 31), z0 + 132), G(xc + 12, UY(s, UW - 21), z0 + 173))
@@ -2235,7 +2235,7 @@ func _altar_party(s: int, xc: float, z0: float) -> void:
 func _altar_back(s: int, oc: float, z0: float) -> void:
 	ubx("RedWood", s, 538, 588, oc - 60, oc + 60, z0, z0 + 92)
 	ubx("RedWood", s, 560, 588, oc - 50, oc + 50, z0 + 92, z0 + 132)
-	Chun.pair(world, "Chunlian", 4 + (roundi(z0 / FH) % 2), G(587.4, UY(s, oc), z0 + 158), 1.42, 0.18, yaw_dir(180.0))
+	Chun.pair(world, "Chunlian", 4 + ((roundi(z0 / FH) + (1 if s > 0 else 0)) % 2), G(587.4, UY(s, oc), z0 + 158), 1.42, 0.18, yaw_dir(180.0))
 	offerings(s, 550, oc, z0 + 92, -1, 0, 112)
 	_put(s, 574, oc, z0 + 132, -1, 0, Small.tablet)
 	_thing("tablet", G(569, UY(s, oc - 12), z0 + 132), G(579, UY(s, oc + 12), z0 + 173))

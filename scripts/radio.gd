@@ -4,6 +4,7 @@ extends Node3D
 ## louder the nearer you are, and the night outside steps back. The songs are the game's own
 ## (tools/make_songs.py): instrumentals in the manner of old Taiwanese songs, nobody's copyright.
 
+const L := preload("res://scripts/lang.gd")
 const SONGS := [
 	["Song_1", "〈巷尾的燈〉", "卡帶轉了起來。是一首圓舞曲，小提琴拉得很慢，像有人在空房間裡跳舞。"],
 	["Song_2", "〈雨停彼暝〉", "換了一首。喇叭聲悶悶的，像隔著一道牆在吹。"],
@@ -74,7 +75,7 @@ func _play(i: int) -> String:
 	_lamp.visible = true
 	_night(-15.0)
 	set_process(true)
-	return "%s\n%s" % [SONGS[i][1], SONGS[i][2]]
+	return "%s\n%s" % [L.t(SONGS[i][1]), L.t(SONGS[i][2])]
 
 func _front() -> Vector3:
 	var p = building.player if "player" in building else null
