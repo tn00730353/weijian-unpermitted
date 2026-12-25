@@ -163,7 +163,9 @@ jobs:
           curl -sSfL --retry 3 -o a.zip https://github.com/godotengine/godot-accesskit-c-static/releases/download/0.21.2/accesskit-c-0.21.2.zip
           unzip -q -o a.zip && rm a.zip
           python misc/scripts/install_d3d12_sdk_windows.py
-          scons platform=windows target=template_release arch=x86_64 production=yes debug_symbols=no d3d12=yes "accesskit_sdk_path=$(cygpath -m "$PWD")/accesskit-c-0.21.2/" -j"$(nproc)"
+          # in a file, not on the command line, where Git Bash would take the colon of D: for a list of paths
+          echo "accesskit_sdk_path = '$(cygpath -m "$PWD")/accesskit-c-0.21.2'" > custom.py && cat custom.py
+          scons platform=windows target=template_release arch=x86_64 production=yes debug_symbols=no d3d12=yes -j"$(nproc)"
           # end
           ls -la bin
           mv bin/godot.windows.template_release.x86_64.exe "$GITHUB_WORKSPACE/out/windows_release_x86_64.exe"
