@@ -69,7 +69,12 @@ jobs:
           Get-Content $log -Encoding UTF8 -TotalCount 30
       - uses: actions/upload-artifact@v4
         if: always() && env.HAVE == 'yes'
-        with: { name: windows, path: "*.{png,log}", retention-days: 3 }
+        with:
+          name: windows
+          path: |
+            *.png
+            *.log
+          retention-days: 3
 
   mac:
     runs-on: macos-15
@@ -102,7 +107,12 @@ jobs:
           head -30 gfx.log
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: mac, path: "*.{png,log}", retention-days: 3 }
+        with:
+          name: mac
+          path: |
+            *.png
+            *.log
+          retention-days: 3
 
   android:
     runs-on: ubuntu-latest
@@ -137,4 +147,9 @@ jobs:
           script: bash try.sh
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: android, path: "*.{png,log}", retention-days: 3 }
+        with:
+          name: android
+          path: |
+            *.png
+            *.log
+          retention-days: 3
