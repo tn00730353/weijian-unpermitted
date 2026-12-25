@@ -52,6 +52,7 @@ export default {
     const got = await env.ASSETS.fetch(req);
     const out = new Response(got.body, got);
     for (const k in HEAD) out.headers.set(k, HEAD[k]);
+    out.headers.delete("Access-Control-Allow-Origin");      // Pages lets every site read its files unless told
     if (file) {
       if (got.ok) out.headers.set("Cache-Control", "private, max-age=31536000, immutable");
       return out;

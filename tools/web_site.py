@@ -67,7 +67,7 @@ def main(web, site):
     # only these go through the door; pictures and the engine's small scripts are plain files
     json.dump({"version": 1, "include": ["/", "/index.html", "/lite", "/lite/", "/lite/index.html", "/g/*"], "exclude": []}, open(os.path.join(site, "_routes.json"), "w"))
     with open(os.path.join(site, "_headers"), "w") as f:
-        f.write("/*\n" + "".join("  %s: %s\n" % kv for kv in HEAD.items()))
+        f.write("/*\n  ! Access-Control-Allow-Origin\n" + "".join("  %s: %s\n" % kv for kv in HEAD.items()))
     open(os.path.join(site, "robots.txt"), "w").write("User-agent: *\nDisallow: /g/\nDisallow: /lite/\nAllow: /\n")
     open(os.path.join(site, "404.html"), "w", encoding="utf-8").write(
         '<!DOCTYPE html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>這一層不在建照上</title>'
