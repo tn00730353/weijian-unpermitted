@@ -1,0 +1,157 @@
+name: Build the engine
+
+# The game's own export templates: Godot as it is, plus the key for the encrypted packs taken
+# apart (tools/engine/patch.py). Runs only when the engine's version or the patch changes. What it
+# makes, and the key, are kept in a draft release, which only the owner of the repository can see;
+# build.yml fetches them from there.
+on:
+  push:
+    branches: ['claude/**']
+    paths:
+      - .github/workflows/templates.yml
+      - tools/engine/**
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: engine
+
+env:
+  GODOT_VERSION: 4.6.3
+  EM_VERSION: 4.0.11
+  STORE: engine-4.6.3
+  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    steps:
+      - name: The key, made once
+        run: |
+          set -e
+          gh release view "$STORE" > /dev/null 2>&1 || gh release create "$STORE" --draft --title "$STORE" --notes "引擎範本與金鑰。只有倉庫擁有者看得到，請勿發布。"
+          if gh release download "$STORE" -p key.txt -D "$RUNNER_TEMP" 2> /dev/null; then
+            echo "The key is there."
+          else
+            (umask 077; openssl rand -hex 32 | tr -d '\n' > "$RUNNER_TEMP/key.txt")
+            gh release upload "$STORE" "$RUNNER_TEMP/key.txt"
+            echo "Made a new key."
+          fi
+          test "$(wc -c < "$RUNNER_TEMP/key.txt")" = 64
+
+  engine:
+    needs: key
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: web, os: ubuntu-24.04 }
+          - { name: web_nothreads, os: ubuntu-24.04 }
+          - { name: android, os: ubuntu-24.04 }
+          - { name: linux, os: ubuntu-24.04 }
+          - { name: macos_arm64, os: macos-latest }
+          - { name: macos_x86_64, os: macos-latest }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Godot's source, with the key taken apart
+        run: |
+          set -e
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/godot.tgz" "https://codeload.github.com/godotengine/godot/tar.gz/refs/tags/${GODOT_VERSION}-stable"
+          mkdir -p "$RUNNER_TEMP/godot" && tar xzf "$RUNNER_TEMP/godot.tgz" -C "$RUNNER_TEMP/godot" --strip-components=1
+          python3 tools/engine/patch.py "$RUNNER_TEMP/godot"
+          python3 -m pip install --quiet scons==4.10.1
+          gh release download "$STORE" -p key.txt -D "$RUNNER_TEMP"
+          K="$(cat "$RUNNER_TEMP/key.txt")"
+          echo "::add-mask::$K"
+          echo "SCRIPT_AES256_ENCRYPTION_KEY=$K" >> "$GITHUB_ENV"
+          rm -f "$RUNNER_TEMP/key.txt" "$RUNNER_TEMP/godot.tgz"
+          mkdir -p out
+
+      - name: Emscripten
+        if: startsWith(matrix.name, 'web')
+        run: |
+          set -e
+          git clone -q --depth 1 https://github.com/emscripten-core/emsdk "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$EM_VERSION"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$EM_VERSION"
+
+      - name: Web
+        if: startsWith(matrix.name, 'web')
+        run: |
+          set -e
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          T=yes; [ "${{ matrix.name }}" = web_nothreads ] && T=no
+          (cd "$RUNNER_TEMP/godot" && scons platform=web target=template_release production=yes use_closure_compiler=yes debug_symbols=no threads=$T -j"$(nproc)")
+          ls -la "$RUNNER_TEMP/godot/bin"
+          mv "$RUNNER_TEMP"/godot/bin/*.zip "out/${{ matrix.name }}_release.zip"
+
+      - name: Android
+        if: matrix.name == 'android'
+        run: |
+          set -e
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          cd "$RUNNER_TEMP/godot"
+          python3 misc/scripts/install_swappy_android.py
+          scons platform=android target=template_release arch=arm64 production=yes debug_symbols=no swappy=yes -j"$(nproc)"
+          (cd platform/android/java && ./gradlew -q generateGodotTemplates)
+          ls -la bin
+          mv bin/android_release.apk "$GITHUB_WORKSPACE/out/android_release.apk"
+
+      - name: Linux (to try the encrypted packs with, not handed out)
+        if: matrix.name == 'linux'
+        run: |
+          set -e
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq pkg-config libx11-dev libxcursor-dev libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libpulse-dev libudev-dev libxi-dev libxrandr-dev libwayland-dev > /dev/null
+          cd "$RUNNER_TEMP/godot"
+          scons platform=linuxbsd target=template_release arch=x86_64 production=yes debug_symbols=no lto=none -j"$(nproc)"
+          strip bin/godot.linuxbsd.template_release.x86_64
+          mv bin/godot.linuxbsd.template_release.x86_64 "$GITHUB_WORKSPACE/out/linux_release.x86_64"
+
+      - name: macOS
+        if: startsWith(matrix.name, 'macos')
+        run: |
+          set -e
+          X="$(ls -d /Applications/Xcode_26*.app 2> /dev/null | sort -V | tail -1)"
+          [ -n "$X" ] && sudo xcode-select -s "$X"
+          xcodebuild -version
+          A="${{ matrix.name }}"; A="${A#macos_}"
+          cd "$RUNNER_TEMP/godot"
+          curl -sSfL --retry 3 -o accesskit.zip https://github.com/godotengine/godot-accesskit-c-static/releases/download/0.21.2/accesskit-c-0.21.2.zip
+          unzip -q -o accesskit.zip
+          # the Metal and the Vulkan (MoltenVK) renderer, as in Godot's own builds
+          sh misc/scripts/install_vulkan_sdk_macos.sh > /dev/null
+          scons platform=macos target=template_release arch=$A production=yes debug_symbols=no vulkan=yes "accesskit_sdk_path=$PWD/accesskit-c-0.21.2/" -j"$(sysctl -n hw.logicalcpu)"
+          strip "bin/godot.macos.template_release.$A"
+          mv "bin/godot.macos.template_release.$A" "$GITHUB_WORKSPACE/out/${{ matrix.name }}"
+
+      - name: Is the key in it as it stands?
+        run: |
+          python3 - <<'EOF'
+          import glob, os, zipfile
+          key = bytes.fromhex(os.environ["SCRIPT_AES256_ENCRYPTION_KEY"])
+          def look(name, data):
+              assert key not in data and key.hex().encode() not in data.lower(), name + ": the key stands in it in the open"
+          for p in glob.glob("out/*"):
+              data = open(p, "rb").read()
+              look(p, data)
+              if zipfile.is_zipfile(p):
+                  z = zipfile.ZipFile(p)
+                  for n in z.namelist():
+                      look(p + "/" + n, z.read(n))
+              print(p, "%.1f MB, no key in the open" % (len(data) / 1e6))
+          EOF
+
+      - name: Keep it
+        run: gh release upload "$STORE" out/* --clobber
