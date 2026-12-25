@@ -74,6 +74,8 @@ STEP_SOURCES = {
 
 # Commons: slot -> (searches, words the title must hold (any), keep s, loop?, loudness, band-pass?)
 # A file shorter than MIN_S[slot] after trimming is passed over (a spoken word, not the sound).
+# (The whispering is not here: it is the residents' own voices, tools/make_whispers.py. A search for
+# "whispering" once brought back a dance record of that name.)
 # Commons wins over BigSoundBank for these when it has something.
 COMMONS_SLOTS = {
     "Mahjong": (["mahjong", "mahjong tiles", "麻將", "majiang"], ["mahjong", "majiang", "mah-jong", "麻將", "麻雀"], 45, True, -22, False),
@@ -86,7 +88,6 @@ COMMONS_SLOTS = {
                 ["bell", "bonsho", "gong", "鐘", "鑼"], 6, False, -10, False),
     "Garbage": (["垃圾車", "taiwan garbage truck", "garbage truck music", "Für Elise", "Fur Elise piano"],
                 ["垃圾", "garbage", "elise", "für", "fur elise"], 32, False, -16, True),
-    "Whisper": (["whispering", "whisper"], ["whisper"], 30, True, -20, False),
     "Scream": (["woman scream", "scream"], ["scream", "shriek"], 4, False, -10, False),
     "Spray": (["spray can", "aerosol spray", "spray paint"], ["spray", "aerosol"], 3, False, -16, False),
     # Taiwanese folk sounds for the dark: dogs howling at night (狗吠螺), a wooden fish
@@ -103,6 +104,7 @@ MIN_S = {"Mahjong": 6.0, "Tiles": 0.7, "Suona": 5.0, "Chant": 10.0, "Muyu": 2.0,
          "Whisper": 4.0, "Garbage": 10.0, "Stinger": 2.0, "Howl": 1.5, "Scooter": 3.0}
 # Commons files checked by hand and kept for good (search results change from day to day): tried first.
 COMMONS_PIN = {
+    "Stinger": ["File:240382 the-very-real-horst chinese-gong-finish-session-2014-06-10-29-143.wav"],
     "Suona": ["File:Suona.ogg"],
     "Chant": ["File:Bore Xinjing 般若心经 (Heart Sutra) in Mandarin recited by a Chinese Buddhist layperson 2.ogg"],
     "Garbage": ["File:For Elise (Für Elise) Beethoven JMC Han.ogg"],
@@ -120,7 +122,6 @@ BSB_BACKUP = {"Stinger": (["0830", "0135"], False, 6.0, -10, 0.0),
               "Mahjong": (["0582+0583+0581"], True, 45.0, -22, 2.0),
               "Tiles": (["0582", "0581"], False, 2.5, -18, 0.0),
               "Howl": (["2450", "2451"], False, 3.0, -16, 0.0),
-              "Whisper": (["3255", "3256"], True, 30.0, -20, 2.0),
               "Muyu": (["1970", "1588"], False, 4.0, -16, 0.0),
               "Bell": (["0292", "0294", "0293"], False, 6.0, -16, 0.0),   # "Small Bell": a brass hand bell, as 帝鐘
               "Burning": (["0030", "2857"], False, 10.0, -24, 5.0),
@@ -128,7 +129,7 @@ BSB_BACKUP = {"Stinger": (["0830", "0135"], False, 6.0, -10, 0.0),
               "Garbage": (["3577", "3578"], False, 20.0, -16, 0.0)}
 OK_LICENCES = ("cc0", "public domain", "pd", "cc by", "cc-by", "attribution")
 # every sound the game loads (scripts/building.gd SOUND_KEYS), so --strict can check them all
-GAME_SOUNDS = ["Ambience", "Fluorescent", "Heartbeat", "Footstep", "Spray", "Collapse", "Stinger", "Whisper", "Gate",
+GAME_SOUNDS = ["Ambience", "Fluorescent", "Heartbeat", "Footstep", "Spray", "Collapse", "Stinger", "Gate",
     "Click", "Creak", "Garbage", "Drip", "FanHum", "TVStatic", "Mahjong", "Tiles", "Pump", "Wind", "Scooter", "Dog", "Knock",
     "Knock2", "DoorSlam", "DoorOpen", "DoorClose", "Thud", "Debris1", "Debris2", "Debris3", "Footsteps_Run", "Scream", "Breath",
     "PowerDown", "Phone", "Chant", "Suona", "Paper", "WoodDrop", "Howl", "Muyu", "Bell", "Firecracker", "Burning", "Drop"] + \

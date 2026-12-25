@@ -26,10 +26,11 @@ func _initialize() -> void:
 	var b = main.building
 	print("%d recorded sounds" % b.real_sounds)
 
+	check(not "/real/" in b.sounds["Whisper"].resource_path, "the whispering is the residents' own")
 	# where a loop joins it is no quieter than the quiet stretches of the recording itself
 	for key: String in ["Ambience", "Wind", "Drip", "FanHum", "Pump", "Fluorescent", "Mahjong", "Chant", "Whisper", "Breath", "TVStatic"]:
 		var st = b.sounds.get(key)
-		if not st is AudioStreamWAV or not b._loops(st) or not "/real/" in st.resource_path:
+		if not st is AudioStreamWAV or not b._loops(st) or not ("/real/" in st.resource_path or key == "Whisper"):
 			continue                # the stand-ins made by hand are not what ships
 		var n := int(st.mix_rate * 0.3)
 		var size := int(st.data.size() / 2.0)
