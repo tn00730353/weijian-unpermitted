@@ -90,14 +90,16 @@ static func floor_name(f: int, floors: int) -> String:
 
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
+## The game counts its years as 民國 everywhere; for a reader of another language the western year
+## stands behind it.
 static func date(d: Dictionary) -> String:
 	match code:
 		"ja":
-			return "%d年%d月%d日" % [int(d.year), int(d.month), int(d.day)]
+			return "民国%d年（%d年）%d月%d日" % [int(d.year) - 1911, int(d.year), int(d.month), int(d.day)]
 		"en":
-			return "%d %s %d" % [int(d.day), MONTHS[int(d.month) - 1], int(d.year)]
+			return "%d %s, Minguo %d (%d)" % [int(d.day), MONTHS[int(d.month) - 1], int(d.year) - 1911, int(d.year)]
 		"ko":
-			return "%d년 %d월 %d일" % [int(d.year), int(d.month), int(d.day)]
+			return "민국 %d년(%d년) %d월 %d일" % [int(d.year) - 1911, int(d.year), int(d.month), int(d.day)]
 	return "民國%d年%d月%d日" % [int(d.year) - 1911, int(d.month), int(d.day)]
 
 ## A date written on a form (民國83年3月2日), as it is said in the player's language.
@@ -129,29 +131,6 @@ static func voice_file(id: String) -> String:
 		if ResourceLoader.exists(q):
 			return q
 	return ""
-
-## A spoken line's subtitle. The dubs say the year the western way (二〇二六年), so beside one of them
-## the Chinese subtitle says it so too, not 民國一一五年 while the voice says something else.
-const DIGITS := "〇一二三四五六七八九"
-
-static func said(id: String, s: String) -> String:
-	if code != "zh" or voice == "" or not voice_file(id).begins_with("res://voice_%s/" % voice):
-		return s
-	var m := RegEx.create_from_string("民國([〇一二三四五六七八九十]+)年").search(s)
-	if m == null:
-		return s
-	var w := m.get_string(1)
-	var n := 0
-	if "十" in w:
-		n = maxi(1, DIGITS.find(w.get_slice("十", 0)) if not w.begins_with("十") else 1) * 10
-		n += maxi(0, DIGITS.find(w.get_slice("十", 1))) if not w.ends_with("十") else 0
-	else:
-		for ch in w:
-			n = n * 10 + DIGITS.find(ch)
-	var y := ""
-	for ch in str(n + 1911):
-		y += DIGITS[int(ch)]
-	return s.replace(m.get_string(0), y + "年")
 
 static func has_voice(c: String) -> bool:
 	return c == "" or ResourceLoader.exists("res://voice_%s/n_intro1.ogg" % c)

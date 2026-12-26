@@ -184,7 +184,7 @@ func _say(l: Dictionary) -> void:
 		var who: String = sp.get("label", l.speaker)
 		if who == "主任":
 			who = "主任（無線電）"
-		hud.subtitle(who, L.said(l.id, l.text), secs)
+		hud.subtitle(who, l.text, secs)
 	_busy = secs + 0.4
 
 ## The key goes down, the channel hisses under him and gusts now and then, the key comes up.

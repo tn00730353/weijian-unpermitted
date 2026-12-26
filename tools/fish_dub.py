@@ -32,9 +32,11 @@ SAY = {
     "ja": {"阿測": "アーツォ", "永泰街七十七号": "えいたいがい七十七号", "余分な壁には全部「拆」と吹きつけろ": "余分な壁には、全部、印を吹きつけろ",
            "「拆」の字を吹きつける": "取り壊しの印を吹きつける", "市の": "しの", "上がりにしよう": "あがりにしよう", "今夜": "こんや", "上だ": "うえだ",
            "二階": "にかい", "三階半": "さんがいはん", "三階": "さんがい", "四階": "よんかい", "四時": "よじ", "八号室": "はちごうしつ", "その階": "そのかい",
-           "二〇二六年、十二月十八日、午前一時。": "にせんにじゅうろくねん、じゅうにがつじゅうはちにち。ごぜんいちじ。", "一戸": "いっこ", "明かりが、今": "明かりが、いま、", "開けろ": "あけろ", "検査員": "けんさいん", "許可図面": "きょかずめん", "午前一時": "ごぜんいちじ"},
-    "en": {"Ah-Tse": "Ah-Tseh", "77 Yongtai": "seventy-seven Yongtai"},
-    "ko": {"77호": "칠십칠 호", "「拆」 자를 뿌려야": "철거 표시를 뿌려야", "1977년": "천구백칠십칠년", "1976년": "천구백칠십육년", "2026년": "이천이십육년"},
+           "民国一一五年、十二月十八日、午前一時。": "みんこくひゃくじゅうごねん、じゅうにがつじゅうはちにち。ごぜんいちじ。",
+           "民国六十六年": "みんこくろくじゅうろくねん", "民国六十五年": "みんこくろくじゅうごねん", "一戸": "いっこ", "明かりが、今": "明かりが、いま、", "開けろ": "あけろ", "検査員": "けんさいん", "許可図面": "きょかずめん", "午前一時": "ごぜんいちじ"},
+    "en": {"Ah-Tse": "Ah-Tseh", "77 Yongtai": "seventy-seven Yongtai",
+           "Minguo 115": "Min-gwoh one hundred and fifteen", "Minguo 66": "Min-gwoh sixty-six", "Minguo 65": "Min-gwoh sixty-five"},
+    "ko": {"77호": "칠십칠 호", "「拆」 자를 뿌려야": "철거 표시를 뿌려야", "민국 66년": "민국 육십육년", "민국 65년": "민국 육십오년", "민국 115년 12월 18일": "민국 백십오년 십이월 십팔일"},
 }
 # a line with next to nothing but 漢字 in it is spoken with a Chinese voice's Chinese accent: these are
 # made from the speaker's own take of another line in that language
@@ -128,6 +130,8 @@ def clear(x, line, text, lang):
 
 def make(line, lang, voice, words, out):
     text = words[line["text"]].replace("\n", " ")
+    # the western year behind 民國 is a note for the eye: nobody says it
+    text = re.sub(r"（[〇一二三四五六七八九]{4}年）| ?\(\d{4}년?\)", "", text)
     for a, b in SAY[lang].items():
         text = text.replace(a, b)
     played = acting.directed(text, line["id"])
