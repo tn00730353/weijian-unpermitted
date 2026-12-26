@@ -1,0 +1,57 @@
+name: Site only
+
+# A change of the site's own pages goes out in a few minutes: the pages that are up now, with the
+# game as it stands in play/, get new words and pictures. The next build of the game brings its own.
+on:
+  push:
+    branches: [main]
+    paths: [web/home/**, tools/home.py, .github/workflows/site.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+
+jobs:
+  site:
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: old
+        run: |
+          set -e
+          # the newest pages that were handed in; they are kept for a day, after that a whole build is needed
+          A="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=github-pages&per_page=30" --jq '[.artifacts[]|select(.expired|not)|select(.workflow_run.head_branch=="main")][0].id // empty')"
+          if [ -z "$A" ]; then echo "::notice::No pages to start from: the next build of the game brings the new site."; exit 0; fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$A/zip" > "$RUNNER_TEMP/a.zip"
+          mkdir -p "$RUNNER_TEMP/a" build/web && unzip -q "$RUNNER_TEMP/a.zip" -d "$RUNNER_TEMP/a" && tar -xf "$RUNNER_TEMP/a/artifact.tar" -C build/web
+          # once the game has an address of its own these pages only show the way there
+          if [ ! -f build/web/play/parts.json ]; then echo "::notice::The site stands at its own address: the next build brings it."; exit 0; fi
+          rm -rf build/web/img build/web/font
+          # the sizes of the downloads, as the newest release has them
+          mkdir -p build/files
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.assets[]|select(.name|startswith("Weijian"))|"\(.size) \(.name)"' | while read -r n f; do truncate -s "$n" "build/files/$(basename "$f")"; done
+          pip install -q pillow
+          python3 tools/home.py build/web --url "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/" --repo "$GITHUB_REPOSITORY" --files build/files
+          touch build/web/.nojekyll
+          ls build/web build/web/img
+          echo "ok=1" >> "$GITHUB_OUTPUT"
+      - if: steps.old.outputs.ok
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+          retention-days: 1
+      - if: steps.old.outputs.ok
+        uses: actions/configure-pages@v5
+      - id: deploy
+        if: steps.old.outputs.ok
+        uses: actions/deploy-pages@v4

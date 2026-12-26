@@ -20,7 +20,7 @@ HOME = os.path.join(ROOT, "web", "home")
 BODY = {"zh": '"PingFang TC","Microsoft JhengHei","Noto Sans TC"', "ja": '"Hiragino Sans","Yu Gothic Medium","Noto Sans JP"',
         "en": 'system-ui,"Segoe UI",Roboto', "ko": '"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR"'}
 # parts of the papers of the game, without the lines that give the story away: file, what it is
-PAPERS = [("fan_ad", "清風牌電扇廣告"), ("builder_ad", "都更建案廣告"), ("quake_poster", "九二一說明會海報"), ("house_tax", "房屋稅繳款書"),
+PAPERS = [("fan_ad", "清風牌電扇廣告"), ("builder_ad", "都更建案廣告"), ("house_tax", "房屋稅繳款書"),
           ("piecework", "家庭代工單")]
 ROOMS = ["room1", "room2", "room3", "room4", "room5"]
 HEADS = ("lead", "h2", "h3", "h4", "h5", "d1", "d2", "d3", "d4", "a1", "a2", "web", "first")
