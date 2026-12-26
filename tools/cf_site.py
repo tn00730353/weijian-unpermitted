@@ -20,7 +20,7 @@ NAMES = ["weijian", "unpermitted", "weijian77", "weijian-unpermitted", "weijian-
 
 def call(path, method="GET", data=None):
     req = urllib.request.Request(API + path, method=method, data=json.dumps(data).encode() if data is not None else None,
-                                 headers={"Authorization": "Bearer " + os.environ["CLOUDFLARE_API_TOKEN"], "Content-Type": "application/json"})
+                                 headers={"Authorization": "Bearer " + os.environ["CLOUDFLARE_API_TOKEN"].strip(), "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             return json.load(r)
