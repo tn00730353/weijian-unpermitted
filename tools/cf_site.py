@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 
 API = os.environ.get("CLOUDFLARE_API", "https://api.cloudflare.com/client/v4")
-NAMES = ["weijian77", "unpermitted", "weijian-unpermitted", "weijian-horror"]      # weijian itself is somebody else's
+NAMES = ["unpermitted", "unpermitted-game", "play-unpermitted", "unpermitted77"]      # the English name
 
 
 def call(path, method="GET", data=None):
