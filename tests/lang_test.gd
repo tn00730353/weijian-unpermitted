@@ -189,5 +189,15 @@ func _initialize() -> void:
 					lost.append(l.id)
 		check(lost.is_empty(), "voices %s %s" % [c if c != "" else "original", ", ".join(lost)])
 	print("screen ", root.get_visible_rect().size)
+	check(Node.get_orphan_node_ids().is_empty(), "nothing is left lying outside the scene (%d; the game crashed when it closed)" % Node.get_orphan_node_ids().size())
+	# An endless tween has to be the thing's own that it moves. Otherwise it outlives it, and a release
+	# build (which lacks the editor's guard) never comes back from it: changing the language froze.
+	var stray: Array = []
+	for f in DirAccess.get_files_at("res://scripts"):
+		if f.ends_with(".gd"):
+			for line in FileAccess.get_file_as_string("res://scripts/" + f).split("\n"):
+				if "set_loops(" in line and not ".create_tween()" in line:
+					stray.append("%s: %s" % [f, line.strip_edges()])
+	check(stray.is_empty(), "endless tweens end with what they move %s" % str(stray))
 	print("FAILS: %d" % fails)
 	quit(1 if fails > 0 else 0)

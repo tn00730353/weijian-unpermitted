@@ -255,6 +255,7 @@ static func _hang_clothes(parent: Node3D, W: float, Z0: float, ZF: float, rail_y
 		_wire(parent, wire, apex + Vector3(0, -0.075, -sh), apex + Vector3(0, -0.075, sh))
 		if ResourceLoader.exists(path):
 			var g := (load(path) as PackedScene).instantiate() as Node3D
+			g.scene_file_path = ""      # (packed with the wardrobe: still a scene of its own, it came out twice)
 			# the garment's width (its X) across the wardrobe's depth, a little narrower to fit;
 			# pressed against its neighbours: thinner front to back
 			var fit := minf(0.95, depth / (0.5 if not trousers else 0.42))

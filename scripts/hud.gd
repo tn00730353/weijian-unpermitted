@@ -437,7 +437,9 @@ func _build_title() -> void:
 	by.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_offsets(by, Vector2(-300, -64), Vector2(600, 30))
 	_title_by = by
-	var tw := create_tween().set_loops()
+	# (the label's own, so it ends with it: an endless tween whose label is gone never leaves its
+	# loop in a release build, and choosing a language stopped the game for good)
+	var tw := go.create_tween().set_loops()
 	tw.tween_property(go, "modulate:a", 0.25, 0.9)
 	tw.tween_property(go, "modulate:a", 1.0, 0.9)
 
