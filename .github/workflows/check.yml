@@ -77,7 +77,7 @@ jobs:
           retention-days: 3
 
   mac:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 40
     env:
       # this virtual Mac's graphics core (Apple 5) has no atomic pictures, which the engine takes any
