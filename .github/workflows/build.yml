@@ -259,15 +259,15 @@ jobs:
           export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/weijian.keystore"
           export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$KEYSTORE_PASS"
           mkdir -p build
-          ~/godot/godot --headless --path . --export-release "Android" build/Weijian.apk
+          ~/godot/godot --headless --path . --export-release "Android" build/Weijian-offline.apk
           ls -la build
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$BT/apksigner" verify --verbose --print-certs build/Weijian.apk | grep -E "Verified|Signer #1 certificate SHA-256|Number of signers"
-          "$BT/aapt2" dump badging build/Weijian.apk | grep -E "^package|sdkVersion|native-code|application-icon-640" || true
+          "$BT/apksigner" verify --verbose --print-certs build/Weijian-offline.apk | grep -E "Verified|Signer #1 certificate SHA-256|Number of signers"
+          "$BT/aapt2" dump badging build/Weijian-offline.apk | grep -E "^package|sdkVersion|native-code|application-icon-640" || true
           # the light app: only the shell; it downloads the packs below inside the app
-          ~/godot/godot --headless --path . --export-release "AndroidShell" build/Weijian-mini.apk
-          "$BT/apksigner" verify --verbose build/Weijian-mini.apk | grep -E "Verified|Number of signers"
-          "$BT/aapt2" dump badging build/Weijian-mini.apk | grep -E "^package|sdkVersion|native-code|uses-permission" || true
+          ~/godot/godot --headless --path . --export-release "AndroidShell" build/Weijian.apk
+          "$BT/apksigner" verify --verbose build/Weijian.apk | grep -E "Verified|Number of signers"
+          "$BT/aapt2" dump badging build/Weijian.apk | grep -E "^package|sdkVersion|native-code|uses-permission" || true
 
       - name: Cut the game into packs for the light app
         run: |
@@ -356,7 +356,7 @@ jobs:
               -f content="$(base64 -w0 web/downloads.md)" $([ -n "$OLD" ] && echo "-f sha=$OLD") > /dev/null
           fi
           TAG="build-${GITHUB_RUN_NUMBER}"
-          ASSETS="build/Weijian.apk build/Weijian-mini.apk build/Weijian-macOS.zip build/Weijian-Windows.zip"
+          ASSETS="build/Weijian-offline.apk build/Weijian.apk build/Weijian-macOS.zip build/Weijian-Windows.zip"
           [ -f build/shots.zip ] && ASSETS="$ASSETS build/shots.zip"
           cp tv-credits.txt build/tv-credits.txt && ASSETS="$ASSETS build/tv-credits.txt"
           [ -f audio/real/credits.txt ] && cp audio/real/credits.txt build/sound-credits.txt && ASSETS="$ASSETS build/sound-credits.txt"
@@ -364,7 +364,7 @@ jobs:
           ASSETS="$ASSETS $(ls "$RUNNER_TEMP"/packs/pack-*.pck | tr '\n' ' ') $RUNNER_TEMP/packs/packs.json"
           gh release create "$TAG" $ASSETS \
             --title "違建 第 ${GITHUB_RUN_NUMBER} 版" \
-            --notes "自動打包：Android APK（Weijian.apk 完整版；Weijian-mini.apk 輕裝版，裝好後在 App 裡下載內容，pack-*.pck 是它要用的檔案，不必自己下載）、Windows 版（Weijian-Windows.zip，整個解壓縮後打開 Weijian.exe）和 Mac 版（Apple Silicon 與 Intel）。介面有繁體中文、日本語、English、한국어；旁白、主任、無線電另有日、英、韓語配音（Fish Audio 公開庫的聲音）。主任、旁白、無線電的華語語音由 Fish Audio 公開庫的台灣腔聲音念出，並用 Paraformer 語音辨識挑出最清楚的一次；台語台詞由 Fish Audio 跟著 MMS Min Nan（Meta，CC BY-NC 4.0，非商業）的台語示範音念出；場景材質與家具模型來自 Poly Haven（CC0）；手部模型來自 WebXR Input Profiles（MIT）；人物模型來自 Microsoft Rocketbox 角色庫（MIT）和 MakeHuman（CC0）；電視畫面是 Flickr 上的真實照片（CC BY 2.0，臉部已打馬賽克），作者見 tv-credits.txt；真實錄音音效來自 Kenney（CC0）與維基共享資源，作者與授權見 sound-credits.txt。安裝方式見官網。" \
+            --notes "Android：Weijian.apk 裝好後在遊戲裡下載內容，Weijian-offline.apk 內容全部包在裡面。pack-*.pck 是遊戲自己會抓的檔案，不用下載。另有 Windows 版（Weijian-Windows.zip，整個解壓縮後打開 Weijian.exe）和 Mac 版（Apple Silicon 與 Intel）。介面有繁體中文、日本語、English、한국어；旁白、主任、無線電另有日、英、韓語配音（Fish Audio 公開庫的聲音）。主任、旁白、無線電的華語語音由 Fish Audio 公開庫的台灣腔聲音念出，並用 Paraformer 語音辨識挑出最清楚的一次；台語台詞由 Fish Audio 跟著 MMS Min Nan（Meta，CC BY-NC 4.0，非商業）的台語示範音念出；場景材質與家具模型來自 Poly Haven（CC0）；手部模型來自 WebXR Input Profiles（MIT）；人物模型來自 Microsoft Rocketbox 角色庫（MIT）和 MakeHuman（CC0）；電視畫面是 Flickr 上的真實照片（CC BY 2.0，臉部已打馬賽克），作者見 tv-credits.txt；真實錄音音效來自 Kenney（CC0）與維基共享資源，作者與授權見 sound-credits.txt。安裝方式見官網。" \
             --draft $([ "$OUT_REPO" = "$GITHUB_REPOSITORY" ] && echo "--target $GITHUB_SHA")
 
       # --- the same game in a browser: lighter textures, then the Web export, cut into parts ---

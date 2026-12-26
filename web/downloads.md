@@ -10,12 +10,12 @@
 
 | 檔案 | 說明 |
 | --- | --- |
-| `Weijian-mini.apk` | Android 輕裝版，約 26 MB。裝好後在 App 裡選語言和畫質，再下載內容 |
-| `Weijian.apk` | Android 完整版，約 2 GB |
+| `Weijian.apk` | Android，約 26 MB。裝好後在遊戲裡選語言和畫質，再下載內容 |
+| `Weijian-offline.apk` | Android 離線安裝，約 2 GB。內容全部包在裡面 |
 | `Weijian-Windows.zip` | Windows 10、11（64 位元）。整個解壓縮後打開 `Weijian.exe` |
 | `Weijian-macOS.zip` | Mac（Apple 晶片與 Intel） |
 
-`pack-*.pck` 和 `packs.json` 是輕裝版自己會抓的檔案，不必下載。
+`pack-*.pck` 和 `packs.json` 是 Android 版自己會抓的檔案，不用下載。
 
 介面有繁體中文、日本語、English、한국어。含恐怖畫面、突發聲響和閃光，請斟酌。
 

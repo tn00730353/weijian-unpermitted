@@ -12,10 +12,10 @@
 
 | 檔案 | 說明 |
 | --- | --- |
-| [Weijian-mini.apk](../../releases/latest/download/Weijian-mini.apk) | Android 輕裝版，約 26 MB。裝好後在 App 裡選語言和畫質，再下載內容 |
-| [Weijian.apk](../../releases/latest/download/Weijian.apk) | Android 完整版，約 2 GB。需要 64 位元（arm64）手機，支援 Vulkan |
-| [Weijian-Windows.zip](../../releases/latest/download/Weijian-Windows.zip) | Windows 10、11（64 位元）。整個解壓縮後打開 `Weijian.exe` |
-| [Weijian-macOS.zip](../../releases/latest/download/Weijian-macOS.zip) | macOS 11 以上，Apple 晶片和 Intel 都可以 |
+| [Weijian.apk](../../releases/latest) | Android，約 26 MB。裝好後在遊戲裡選語言和畫質，再下載內容。需要 64 位元（arm64）手機，支援 Vulkan |
+| [Weijian-offline.apk](../../releases/latest) | Android 離線安裝，約 2 GB。內容全部包在裡面，裝好不用再下載 |
+| [Weijian-Windows.zip](../../releases/latest) | Windows 10、11（64 位元）。整個解壓縮後打開 `Weijian.exe` |
+| [Weijian-macOS.zip](../../releases/latest) | macOS 11 以上，Apple 晶片和 Intel 都可以 |
 
 手機上有舊版的話，先移除再裝。第一次打開時系統會先跟你確認，做法寫在官網最下面。
 

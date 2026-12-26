@@ -75,6 +75,11 @@ def main():
     o = a.parse_args()
     if o.font:
         return fonts(o.font)
+    # the app that downloads the game inside, and the one with everything in it (the builds up to 64
+    # called them otherwise, and the site can go out before the next build)
+    small, whole = "Weijian.apk", "Weijian-offline.apk"
+    if o.files and os.path.exists(os.path.join(o.files, "Weijian-mini.apk")):
+        small, whole = "Weijian-mini.apk", "Weijian.apk"
     all_ = words()
     page = open(os.path.join(HOME, "index.html"), encoding="utf-8").read()
     web = 0
@@ -101,7 +106,7 @@ def main():
                               % ((up, p, up, p, alt) + picture(p + "_s.webp")) for p, alt in PAPERS),
             "rooms": "".join('<img src="%simg/%s.webp" alt="%s" loading="lazy">' % (up, r, t["r%d" % (i + 1)]) for i, r in enumerate(ROOMS)),
             "dl": "https://github.com/%s/releases/latest/download/" % o.repo,
-            "s_mini": size(o.files, "Weijian-mini.apk", "26 MB"), "s_apk": size(o.files, "Weijian.apk", "2.0 GB"),
+            "f_small": small, "f_whole": whole, "s_mini": size(o.files, small, "26 MB"), "s_apk": size(o.files, whole, "2.0 GB"),
             "s_win": size(o.files, "Weijian-Windows.zip", "1.5 GB"), "s_mac": size(o.files, "Weijian-macOS.zip", "1.4 GB"),
             "s_web": "%d MB" % round(web) if web else "200 MB",
             "get_os": json.dumps({n: all_[k]["get_" + n] for n in ("android", "windows", "mac")}, ensure_ascii=False),

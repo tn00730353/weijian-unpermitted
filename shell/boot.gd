@@ -1,5 +1,5 @@
 extends Control
-## The first page of the small app (違建 輕裝版): choose the language and how much to fetch, watch
+## The first page of the small app (違建, which downloads the game inside): choose the language and how much to fetch, watch
 ## it come down, then the game starts. On later starts it only looks for a newer version.
 ## It must not load anything of the game: what is loaded before the packs are open would stay
 ## the app's own copy. So its words and fonts are its own (shell/boot_*.ttf, tools/make_font.py).
@@ -13,9 +13,9 @@ const CFG := "user://settings.cfg"
 
 const T := {
 	"look": ["檢查內容……", "内容を確認しています……", "Checking for content...", "내용을 확인하는 중……"],
-	"hello": ["App 裡只有外殼，遊戲內容現在下載。只要下載一次，之後離線也能玩。", "このアプリは外側だけです。ゲームの中身をこれからダウンロードします。一度だけで、あとはオフラインでも遊べます。", "This app is only the shell. The game itself is downloaded now, once; after that you can play offline.", "이 앱에는 껍데기만 들어 있습니다. 지금 게임 내용을 내려받습니다. 한 번만 받으면 오프라인에서도 할 수 있습니다."],
+	"hello": ["遊戲內容要先下載，只要一次，之後離線也能玩。", "先にゲームの内容をダウンロードします。一度だけで、あとはオフラインでも遊べます。", "The game has to be downloaded first, only once. After that you can play offline.", "먼저 게임 내용을 내려받습니다. 한 번만 받으면 오프라인에서도 할 수 있습니다."],
 	"full": ["完整畫質（建議）", "最高画質（おすすめ）", "Full quality (recommended)", "최고 화질 (추천)"],
-	"full2": ["4K 材質和精細模型，和完整版 App 一樣", "4K の質感と精細なモデル。完全版アプリと同じ", "4K textures and detailed models, the same as the complete app", "4K 질감과 정밀한 모델. 완전판 앱과 같음"],
+	"full2": ["4K 材質和精細模型", "4K の質感と精細なモデル", "4K textures and detailed models", "4K 질감과 정밀한 모델"],
 	"base": ["先玩基本版", "まず基本版で遊ぶ", "Start with the basic version", "기본판으로 먼저 하기"],
 	"base2": ["故事一樣完整，材質較簡單。之後可以在設定裡補", "物語は同じ。質感は簡素。あとから設定で追加できます", "The whole story with simpler textures. Add the rest later in the settings", "이야기는 똑같고 질감은 간소함. 나중에 설정에서 추가 가능"],
 	"voice": ["配音語言（可不選，原音一定有）", "吹き替え（任意。オリジナル音声は必ず入ります）", "Dubbed voices (optional; the original is always included)", "더빙 (선택 사항, 원음은 항상 포함)"],
