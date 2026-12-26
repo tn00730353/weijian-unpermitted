@@ -1,16 +1,16 @@
 # 違建 UNPERMITTED
 
-高雄市苓雅區，一棟會自己長出房間的老公寓。你是違建稽查員，今晚要一層一層量，找出圖上沒有的牆。
+第一人稱台灣民俗恐怖遊戲。高雄苓雅，永泰街七十七號明天一早就要拆，你是市府的違建稽查員，今晚要把每一層量完。
 
-第一人稱台灣民俗恐怖遊戲。遊戲製作　Dylan Liao
+遊戲製作　Dylan Liao
 
 ## 下載
 
 到 [最新版](../../releases/latest)：
 
-| 檔案 | 給誰 |
+| 檔案 | 說明 |
 | --- | --- |
-| `Weijian-mini.apk` | Android 輕裝版，約 26 MB。裝好後在 App 裡選語言和畫質再下載 |
+| `Weijian-mini.apk` | Android 輕裝版，約 26 MB。裝好後在 App 裡選語言和畫質，再下載內容 |
 | `Weijian.apk` | Android 完整版，約 2 GB |
 | `Weijian-Windows.zip` | Windows 10、11（64 位元）。整個解壓縮後打開 `Weijian.exe` |
 | `Weijian-macOS.zip` | Mac（Apple 晶片與 Intel） |

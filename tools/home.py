@@ -19,12 +19,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOME = os.path.join(ROOT, "web", "home")
 BODY = {"zh": '"PingFang TC","Microsoft JhengHei","Noto Sans TC"', "ja": '"Hiragino Sans","Yu Gothic Medium","Noto Sans JP"',
         "en": 'system-ui,"Segoe UI",Roboto', "ko": '"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR"'}
-# papers of the game: file, what it is (the picture's description)
-PAPERS = [("news65", "南方晚報，民國六十五年"), ("calendar_2", "永泰米行的日曆"), ("contact_book", "國小聯絡簿"), ("fan_ad", "清風牌電扇廣告"),
-          ("mahjong", "麻將帳單"), ("typhoon", "颱風號外"), ("house_tax", "房屋稅繳款書"), ("piecework", "家庭代工單"),
-          ("quake_poster", "九二一說明會海報"), ("builder_ad", "都更建案廣告"), ("doorman", "代客找門的名片")]
+# parts of the papers of the game, without the lines that give the story away: file, what it is
+PAPERS = [("fan_ad", "清風牌電扇廣告"), ("builder_ad", "都更建案廣告"), ("quake_poster", "九二一說明會海報"), ("house_tax", "房屋稅繳款書"),
+          ("piecework", "家庭代工單")]
 ROOMS = ["room1", "room2", "room3", "room4", "room5"]
-HEADS = ("lead", "h2", "h3", "p35", "h4", "h5", "d1", "d2", "d3", "d4", "a1", "a2", "web", "first")
+HEADS = ("lead", "h2", "h3", "h4", "h5", "d1", "d2", "d3", "d4", "a1", "a2", "web", "first")
 PLAN_M, REAL_M = 5.88, 4.28      # the living room of 3F-1: 12 to 600 cm on the plan, the false wall at 440
 
 
@@ -38,7 +37,7 @@ def fonts(src):
     from fontTools.varLib.instancer import instantiateVariableFont
     for k, face in (("zh", "TC"), ("ja", "JP"), ("en", "TC"), ("ko", "KR")):
         t = words()[k]
-        text = "".join(t[h] for h in HEADS) + "2345F.WindowsMac「」拆"
+        text = "".join(t[h] for h in HEADS) + "WindowsMac"
         f = instantiateVariableFont(TTFont(os.path.join(src, "NotoSerif%s.ttf" % face)), {"wght": 900})
         o = subset.Options()
         o.flavor = "woff2"

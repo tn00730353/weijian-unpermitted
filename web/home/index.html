@@ -25,14 +25,13 @@ html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--night);color:var(--bone);font:17px/1.8 {{@body_font}},sans-serif;overflow-x:clip}
 h1,h2,p,figure,dl,dd,ol{margin:0;padding:0}
 h2{font:900 clamp(30px,4.4vw,54px)/1.28 Head,serif;text-wrap:balance;word-break:{{@break}}}
-img{display:block;max-width:100%}
+img{display:block;max-width:100%;height:auto}
 [hidden]{display:none!important}
 a{color:inherit}
 :focus-visible{outline:3px solid var(--bone);outline-offset:3px}
 .b{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:8px 26px;font-weight:700;text-decoration:none;text-align:center;line-height:1.35;border:2px solid var(--red);background:var(--red);color:#fff}
 .b.o{background:none;border-color:currentColor;color:inherit}
 @media(hover:hover){.b:hover{background:#a92314;border-color:#a92314;color:#fff}}
-.n{font:900 clamp(84px,15vw,210px)/.8 Head,serif;color:var(--red);user-select:none}
 
 header{position:absolute;z-index:2;inset:0 0 auto;display:flex;flex-wrap:wrap;gap:4px 26px;align-items:center;padding:14px var(--side)}
 header a{display:inline-flex;align-items:center;min-height:44px;text-decoration:none;font-size:15px;text-shadow:0 0 8px #000}
@@ -45,26 +44,17 @@ header .l [aria-current]{color:#ff9a86}
 #top::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#0b0a0ad0 0,#0b0a0a70 34%,#0b0a0a00 60%),linear-gradient(0deg,#0b0a0a 0,#0b0a0a00 26%)}
 #top>div{padding:110px var(--side) clamp(40px,8vh,90px);width:100%}
 #top h1 img{width:min(430px,78vw);height:auto}
-#top .lead{margin:26px 0 28px;font-size:clamp(18px,1.6vw,22px);line-height:1.75}
+#top .lead{text-wrap:pretty;margin:26px 0 28px;font-size:clamp(18px,1.6vw,22px);line-height:1.75}
 .go{display:flex;flex-wrap:wrap;gap:12px}
 #top small{display:block;margin-top:16px;font-size:14px;opacity:.85}
 
-#f2{background:var(--wall);display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:clamp(28px,4vw,70px);align-items:end;padding:clamp(56px,8vw,120px) 0 clamp(56px,8vw,120px) var(--side)}
-#f2 h2{margin:34px 0 18px}
+#f2{background:var(--wall);display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:clamp(28px,4vw,70px);align-items:center;padding:clamp(56px,8vw,120px) 0 clamp(56px,8vw,120px) var(--side)}
+#f2 h2{margin:0 0 18px}
 #f2 p+p{margin-top:12px}
-.cut{position:relative;aspect-ratio:16/9;overflow:hidden;background:#000;touch-action:pan-y}
-.cut img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.cut .a{clip-path:inset(0 calc(100% - var(--x)) 0 0)}
-.cut i{position:absolute;top:0;bottom:0;left:var(--x);width:4px;margin-left:-2px;background:var(--red);pointer-events:none}
-.cut i::after{content:"";position:absolute;top:50%;left:50%;width:46px;height:46px;transform:translate(-50%,-50%) rotate(45deg);background:var(--red)}
-.cut span{position:absolute;bottom:12px;padding:2px 12px;background:#0b0a0acc;font-size:14px;pointer-events:none}
-.cut span:nth-of-type(1){left:12px}.cut span:nth-of-type(2){right:12px}
-.cut input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
-.cut:focus-within{outline:3px solid var(--bone);outline-offset:3px}
 figcaption{margin-top:12px;font-size:15px;padding-right:var(--side)}
 
 #f3{background:#1d120c;padding:clamp(56px,8vw,120px) 0}
-#f3 .t{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px clamp(24px,5vw,80px);align-items:end;padding:0 var(--side)}
+#f3 .t{padding:0 var(--side)}
 #f3 .t p{max-width:36em;margin-top:14px}
 #f3 ul{list-style:none;margin:clamp(30px,4vw,56px) 0 0;padding:14px var(--side) 34px;display:flex;gap:clamp(14px,1.8vw,28px);overflow-x:auto;scroll-snap-type:x proximity;scrollbar-color:#7a5b43 transparent}
 #f3 li{flex:none;scroll-snap-align:center}
@@ -75,15 +65,7 @@ dialog::backdrop{background:none}
 dialog img{margin:auto;width:min(860px,100vw);height:auto}
 dialog button{position:fixed;top:10px;right:10px;min-width:52px;min-height:52px;border:0;background:var(--red);color:#fff;font:700 26px/1 sans-serif;cursor:pointer}
 
-#f35{position:relative;min-height:78svh;display:grid;align-items:center;overflow:hidden;isolation:isolate;padding:60px calc(var(--side) + 6vw)}
-#f35 img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}
-#f35 p{font:900 clamp(26px,4vw,50px)/1.6 Head,serif;text-shadow:0 0 18px #000,0 0 6px #000,0 0 3px #000}
-@media(max-width:1200px){#f35{align-items:start;padding-inline:var(--side)}}
-@media(max-width:700px){#f35 img{object-position:58% 50%}}
-
 #f4{background:#8fb5a0;color:#10201a;padding:clamp(56px,8vw,120px) var(--side)}
-#f4 .n{color:#b3261a}
-#f4 .t{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px clamp(24px,5vw,80px);align-items:end}
 #f4 .t p{max-width:38em;margin-top:14px}
 #f4 .g{margin:clamp(30px,4vw,56px) calc(-1*var(--side)) 0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
 #f4 .g img{width:100%;height:100%;object-fit:cover;aspect-ratio:16/9;grid-column:span 2}
@@ -116,10 +98,7 @@ footer b{color:#ff8a74}
  #top::after{background:linear-gradient(0deg,#0b0a0a 0,#0b0a0ae0 34%,#0b0a0a00 78%)}
  #f2{grid-template-columns:minmax(0,1fr);padding-right:0}
  #f2>div{padding-right:var(--side)}
- .cut{margin-left:calc(-1*var(--side))}
- #f3 .t,#f4 .t{grid-template-columns:minmax(0,1fr)}
- #f3 .n,#f4 .n{margin-bottom:22px}
- #f3 li img{height:auto;width:min(66vw,330px);max-height:none}
+ #f3 li img{height:auto;width:min(78vw,400px);max-height:none}
  #f3 ul{align-items:center}
  #f4 .g{grid-template-columns:repeat(2,minmax(0,1fr))}
  #f4 .g img,#f4 .g img:nth-child(-n+2){grid-column:span 1}
@@ -147,7 +126,7 @@ footer b{color:#ff8a74}
 <body>
 <header>
  <nav style="display:flex;flex-wrap:wrap;gap:0 24px" id="nav">
-  <a href="#f2">{{nav2}}</a><a href="#f3">{{nav3}}</a><a href="#f35" id="n35" hidden>{{nav35}}</a><a href="#f4">{{nav4}}</a><a href="#get">{{nav5}}</a>
+  <a href="#f2">{{nav2}}</a><a href="#f3">{{nav3}}</a><a href="#f4">{{nav4}}</a><a href="#get">{{nav5}}</a>
  </nav>
  <nav class="l" aria-label="Language">{{@langs}}</nav>
 </header>
@@ -163,22 +142,20 @@ footer b{color:#ff8a74}
 </section>
 
 <section id="f2">
- <div><div class="n" aria-hidden="true">2F</div><h2>{{h2}}</h2><p>{{p2a}}</p><p>{{p2b}}</p></div>
+ <div><h2>{{h2}}</h2><p>{{p2a}}</p><p>{{p2b}}</p></div>
  <figure>
-  <div class="cut" style="--x:58%"><img src="{{@up}}img/wall_down.webp" alt="{{after}}" loading="lazy"><img class="a" src="{{@up}}img/wall.webp" alt="{{before}}" loading="lazy"><i></i><span>{{before}}</span><span>{{after}}</span><input id="cut" type="range" min="0" max="100" step="0.5" value="58" aria-label="{{compare}}"></div>
+  <img src="{{@up}}img/measure.webp" alt="{{measure}}" width="1600" height="900" loading="lazy">
   <figcaption>{{cap2}}</figcaption>
  </figure>
 </section>
 
 <section id="f3">
- <div class="t"><div class="n" aria-hidden="true">3F</div><div><h2>{{h3}}</h2><p>{{p3}}</p></div></div>
+ <div class="t"><h2>{{h3}}</h2><p>{{p3}}</p></div>
  <ul>{{@papers}}</ul>
 </section>
 
-<section id="f35"><img src="{{@up}}img/f35.webp" alt="" loading="lazy"><p>{{p35}}</p></section>
-
 <section id="f4">
- <div class="t"><div class="n" aria-hidden="true">4F</div><div><h2>{{h4}}</h2><p>{{p4}}</p></div></div>
+ <div class="t"><h2>{{h4}}</h2><p>{{p4}}</p></div>
  <div class="g">{{@rooms}}</div>
  <dl><div><dt>{{d1}}</dt><dd>{{d1t}}</dd></div><div><dt>{{d2}}</dt><dd>{{d2t}}</dd></div><div><dt>{{d3}}</dt><dd>{{d3t}}</dd></div><div><dt>{{d4}}</dt><dd>{{d4t}}</dd></div></dl>
 </section>
@@ -205,8 +182,6 @@ footer b{color:#ff8a74}
 <script>
 {
   const $ = (s) => document.querySelector(s), all = (s) => document.querySelectorAll(s);
-  const cut = $("#cut"), box = $(".cut");
-  cut.addEventListener("input", () => box.style.setProperty("--x", cut.value + "%"));
 
   const big = $("#big"), pic = big.querySelector("img");
   all("#f3 button").forEach((b) => b.addEventListener("click", () => {
@@ -225,9 +200,6 @@ footer b{color:#ff8a74}
     if (!ios) $("#dl").textContent = {{@get_os}}[os];
     else $("#dl").hidden = true;
   }
-
-  // the floor that is not on the list: it is there once you have been through it
-  new IntersectionObserver((e, me) => { if (e.some((x) => x.isIntersecting)) { $("#n35").hidden = false; me.disconnect(); } }, { threshold: .4 }).observe($("#f35"));
 }
 </script>
 </body>

@@ -401,7 +401,7 @@ func _build_title() -> void:
 	var seal := FolkUI.Seal.new("違建查報", 66, -0.12)     # zh only
 	seal.position = Vector2(452, 34)
 	logo.add_child(seal)
-	var story := _label(L.t("一棟會自己長出房間的老公寓"), 24, Color(0.9, 0.88, 0.82), box)
+	var story := _label(L.t("高雄苓雅　永泰街七十七號"), 24, Color(0.9, 0.88, 0.82), box)
 	story.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var ctl := ""
@@ -927,7 +927,7 @@ func _tut_text(i: int) -> String:
 	var k := func(keys: String, btn: String) -> String: return L.t("「%s」") % L.t(btn) if touch_ui else L.t(keys)
 	match i:
 		0:
-			return L.t("怎麼玩 1/6\n你是市府的違建稽查員。這棟樓的住戶早就遷走，可是房間還在自己長出來。\n先爬樓梯上到二樓。")
+			return L.t("怎麼玩 1/6\n你是市府的違建稽查員。明天一早要拆樓，今晚要把每一層量完。\n先爬樓梯上到二樓。")
 		1:
 			return L.t("怎麼玩 2/6\n打開建照圖（%s）。圖上畫的是合法的牆，圖上沒有的就是違建。") % k.call("Tab", "建照圖")
 		2:
@@ -935,9 +935,9 @@ func _tut_text(i: int) -> String:
 		3:
 			return L.t("怎麼玩 4/6\n走到那面多出來的牆前面，噴上「拆」（%s）。") % k.call("左鍵或 Q", "噴漆")
 		4:
-			return L.t("怎麼玩 5/6\n牆一拆，這棟樓就開始不對勁。沒有東西會追你，但東西會在你轉身時移動。\n地上的紅包不要撿。拆出來的神桌可以擲筊問神（%s）。") % k.call("E", "互動")
+			return L.t("怎麼玩 5/6\n看到神桌可以擲筊問神（%s）。\n地上的紅包不要撿。") % k.call("E", "互動")
 		5:
-			return L.t("怎麼玩 6/6\n一層清完，往上的鐵門就會打開。一路清到頂樓，那裡還有一間建照圖上沒有的房間。")
+			return L.t("怎麼玩 6/6\n一層的違建都拆完，往上的鐵門就會打開。最後要到頂樓。")
 	return ""
 
 func _update_tutorial(dt: float) -> void:

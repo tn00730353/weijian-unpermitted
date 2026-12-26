@@ -71,9 +71,9 @@ def main(web, site, url):
         f.write("/*\n  ! Access-Control-Allow-Origin\n" + "".join("  %s: %s\n" % kv for kv in HEAD.items()))
     open(os.path.join(site, "robots.txt"), "w").write("User-agent: *\nDisallow: /play/g/\nDisallow: /play/lite/\nAllow: /\nSitemap: %ssitemap.xml\n" % url)
     open(os.path.join(site, "404.html"), "w", encoding="utf-8").write(
-        '<!DOCTYPE html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>這一層不在建照上</title>'
+        '<!DOCTYPE html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>找不到這個頁面</title>'
         '<body style="margin:0;height:100vh;display:grid;place-content:center;text-align:center;background:#050505;color:#c8bea8;font:20px sans-serif">'
-        '<p style="font-size:34px;color:#c42a1c;margin:0 0 12px">這一層不在建照上</p><a href="/" style="color:inherit">回一樓</a></body></html>\n')
+        '<p style="font-size:34px;color:#c42a1c;margin:0 0 12px">找不到這個頁面</p><a href="/" style="color:inherit">回首頁</a></body></html>\n')
     big = [(n, os.path.getsize(os.path.join(r, n))) for r, _, fs in os.walk(site) for n in fs if os.path.getsize(os.path.join(r, n)) > 25 * 1024 * 1024]
     assert not big, "Cloudflare Pages takes no file over 25 MiB: %s" % big
     n = sum(len(fs) for _, _, fs in os.walk(site))
