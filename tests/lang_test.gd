@@ -188,6 +188,12 @@ func _initialize() -> void:
 				if c != "" and not f.begins_with("res://voice_%s/" % c):
 					lost.append(l.id)
 		check(lost.is_empty(), "voices %s %s" % [c if c != "" else "original", ", ".join(lost)])
+	# the year is the same in the ear and in the subtitle
+	L.use("zh")
+	L.voice = "ja"
+	check(L.said("n_intro1", "民國一一五年，十二月") == "二〇二六年，十二月" and L.said("r_wire", "民國六十五年") == "一九七六年" and L.said("n_intro2", "民國六十年") == "一九七一年", "a dub's year stands in the subtitle: %s" % L.said("n_intro1", "民國一一五年"))
+	L.voice = ""
+	check(L.said("n_intro1", "民國一一五年") == "民國一一五年", "the original keeps 民國")
 	print("screen ", root.get_visible_rect().size)
 	check(Node.get_orphan_node_ids().is_empty(), "nothing is left lying outside the scene (%d; the game crashed when it closed)" % Node.get_orphan_node_ids().size())
 	# An endless tween has to be the thing's own that it moves. Otherwise it outlives it, and a release

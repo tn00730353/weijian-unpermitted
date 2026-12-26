@@ -163,6 +163,7 @@ var leaving := false            # the player tapped the ending card: back to the
 var _ne_out := false
 var _ne_flipped := false
 var _ne_t := 0.0
+var _ne_still := 0.0        # how long you have stood by one of those numbers
 var _shake := 0.0
 
 func _player() -> Node3D:
@@ -2244,12 +2245,19 @@ func _update_endings(p: Node3D, dt: float) -> void:
 				(numbers[k] as Label3D).text = "2F"
 			_ne_t = 0.0
 	elif ending == "NE" and not _ne_out:
-		# you do get to walk all the way down; the card comes when you're at the bottom
+		# you walk down past one 2F after another. The card comes at the real one, or wherever you stop
+		# to look at a number that says it is; nobody has to find out that it wants the ground floor
 		_ne_t += dt
-		if p.global_position.y < building.FH * 0.01 * 0.5 or _ne_t > 90.0:
+		var y: float = p.global_position.y * 100.0
+		var by_number := false
+		for k in range(1, building.floors):
+			var at: Vector3 = (numbers[k] as Label3D).global_position
+			by_number = by_number or absf(y - k * building.FH) < 40.0 and Vector2(at.x - p.global_position.x, at.z - p.global_position.z).length() < 4.0
+		_ne_still = _ne_still + dt if by_number and Vector2(p.velocity.x, p.velocity.z).length() < 0.4 else 0.0
+		if y < building.FH + 20.0 or _ne_still > 2.0 or _ne_t > 40.0:
 			_ne_out = true
-			get_tree().create_timer(1.5).timeout.connect(func():
-				_card("普通結局", "《拆除完畢》", "稽查完畢。\n下樓的時候，每一層樓梯間的牆上，寫的都是「2F」。", 2.5))
+			get_tree().create_timer(0.4).timeout.connect(func():
+				_card("普通結局", "《拆除完畢》", "稽查完畢。\n下樓的時候，每一層樓梯間的牆上，寫的都是「2F」。", 1.4))
 
 ## TE 《結案》: the mirror on the roof, sprayed.
 func _truth() -> void:

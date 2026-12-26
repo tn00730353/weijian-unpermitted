@@ -231,8 +231,9 @@ func _route_ne() -> void:
 	check(e.numbers[b.floors - 1].text == "2F", "round the corner, the wall says 2F again")
 	await secs(3.0)
 	check(e._end_box.modulate.a < 0.1, "no card yet: you get to walk down first")
-	stand(b.landing(0), b.landing(0) + Vector3(0, 1.5, -1))
-	await wait_title("《拆除完畢》", 30.0)
+	# stopping at any landing whose wall says 2F is enough: no waiting about for the card
+	stand(b.landing(2), b.landing(2) + Vector3(0, 1.5, -1))
+	await wait_title("《拆除完畢》", 9.0)
 
 func _route_be1() -> void:
 	var s = b.scares

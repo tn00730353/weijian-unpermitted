@@ -130,5 +130,28 @@ static func voice_file(id: String) -> String:
 			return q
 	return ""
 
+## A spoken line's subtitle. The dubs say the year the western way (二〇二六年), so beside one of them
+## the Chinese subtitle says it so too, not 民國一一五年 while the voice says something else.
+const DIGITS := "〇一二三四五六七八九"
+
+static func said(id: String, s: String) -> String:
+	if code != "zh" or voice == "" or not voice_file(id).begins_with("res://voice_%s/" % voice):
+		return s
+	var m := RegEx.create_from_string("民國([〇一二三四五六七八九十]+)年").search(s)
+	if m == null:
+		return s
+	var w := m.get_string(1)
+	var n := 0
+	if "十" in w:
+		n = maxi(1, DIGITS.find(w.get_slice("十", 0)) if not w.begins_with("十") else 1) * 10
+		n += maxi(0, DIGITS.find(w.get_slice("十", 1))) if not w.ends_with("十") else 0
+	else:
+		for ch in w:
+			n = n * 10 + DIGITS.find(ch)
+	var y := ""
+	for ch in str(n + 1911):
+		y += DIGITS[int(ch)]
+	return s.replace(m.get_string(0), y + "年")
+
 static func has_voice(c: String) -> bool:
 	return c == "" or ResourceLoader.exists("res://voice_%s/n_intro1.ogg" % c)

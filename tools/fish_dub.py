@@ -32,10 +32,13 @@ SAY = {
     "ja": {"阿測": "アーツォ", "永泰街七十七号": "えいたいがい七十七号", "余分な壁には全部「拆」と吹きつけろ": "余分な壁には、全部、印を吹きつけろ",
            "「拆」の字を吹きつける": "取り壊しの印を吹きつける", "市の": "しの", "上がりにしよう": "あがりにしよう", "今夜": "こんや", "上だ": "うえだ",
            "二階": "にかい", "三階半": "さんがいはん", "三階": "さんがい", "四階": "よんかい", "四時": "よじ", "八号室": "はちごうしつ", "その階": "そのかい",
-           "二〇二六年、十二月十八日、午前一時。": "にせんにじゅうろくねん、じゅうにがつ、じゅうはちにち。ごぜん、いちじ。", "一戸": "いっこ", "明かりが、今": "明かりが、いま、", "開けろ": "あけろ", "検査員": "けんさいん", "許可図面": "きょかずめん", "午前一時": "ごぜんいちじ"},
+           "二〇二六年、十二月十八日、午前一時。": "にせんにじゅうろくねん、じゅうにがつじゅうはちにち。ごぜんいちじ。", "一戸": "いっこ", "明かりが、今": "明かりが、いま、", "開けろ": "あけろ", "検査員": "けんさいん", "許可図面": "きょかずめん", "午前一時": "ごぜんいちじ"},
     "en": {"Ah-Tse": "Ah-Tseh", "77 Yongtai": "seventy-seven Yongtai"},
     "ko": {"77호": "칠십칠 호", "「拆」 자를 뿌려야": "철거 표시를 뿌려야", "1977년": "천구백칠십칠년", "1976년": "천구백칠십육년", "2026년": "이천이십육년"},
 }
+# a line with next to nothing but 漢字 in it is spoken with a Chinese voice's Chinese accent: these are
+# made from the speaker's own take of another line in that language
+LIKE = {"ja": {"n_intro1": "n_intro3"}}
 _lock = threading.Lock()
 _rec = None
 _kks = None
@@ -97,6 +100,13 @@ def own_voice(line, data):
     return {"refs": refs}
 
 
+def like(lid, lang, data, words, out):
+    x, rate = sf.read(os.path.join(out, lid + ".ogg"), dtype="float32")
+    f = io.BytesIO()
+    sf.write(f, x, rate, format="WAV", subtype="PCM_16")
+    return {"refs": [{"audio": f.getvalue(), "text": words[next(l["text"] for l in data["lines"] if l["id"] == lid)].replace("\n", " ")}]}
+
+
 def clear(x, line, text, lang):
     """The take with what lies under it (tools/haunt.py), as much of it as leaves the words clear."""
     x = mv.finish(x)
@@ -155,6 +165,8 @@ def main():
         voice = own_voice(line, data) if line.get("lang") == "nan" else line.get("fish") or data["speakers"].get(line["speaker"], {}).get("fish")
         if not voice:
             continue
+        if line["id"] in LIKE.get(lang, {}):
+            voice = like(LIKE[lang][line["id"]], lang, data, words, out)
         if line["id"] in pick or not pick and not os.path.exists(os.path.join(out, line["id"] + ".ogg")):
             jobs.append((line, voice))
     with ThreadPoolExecutor(4) as ex:

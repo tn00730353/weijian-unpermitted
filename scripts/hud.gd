@@ -597,7 +597,7 @@ func _show_card() -> void:
 		return
 	var c: Dictionary = INTRO[_intro_i]
 	_intro_head.text = L.t(c.head)
-	_intro_text.text = L.t(c.text)
+	_intro_text.text = L.t(L.said(c.id, c.text))
 	_intro_text.add_theme_color_override("font_color", Color(0.86, 0.1, 0.07) if c.get("red", false) else Color(0.92, 0.9, 0.85))
 	_intro_text.modulate.a = 0.0
 	var tw := create_tween()
