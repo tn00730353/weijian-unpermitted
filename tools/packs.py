@@ -1,6 +1,14 @@
-"""Cut the full game into the packs of the small app (shell/packs.gd fetches them).
+"""Cut the full game into packs (shell/packs.gd fetches them): the small app gets the whole game
+that way, the versions that hold it all only what has changed since they were made.
 
     python3 tools/packs.py full.pck build/packs https://github.com/.../releases/download/build-52/
+        [--name win] [--build 52] [--bundled shell/bundled.json]
+
+--name    the packs of a computer version (win, mac), whose textures are packed otherwise than the
+          phone's: packs-win.json. A pack that is the same as the phone's is taken from there; the
+          4K packs are only listed, not written: when one of those changes, the version is
+          downloaded whole.
+--bundled writes the list of what this very game holds; it goes into the export that follows.
 
 full.pck is what `godot --export-pack "Android"` wrote. The packs:
   core           scripts, scenes, .import files, words: small, changes with every build
@@ -14,6 +22,7 @@ Scripts, scenes, words and voices are encrypted in full.pck and stay so; the lis
 head of each pack is encrypted here. The key is GODOT_SCRIPT_ENCRYPTION_KEY (64 hex digits), the
 one the export templates were built with; without it everything uses the stock engine's key of
 zeros, which protects nothing and is only for trying things out."""
+import argparse
 import hashlib
 import io
 import json
@@ -86,42 +95,81 @@ def read_index(f):
     return (ver, a, b, c), out
 
 
-def write_pack(src, files, engine, out):
+class Count:
+    """Takes a pack in, keeps its length and hashes, and hands it on to a file if there is one."""
+    def __init__(self, path):
+        self.f = open(path, "wb") if path else None
+        self.whole, self.piece, self.chunks, self.size, self.room = hashlib.sha256(), hashlib.sha256(), [], 0, CHUNK
+
+    def write(self, b):
+        if self.f:
+            self.f.write(b)
+        self.whole.update(b)
+        self.size += len(b)
+        b = memoryview(b)
+        while len(b):
+            n = min(len(b), self.room)
+            self.piece.update(b[:n])
+            b = b[n:]
+            self.room -= n
+            if self.room == 0:
+                self.chunks.append(self.piece.hexdigest())
+                self.piece, self.room = hashlib.sha256(), CHUNK
+
+    def close(self):
+        if self.room < CHUNK:
+            self.chunks.append(self.piece.hexdigest())
+        if self.f:
+            self.f.close()
+
+
+def write_pack(src, files, engine, o):
     """A PCK of the older layout (2), which every Godot 4 reads: the locked index, then the files."""
     files = sorted(files)
     index = b""
     at = 0
-    where = []
     for path, _, size, md5, fl in files:
         p = path.encode("utf-8")
         p += b"\0" * (-len(p) % 4)
         index += struct.pack("<I", len(p)) + p + struct.pack("<QQ", at, size) + md5 + struct.pack("<I", fl)
-        where.append(at)
         n = locked_size(size) if fl else size
         at += n + (-n % 32)
     index = lock(index)
     head = 20 + 4 + 8 + 64 + 4 + len(index)
     base = head + (-head % 32)
-    with open(out, "wb") as o:
-        o.write(struct.pack("<5I", MAGIC, 2, *engine) + struct.pack("<IQ", LOCKED, base) + b"\0" * 64 + struct.pack("<I", len(files)) + index)
-        o.write(b"\0" * (base - head))
-        for (path, ofs, size, _, fl), w in zip(files, where):
-            size = locked_size(size) if fl else size
-            if isinstance(ofs, bytes):      # a file made here
-                o.write(ofs + b"\0" * (-size % 32))
-                continue
-            src.seek(ofs)
-            left = size
-            while left:
-                b = src.read(min(left, 1 << 22))
-                assert b, path
-                o.write(b)
-                left -= len(b)
-            o.write(b"\0" * (-size % 32))
+    o.write(struct.pack("<5I", MAGIC, 2, *engine) + struct.pack("<IQ", LOCKED, base) + b"\0" * 64 + struct.pack("<I", len(files)) + index)
+    o.write(b"\0" * (base - head))
+    for path, ofs, size, _, fl in files:
+        size = locked_size(size) if fl else size
+        if isinstance(ofs, bytes):      # a file made here
+            o.write(ofs + b"\0" * (-size % 32))
+            continue
+        src.seek(ofs)
+        left = size
+        while left:
+            b = src.read(min(left, 1 << 22))
+            assert b, path
+            o.write(b)
+            left -= len(b)
+        o.write(b"\0" * (-size % 32))
+    o.close()
 
 
-def main(pck, outdir, base_url):
+def main():
+    a = argparse.ArgumentParser()
+    a.add_argument("pck")
+    a.add_argument("outdir")
+    a.add_argument("base_url")
+    a.add_argument("--name", default="")
+    a.add_argument("--build", type=int, default=0)
+    a.add_argument("--site", default="", help="where a version is downloaded whole")
+    a.add_argument("--bundled")
+    a = a.parse_args()
+    pck, outdir, base_url = a.pck, a.outdir, a.base_url
     os.makedirs(outdir, exist_ok=True)
+    phone = {}
+    if a.name:
+        phone = {p["sha"]: p for p in json.load(open(os.path.join(outdir, "packs.json")))["packs"]}
     with open(pck, "rb") as f:
         (ver, *engine), files = read_index(f)
         files = [(p[6:] if p.startswith("res://") else p, *e) for p, *e in files]
@@ -141,6 +189,8 @@ def main(pck, outdir, base_url):
             path = e[0]
             src = home.get(path, path)
             top = src.split("/")[0]
+            if re.match(r"shell/(boot|logo|bundled)|\.godot/exported/\d+/export-\w+-boot\.", src):
+                continue      # the first page is every app's own: it runs before the packs are open
             if top.startswith("voice_"):
                 pid = top
             elif top == "hd":
@@ -157,21 +207,25 @@ def main(pck, outdir, base_url):
         assert len(packs.get("core", [])) > 20, "no game in it"
         out = []
         for pid in sorted(packs):
-            name = "pack-%s.pck" % pid
-            path = os.path.join(outdir, name)
-            write_pack(f, packs[pid], engine, path)
-            whole, chunks = hashlib.sha256(), []
-            with open(path, "rb") as g:
-                while True:
-                    b = g.read(CHUNK)
-                    if not b:
-                        break
-                    whole.update(b)
-                    chunks.append(hashlib.sha256(b).hexdigest())
             group = "hd" if pid.startswith("hd") else pid if pid.startswith("voice_") else "game"
-            out.append({"id": pid, "group": group, "file": name, "size": os.path.getsize(path), "sha": whole.hexdigest(), "chunk": CHUNK, "chunks": chunks})
-            print("%-9s %-9s %5d files %8.1f MB" % (pid, group, len(packs[pid]), os.path.getsize(path) / 1e6))
-    json.dump({"api": API, "base": base_url, "packs": out}, open(os.path.join(outdir, "packs.json"), "w"))
+            name = "pack-%s%s.pck" % (a.name and a.name + "-", pid)
+            if a.name and group == "hd":
+                name = ""
+            o = Count(name and os.path.join(outdir, name))
+            write_pack(f, packs[pid], engine, o)
+            sha = o.whole.hexdigest()
+            if sha in phone:
+                if name:
+                    os.remove(os.path.join(outdir, name))
+                name = phone[sha]["file"]
+            out.append({"id": pid, "group": group, "file": name, "size": o.size, "sha": sha, "chunk": CHUNK, "chunks": o.chunks})
+            print("%-9s %-9s %5d files %8.1f MB  %s" % (pid, group, len(packs[pid]), o.size / 1e6, name or "(listed only)"))
+    d = {"api": API, "build": a.build, "base": base_url, "packs": out}
+    if a.site:
+        d["site"] = a.site
+    json.dump(d, open(os.path.join(outdir, "packs%s.json" % (a.name and "-" + a.name)), "w"))
+    if a.bundled:
+        json.dump({"build": a.build, "packs": {p["id"]: p["sha"] for p in out}}, open(a.bundled, "w"))
 
 
-main(*sys.argv[1:4])
+main()

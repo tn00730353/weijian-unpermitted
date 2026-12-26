@@ -211,6 +211,10 @@ func apply(main: Node) -> void:
 	rush = 0
 	if main == null or not main.is_inside_tree():
 		return
+	# a device without Vulkan draws through OpenGL, and there Godot 4.6 falls over on this building's
+	# shadows (it crashes in the first picture): none of them on such a device
+	if not web and RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		v.shadow_q = 0
 	v.shadows = int(v.shadow_q) > 0
 	var sq := int(v.shadow_q)
 	var li := int(v.lights)

@@ -1,0 +1,27 @@
+name: Players' reports
+
+# Twice a day: what players wrote into the form of the site becomes issues here.
+on:
+  schedule:
+    - cron: "17 1,13 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency: reports
+
+jobs:
+  reports:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "No Cloudflare token yet."; exit 0; }
+          python3 tools/reports.py "$GITHUB_REPOSITORY"

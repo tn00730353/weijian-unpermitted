@@ -91,16 +91,20 @@ def newspaper():
             d.text((x, 384 + row * 16), ch, font=body, fill=(55, 52, 48))
     age(img, (230, 220, 190), 0.35).save(OUT + "T_Newspaper_D.jpg", quality=86)
 
-def calendar(name="T_Calendar_D.jpg", year="民國六十六年", month="七月", day="15", line1="農曆 六月 初一  宜：入宅", line2="忌：動土 修造", aged=0.45):
+def calendar(name="T_Calendar_D.jpg", year="民國六十六年", month="七月", day="15", week="星期五", line1="農曆 五月 廿九", line2="宜：入宅　忌：動土 修造", aged=0.45):
+    """A leaf of a tear-off calendar. The lunar day is the real one for that date; weekdays are green."""
     w, h = 360, 520
     img = Image.new("RGB", (w, h), (226, 222, 210))
     d = ImageDraw.Draw(img)
+    ink = (24, 84, 58)
     d.rectangle([0, 0, w, 70], fill=(150, 22, 20))
-    d.text((24, 12), year, font=font(40), fill=(245, 220, 160))
-    d.text((40, 90), month, font=font(52), fill=(30, 30, 30))
-    d.text((90, 170), day, font=font(220), fill=(160, 20, 18))
-    d.text((40, 420), line1, font=font(24), fill=(40, 40, 40))
-    d.text((40, 456), line2, font=font(24), fill=(150, 20, 18))
+    d.text((w / 2, 35), year, font=font(40), fill=(245, 220, 160), anchor="mm")
+    d.text((30, 108), month, font=font(44), fill=ink, anchor="lm")
+    d.text((w - 30, 108), week, font=font(34), fill=ink, anchor="rm")
+    d.text((w / 2, 262), day, font=font(236), fill=ink, anchor="mm")
+    d.line([(24, 396), (w - 24, 396)], fill=ink, width=2)
+    d.text((w / 2, 424), line1, font=font(30), fill=ink, anchor="mm")
+    d.text((w / 2, 468), line2, font=font(23), fill=(150, 20, 18), anchor="mm")
     age(img, (230, 210, 170), aged).save(OUT + name, quality=86)
 
 def notice(name, title, lines, accent):
@@ -170,7 +174,7 @@ def flyers():
     img.save(OUT + "T_Flyers_D.png")
 
 portrait(); newspaper(); calendar()
-calendar("T_CalendarNew_D.jpg", "民國一一五年", "十二月", "18", "農曆 十月 廿九  宜：搬家", "忌：開光 安床", 0.2)
+calendar("T_CalendarNew_D.jpg", "民國一一五年", "十二月", "18", "星期五", "農曆 十一月 初十", "宜：搬家　忌：開光 安床", 0.2)
 notice("T_Notice_Water_D.jpg", "停水通知", ["本大樓水塔清洗", "十二月二十日", "上午九時至下午五時", "請住戶事先儲水", "", "　　　管理委員會"], (20, 60, 150))
 notice("T_Notice_Survey_D.jpg", "都更測量公告", ["本棟將進行現況測量", "請住戶配合開門", "未申報之增建", "一律依法拆除", "", "　　違章建築查報隊"], (150, 20, 18))
 grime(); mould(); flyers()

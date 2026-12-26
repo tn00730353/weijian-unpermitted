@@ -1,7 +1,7 @@
-name: The game's own address
+name: The game's own addresses
 
-# Tries the Cloudflare token in a minute, before a build of an hour leans on it: takes the free
-# address (NAME.pages.dev) and says which one it is. Nothing is put up here; the next build does that.
+# Tries the Cloudflare token in a minute, before a build of an hour leans on it: takes the two
+# free addresses (NAME.pages.dev) and says which they are. Nothing is put up here; the next build does that.
 on:
   push:
     paths: [tools/cf_site.py, .github/workflows/address.yml]
@@ -24,4 +24,5 @@ jobs:
           [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || echo "::notice::CLOUDFLARE_ACCOUNT_ID is not set: the token has to find the account by itself"
           if ! P="$(python3 tools/cf_site.py 2> why.txt)"; then echo "::error::$(tail -1 why.txt)"; exit 1; fi
           set -- $P
-          echo "::notice::The game's address: https://$2/"
+          echo "::notice::The site: https://$3/ the game in the browser: https://$5/"
+          if [ "$6" = - ]; then echo "::warning::$(tail -1 why.txt)"; else echo "::notice::The store for reports is there."; fi

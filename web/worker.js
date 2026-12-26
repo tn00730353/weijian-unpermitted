@@ -1,5 +1,5 @@
-// The door of the game's own site (Cloudflare Pages runs this; tools/web_site.py fills in the
-// marked words). The pages hand every visitor a pass, and the game's files (play/g/) are given out
+// The door of the game in the browser (Cloudflare Pages runs this; tools/web_site.py fills in the
+// marked words). The pages hand every visitor a pass, and the game's files (g/, lite/g/) are given out
 // only to a page of this site that holds one: not to another site that links to them, not to an
 // address typed in, not to a program that just fetches. It keeps the game from being lifted with
 // one command; what a browser is given to play, a patient person can still take apart.
@@ -47,7 +47,7 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (req.method !== "GET" && req.method !== "HEAD") return no(405);
-    const file = url.pathname.startsWith("/play/g/");
+    const file = /^\/(lite\/)?g\//.test(url.pathname);
     if (file && !(fromHere(req, url) && await hasPass(req))) return no(403);
     const got = await env.ASSETS.fetch(req);
     const out = new Response(got.body, got);

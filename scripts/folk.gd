@@ -177,7 +177,7 @@ func _build_rice() -> void:
 	gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rice.add_child(gi)
 	# the chopsticks, standing in it, and a duck's egg between them
-	var wood: StandardMaterial3D = eggs._mat(Color(0.5, 0.09, 0.05), 0.4)
+	var wood: StandardMaterial3D = eggs._mat(Color(0.66, 0.52, 0.33), 0.6)      # plain bamboo: nothing red at a funeral
 	for s: float in [-1.0, 1.0]:
 		var c := CylinderMesh.new()
 		c.top_radius = 0.0036; c.bottom_radius = 0.0022; c.height = 0.21; c.radial_segments = 8
@@ -239,7 +239,7 @@ func use(what: String) -> String:
 			if _rice_looks == 1:
 				building.play_2d("Whisper", -14.0, 0.9)
 				return "一碗腳尾飯。筷子直直插著，壓著一顆鴨蛋。\n飯還在冒煙。你剛剛上樓的時候，這裡沒有東西。"
-			return "碗底壓著一張紅紙，寫著這碗飯是給誰的。\n……是你的名字。"
+			return "碗底壓著一張白紙，寫著這碗飯是給誰的。\n……是你的名字。"
 	return ""
 
 # ---------------- per frame ----------------
@@ -312,7 +312,7 @@ func _update_stool(p: Node3D, dt: float) -> void:
 	elif not done.has("stool_told") and d < 3.4 and p.current_floor() == st.floor and eggs._seen_pt(p, st.at + Vector3.UP * 0.3, 0.82):
 		done.stool_told = true
 		building.play_at("Creak", st.at, -10.0, 1.3)
-		eggs._say("剛才倒在地上的紅椅子，自己站起來了。\n小時候聽過：椅仔姑坐過的椅子，不能再坐。", 6.0)
+		eggs._say("剛才倒在地上的紅椅子，自己站起來了。\n小時候聽過請椅仔姑：椅子自己動，就是她來了。", 6.0)
 
 ## Called from behind in a corridor. Turn round and your torch goes out; walk on and it stops.
 func _update_call(p: Node3D, f: int, dt: float) -> void:
@@ -322,7 +322,7 @@ func _update_call(p: Node3D, f: int, dt: float) -> void:
 			_call_t = -1.0
 			p.flash_out(1.6)
 			building.play_at("Whisper", p.global_position + p.global_basis.z * 0.6 + Vector3.UP * 1.5, 0.0, 0.9)
-			eggs._say("你回頭了。後面沒有人。\n阿嬤說過，人的肩膀上有三把火，回一次頭，滅一把。", 6.5)
+			eggs._say("你回頭了。後面沒有人。\n阿嬤說過，人的頭頂和兩邊肩膀有三把火，回一次頭，滅一把。", 6.5)
 		elif _call_t > 7.0:
 			_call_t = -1.0
 			eggs._say("你沒有回頭。\n那個腳步聲跟了你三步，停住了。", 5.0)

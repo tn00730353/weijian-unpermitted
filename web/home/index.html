@@ -90,6 +90,21 @@ dialog button{position:fixed;top:10px;right:10px;min-width:52px;min-height:52px;
 .form li b{position:absolute;left:0}
 .form .w{margin-top:26px;padding-top:18px;border-top:1.5px solid var(--ink);font-weight:700}
 
+#report{background:var(--wall);padding:clamp(56px,8vw,120px) var(--side);display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(28px,5vw,90px);align-items:start}
+#report h2{margin:0 0 18px}
+#report p+p{margin-top:12px}
+#report form{display:grid;gap:8px}
+#report fieldset{border:0;margin:0 0 14px;padding:0;display:flex;flex-wrap:wrap;gap:4px 24px}
+#report legend,#report form>label{font-weight:700;padding:0}
+#report fieldset label{display:inline-flex;align-items:center;gap:8px;min-height:44px}
+#report input[type=radio]{width:20px;height:20px;margin:0;accent-color:var(--red)}
+#report input:not([type=radio]),#report textarea{font:inherit;color:var(--ink);background:var(--paper);border:0;border-radius:0;padding:12px 14px;width:100%;margin-bottom:14px}
+#report textarea{resize:vertical;min-height:150px;display:block}
+#report ::placeholder{color:#6a6152;opacity:1}
+#report .go{align-items:center;gap:12px 20px}
+#report .b{min-width:150px;font:inherit;font-weight:700;cursor:pointer}
+#report .b:disabled{opacity:.6;cursor:default}
+
 footer{padding:34px var(--side) 48px;display:flex;flex-wrap:wrap;gap:6px 34px;font-size:15px;border-top:1px solid #3a332b}
 footer b{color:#ff8a74}
 
@@ -98,6 +113,7 @@ footer b{color:#ff8a74}
  #top::after{background:linear-gradient(0deg,#0b0a0a 0,#0b0a0ae0 34%,#0b0a0a00 78%)}
  #f2{grid-template-columns:minmax(0,1fr);padding-right:0}
  #f2>div{padding-right:var(--side)}
+ #report{grid-template-columns:minmax(0,1fr)}
  #f3 li img{height:auto;width:min(78vw,400px);max-height:none}
  #f3 ul{align-items:center}
  #f4 .g{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -126,7 +142,7 @@ footer b{color:#ff8a74}
 <body>
 <header>
  <nav style="display:flex;flex-wrap:wrap;gap:0 24px" id="nav">
-  <a href="#f2">{{nav2}}</a><a href="#f3">{{nav3}}</a><a href="#f4">{{nav4}}</a><a href="#get">{{nav5}}</a>
+  <a href="#f2">{{nav2}}</a><a href="#f3">{{nav3}}</a><a href="#f4">{{nav4}}</a><a href="#get">{{nav5}}</a><!--report--><a href="#report">{{nav6}}</a><!--/report-->
  </nav>
  <nav class="l" aria-label="Language">{{@langs}}</nav>
 </header>
@@ -136,7 +152,7 @@ footer b{color:#ff8a74}
  <div>
   <h1><img src="{{@up}}img/logo.png" alt="違建 UNPERMITTED" width="1024" height="649"></h1>
   <p class="lead">{{lead}}</p>
-  <div class="go"><a class="b" id="dl" href="#get">{{get}}</a><a class="b o" href="{{@up}}play/">{{play}}</a></div>
+  <div class="go"><a class="b" id="dl" href="#get">{{get}}</a><a class="b o" href="{{@play}}">{{play}}</a></div>
   <small>{{kind}}</small>
  </div>
 </section>
@@ -168,7 +184,7 @@ footer b{color:#ff8a74}
    <tr><th scope="row">{{a2}}</th><td>{{a2t}}</td><td>{{@s_apk}}</td><td><a class="b" href="{{@dl}}{{@f_whole}}">{{get}}</a></td></tr>
    <tr data-os="windows"><th scope="row">Windows</th><td>{{wint}}</td><td>{{@s_win}}</td><td><a class="b" href="{{@dl}}Weijian-Windows.zip">{{get}}</a></td></tr>
    <tr data-os="mac"><th scope="row">Mac</th><td>{{mact}}</td><td>{{@s_mac}}</td><td><a class="b" href="{{@dl}}Weijian-macOS.zip">{{get}}</a></td></tr>
-   <tr data-os="web"><th scope="row">{{web}}</th><td>{{webt}}</td><td>{{@s_web}}</td><td><a class="b" href="{{@up}}play/">{{start}}</a></td></tr>
+   <tr data-os="web"><th scope="row">{{web}}</th><td>{{webt}}</td><td>{{@s_web}}</td><td><a class="b" href="{{@play}}">{{start}}</a></td></tr>
   </table>
   <h3>{{first}}</h3>
   <ol><li><b>Android</b>{{i1}}</li><li><b>Windows</b>{{i2}}</li><li><b>Mac</b>{{i3}}</li></ol>
@@ -176,6 +192,20 @@ footer b{color:#ff8a74}
   <p class="w">{{warn}}</p>
  </div>
 </section>
+<!--report-->
+<section id="report">
+ <div><h2>{{h6}}</h2><p>{{p6}}</p><p>{{p6b}}</p></div>
+ <form novalidate>
+  <fieldset><legend>{{f1}}</legend>
+   <label><input type="radio" name="where" value="Android" checked>Android</label><label><input type="radio" name="where" value="Windows">Windows</label><label><input type="radio" name="where" value="Mac">Mac</label><label><input type="radio" name="where" value="Web">{{web}}</label>
+  </fieldset>
+  <label for="r-device">{{f2}}</label><input id="r-device" name="device" maxlength="120" autocomplete="off">
+  <label for="r-text">{{f3}}</label><textarea id="r-text" name="text" rows="6" maxlength="2000" placeholder="{{f3p}}"></textarea>
+  <input name="site" tabindex="-1" autocomplete="off" aria-hidden="true" hidden>
+  <div class="go"><button class="b" type="submit">{{send}}</button><p role="status"></p></div>
+ </form>
+</section>
+<!--/report-->
 </main>
 <footer><span>{{made}}</span><span>© 2026 Dylan Liao　{{rights}}</span><b>盜用者小心受到懲罰</b><a href="{{@dl}}tv-credits.txt">{{cr1}}</a><a href="{{@dl}}sound-credits.txt">{{cr2}}</a></footer>
 <dialog id="big"><button type="button" aria-label="{{close}}">×</button><img alt=""></dialog>
@@ -200,6 +230,27 @@ footer b{color:#ff8a74}
     if (!ios) $("#dl").textContent = {{@get_os}}[os];
     else $("#dl").hidden = true;
   }
+  /*report*/
+  const f = $("#report form"), say = f.querySelector("[role=status]"), send = f.querySelector("button");
+  // the game opens this page with its version and the device already filled in
+  const q = new URLSearchParams(location.search);
+  const at = q.get("on") || { android: "Android", windows: "Windows", mac: "Mac" }[os] || "Web";
+  f.where.forEach((r) => { r.checked = r.value === at; });
+  f.device.value = (q.get("d") || "").slice(0, 120);
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (f.text.value.trim().length < 4) { say.textContent = {{@short}}; f.text.focus(); return; }
+    send.disabled = true; say.textContent = {{@busy}};
+    let s = 0;
+    try {
+      s = (await fetch("/api/report", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ where: f.where.value, device: f.device.value, build: q.get("v") || "", lang: document.documentElement.lang, text: f.text.value, site: f.site.value }) })).status;
+    } catch (x) {}
+    say.textContent = s === 200 ? {{@sent}} : s === 429 ? {{@many}} : {{@bad}};
+    if (s === 200) f.text.value = "";
+    send.disabled = false;
+  });
+  /*!report*/
 }
 </script>
 </body>

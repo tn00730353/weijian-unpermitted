@@ -4,9 +4,10 @@ is called on, the 符膽 (the coiled heart, done in one breath), what it is aske
 either side, and the 符腳 with 罡 at the foot; vermilion on yellow paper, a square seal over it.
 They follow the general layout only: no temple's own 符 is copied.
 
-    python3 tools/make_fu.py FONT.ttf   ->  textures/T_Fu_0..3.png, T_Fu_Line.png
+    python3 tools/make_fu.py FONT.ttf KAI.ttf   ->  textures/T_Fu_0..3.png, T_Fu_Line.png
 
 FONT: Yuji Boku (Kinuta Font Factory, SIL Open Font License, github.com/google/fonts/ofl/yujiboku).
+KAI: LXGW WenKai TC (SIL Open Font License), for the words Yuji Boku does not have (煞, 罡).
 """
 import math
 import os
@@ -14,10 +15,12 @@ import sys
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from fontTools.ttLib import TTFont
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "textures")
 W, H, K = 256, 742, 3        # drawn K times larger
-FONT = sys.argv[1]
+FONT, KAI = sys.argv[1:3]
+HAS = [set(TTFont(f).getBestCmap()) for f in (FONT, KAI)]
 
 # who is called on (down the middle), what for (right, left), the coil, a word at the foot
 KINDS = [
@@ -54,9 +57,12 @@ class Pad:
             self.d.ellipse((q[0] - w, q[1] - w * 0.86, q[0] + w, q[1] + w * 0.86), fill=255)
 
     def word(self, t, cx, cy, size, sx=1.0, sy=1.0, turn=0.0):
-        f = ImageFont.truetype(FONT, int(size * K))
+        kai = ord(t) not in HAS[0]
+        assert not kai or ord(t) in HAS[1], "no font writes " + t
+        f = ImageFont.truetype(KAI if kai else FONT, int(size * K))
+        w = max(1, int(size * K * (0.045 if kai else 0.012)))      # the thinner hand, pressed harder
         g = Image.new("L", (int(size * K * 1.5),) * 2, 0)
-        ImageDraw.Draw(g).text((g.width / 2, g.height / 2), t, font=f, fill=255, anchor="mm", stroke_width=max(1, int(size * K * 0.012)), stroke_fill=255)
+        ImageDraw.Draw(g).text((g.width / 2, g.height / 2), t, font=f, fill=255, anchor="mm", stroke_width=w, stroke_fill=255)
         g = g.resize((int(g.width * sx), int(g.height * sy)), Image.LANCZOS).rotate(turn, Image.BICUBIC)
         self.im.paste(255, (int(cx * K - g.width / 2), int(cy * K - g.height / 2)), g)
 

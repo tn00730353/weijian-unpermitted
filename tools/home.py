@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""The game's own site: one page in four languages, with the downloads; the game itself stands in play/.
+"""The game's own site: one page in four languages, with the downloads; the game itself stands in
+play/, or at an address of its own.
 
-    python3 tools/home.py OUT [--url https://.../] [--repo owner/name] [--files build]
+    python3 tools/home.py OUT [--url https://.../] [--repo owner/name] [--files build] [--play https://.../]
     python3 tools/home.py --font FOLDER     cut the headline fonts anew after a change of the words
 
 web/home/index.html is the page, web/home/text.json its words: {{word}} is put in as text,
@@ -23,7 +24,7 @@ BODY = {"zh": '"PingFang TC","Microsoft JhengHei","Noto Sans TC"', "ja": '"Hirag
 PAPERS = [("fan_ad", "清風牌電扇廣告"), ("builder_ad", "都更建案廣告"), ("house_tax", "房屋稅繳款書"),
           ("piecework", "家庭代工單")]
 ROOMS = ["room1", "room2", "room3", "room4", "room5"]
-HEADS = ("lead", "h2", "h3", "h4", "h5", "d1", "d2", "d3", "d4", "a1", "a2", "web", "first")
+HEADS = ("lead", "h2", "h3", "h4", "h5", "h6", "d1", "d2", "d3", "d4", "a1", "a2", "web", "first")
 PLAN_M, REAL_M = 5.88, 4.28      # the living room of 3F-1: 12 to 600 cm on the plan, the false wall at 440
 
 
@@ -71,6 +72,9 @@ def main():
     a.add_argument("--url", default="https://tn00730353.github.io/weijian-unpermitted/")
     a.add_argument("--repo", default="tn00730353/weijian-unpermitted")
     a.add_argument("--files")
+    a.add_argument("--play", help="where the game in the browser stands, if not in play/")
+    a.add_argument("--report", action="store_true", help="with the form for reports (web/report.js has to stand behind it)")
+    a.add_argument("--parts", help="the web version's parts.json, for its size")
     a.add_argument("--font")
     o = a.parse_args()
     if o.font:
@@ -82,11 +86,14 @@ def main():
         small, whole = "Weijian-mini.apk", "Weijian.apk"
     all_ = words()
     page = open(os.path.join(HOME, "index.html"), encoding="utf-8").read()
+    if o.report:
+        page = re.sub(r"<!--/?report-->|/\*!?report\*/", "", page)
+    else:
+        page = re.sub(r"<!--report-->.*?<!--/report-->|/\*report\*/.*?/\*!report\*/", "", page, flags=re.S)
     web = 0
-    for d in ("play",):
-        p = os.path.join(o.out, d, "parts.json")
-        if os.path.exists(p):
-            web = sum(sum(f["gz"]) for f in json.load(open(p)).values()) / 1e6
+    p = o.parts or os.path.join(o.out, "play", "parts.json")
+    if os.path.exists(p):
+        web = sum(sum(f["gz"]) for f in json.load(open(p)).values()) / 1e6
     where = {k: "" if k == "zh" else k + "/" for k in all_}
     os.makedirs(o.out, exist_ok=True)
     for d in ("img", "font"):
@@ -108,8 +115,10 @@ def main():
             "dl": "https://github.com/%s/releases/latest/download/" % o.repo,
             "f_small": small, "f_whole": whole, "s_mini": size(o.files, small, "26 MB"), "s_apk": size(o.files, whole, "2.0 GB"),
             "s_win": size(o.files, "Weijian-Windows.zip", "1.5 GB"), "s_mac": size(o.files, "Weijian-macOS.zip", "1.4 GB"),
-            "s_web": "%d MB" % round(web) if web else "200 MB",
+            "s_web": "%d MB" % round(web) if web else "92 MB",
+            "play": o.play or up + "play/",
             "get_os": json.dumps({n: all_[k]["get_" + n] for n in ("android", "windows", "mac")}, ensure_ascii=False),
+            **{n: json.dumps(all_[k][n], ensure_ascii=False) for n in ("short", "busy", "sent", "many", "bad")},
             "hero_at": "50% 60%", "hero_at_small": "66% 50%",
         }
         s = re.sub(r"\{\{@(\w+)\}\}", lambda m: made[m.group(1)], page)

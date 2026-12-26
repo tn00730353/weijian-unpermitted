@@ -1501,7 +1501,7 @@ func use(what: String, body: Node) -> String:
 				return "一張發黃的全家福。背面好像有寫字。" if building.papers.step == 0 and building.papers.reading() else ""
 			return "一張發黃的全家福。最旁邊那個人的臉，被刮掉了。"
 		"tablet":
-			return "神主牌上寫著「歷代祖先」。下面的名字，一個一個被磨平了。"
+			return "神主牌上寫著「歷代祖考妣神位」。\n裡面那片寫名字的內牌，字一個一個被磨平了。"
 		"roofmirror":
 			building.did.emit("mirror")
 			return _look_roof_mirror()

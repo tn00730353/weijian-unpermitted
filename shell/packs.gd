@@ -10,6 +10,10 @@ extends Node
 ## that stops (the network, the battery, another app) goes on from there. have.json changes only
 ## when everything asked for is complete: an update that stops half way leaves the old game whole.
 ##
+## The versions that hold the whole game (Windows, Mac, the offline app) use the same packs to stay
+## up to date: res://shell/bundled.json says which packs they were made of, and only what has
+## changed since is fetched, noted in full.json and opened over their own files.
+##
 ## This file is also in the packs themselves and stays the same script while the app runs:
 ## raise API here and in tools/packs.py if an old app could not read the new packs.
 
@@ -17,8 +21,9 @@ signal progress(got: int, all: int)
 
 const API := 2                 # 2: the packs are locked, and only an engine with the key opens them
 ## The finished versions have a repository of their own; until it has one, the game's.
-const MANIFESTS := ["https://github.com/tn00730353/weijian-releases/releases/latest/download/packs.json",
-	"https://github.com/tn00730353/weijian-unpermitted/releases/latest/download/packs.json"]
+const RELEASES := ["https://github.com/tn00730353/weijian-releases/releases/latest/download/",
+	"https://github.com/tn00730353/weijian-unpermitted/releases/latest/download/"]
+const BUNDLED := "res://shell/bundled.json"
 const DIR := "user://packs"
 const WORKERS := 4
 const STALL_S := 12.0
@@ -51,7 +56,42 @@ func _process(_dt: float) -> void:
 	_tick = t
 
 static func here() -> bool:
-	return OS.has_feature("shell") or OS.has_environment("WEIJIAN_PACKS")
+	return OS.has_feature("shell") or OS.has_environment("WEIJIAN_PACKS") and not full()
+
+## The whole game is in here, and it knows which packs that is.
+static func full() -> bool:
+	return not OS.has_feature("shell") and FileAccess.file_exists(BUNDLED)
+
+static var _bundled := {}
+
+static func bundled() -> Dictionary:
+	if _bundled.is_empty() and full():
+		var d = JSON.parse_string(FileAccess.get_file_as_string(BUNDLED))
+		_bundled = d if d is Dictionary else {}
+	return _bundled
+
+static func have_name() -> String:
+	return "full.json" if full() else "have.json"
+
+static func here_now() -> Dictionary:
+	return read(have_name())
+
+## The build this game stands at: its own, or the one it was brought up to.
+static func build() -> int:
+	return maxi(int(bundled().get("build", 0)), int(here_now().get("_build", 0)))
+
+## Textures are packed otherwise for a computer than for a phone.
+static func _list_name() -> String:
+	return {"Windows": "packs-win.json", "macOS": "packs-mac.json"}.get(OS.get_name(), "packs.json")
+
+## A whole game that is itself newer than what was fetched for an older one: that goes.
+static func settle() -> void:
+	var have := here_now()
+	if have.is_empty() or int(have.get("_build", 0)) <= int(bundled().get("build", 0)):
+		if DirAccess.dir_exists_absolute(DIR):
+			if not have.is_empty():
+				DirAccess.remove_absolute(DIR.path_join(have_name()))
+			tidy(true)
 
 static func can_get(_id: String) -> bool:
 	return here()
@@ -81,6 +121,8 @@ static func file_of(p: Dictionary) -> String:
 ## The packs the player's choice stands for, out of the manifest.
 static func wanted(want: Dictionary) -> Array:
 	var out: Array = []
+	if full():
+		return missing(manifest.get("packs", []))
 	for p in manifest.get("packs", []):
 		match str(p.group):
 			"game":
@@ -94,8 +136,9 @@ static func wanted(want: Dictionary) -> Array:
 	return out
 
 static func missing(packs: Array) -> Array:
-	var have := read("have.json")
-	return packs.filter(func(p): return have.get(p.id, "") != file_of(p) or not FileAccess.file_exists(DIR.path_join(file_of(p))))
+	var have := here_now()
+	var own: Dictionary = bundled().get("packs", {})
+	return packs.filter(func(p): return not (not have.has(p.id) and own.get(p.id, "") == p.sha) and (have.get(p.id, "") != file_of(p) or not FileAccess.file_exists(DIR.path_join(file_of(p)))))
 
 static func size_of(packs: Array) -> int:
 	var n := 0
@@ -108,7 +151,7 @@ func stop() -> void:
 
 ## The list of the newest packs. (seconds: how long a slow network may take)
 func look(seconds := 15.0) -> bool:
-	var from: Array = [OS.get_environment("WEIJIAN_PACKS")] if OS.has_environment("WEIJIAN_PACKS") else MANIFESTS
+	var from: Array = [OS.get_environment("WEIJIAN_PACKS")] if OS.has_environment("WEIJIAN_PACKS") else RELEASES.map(func(r): return r + _list_name())
 	var h := HTTPRequest.new()
 	add_child(h)
 	h.timeout = seconds
@@ -209,7 +252,7 @@ func get_packs(packs: Array) -> bool:
 			why = "disk"
 			return false
 		DirAccess.remove_absolute(fl.path + ".map")
-	var have := read("have.json")
+	var have := here_now()
 	# a pack that the newest game no longer has would be opened over it with old things
 	var known: Array = manifest.packs.map(func(p): return p.id)
 	for id in have.keys():
@@ -217,7 +260,9 @@ func get_packs(packs: Array) -> bool:
 			have.erase(id)
 	for p in packs:
 		have[p.id] = file_of(p)
-	if not write("have.json", have):
+	if full():
+		have["_build"] = int(manifest.get("build", 0))
+	if not write(have_name(), have):
 		why = "disk"
 		return false
 	return true
@@ -341,11 +386,26 @@ func _ask(h: HTTPRequest, url: String, head: Array, count: bool) -> Array:
 
 ## Files of older versions, and of downloads that no longer count.
 static func tidy(keep_parts := false) -> void:
-	var keep: Array = read("have.json").values() + ["have.json", "want.json"]
+	var keep: Array = here_now().values().map(func(v): return str(v)) + ["have.json", "want.json", "full.json"]
 	for n in DirAccess.get_files_at(DIR):
 		if n in keep or keep_parts and (n.ends_with(".part") or n.ends_with(".map")):
 			continue
 		DirAccess.remove_absolute(DIR.path_join(n))
+
+## What was fetched since this whole game was made. Should any of it be gone, the game starts as it
+## was made, and the next start asks again.
+static func open_full() -> void:
+	var have := here_now()
+	have.erase("_build")
+	var files: Array = have.values().map(func(v): return DIR.path_join(str(v)))
+	if not files.all(func(f): return FileAccess.file_exists(f)):
+		DirAccess.remove_absolute(DIR.path_join(have_name()))
+		return
+	for f in files:
+		if not ProjectSettings.load_resource_pack(f, true):
+			push_warning("packs: %s does not open" % f)
+			DirAccess.remove_absolute(DIR.path_join(have_name()))
+			return
 
 ## Every pack that is here, opened over the app's own files.
 static func open_all(want: Dictionary) -> bool:

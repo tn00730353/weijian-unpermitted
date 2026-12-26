@@ -12,6 +12,7 @@ config/description="一棟高雄老公寓的都更測量之夜。"
 config/version="0.1.0"
 run/main_scene="res://loading.tscn"
 run/main_scene.shell="res://shell/boot.tscn"
+run/main_scene.full="res://shell/boot.tscn"
 config/features=PackedStringArray("4.6", "Forward Plus")
 config/icon="res://icon.png"
 boot_splash/bg_color=Color(0, 0, 0, 1)

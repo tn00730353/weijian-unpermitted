@@ -1,6 +1,7 @@
 extends Control
-## The first page of the small app (違建, which downloads the game inside): choose the language and how much to fetch, watch
-## it come down, then the game starts. On later starts it only looks for a newer version.
+## The first page. In the app that downloads the game inside: choose the language and how much to
+## fetch, watch it come down, then the game starts. On later starts, and in the versions that hold
+## the whole game from the first, it only looks for a newer version and fetches what has changed.
 ## It must not load anything of the game: what is loaded before the packs are open would stay
 ## the app's own copy. So its words and fonts are its own (shell/boot_*.ttf, tools/make_font.py).
 
@@ -10,6 +11,7 @@ const FONTS := [preload("res://shell/boot_zh.ttf"), preload("res://shell/boot_ja
 const CODES := ["zh", "ja", "en", "ko"]
 const NAMES := ["繁體中文", "日本語", "English", "한국어"]
 const CFG := "user://settings.cfg"
+const SITE := "https://tn00730353.github.io/weijian-unpermitted/"
 
 const T := {
 	"look": ["檢查內容……", "内容を確認しています……", "Checking for content...", "내용을 확인하는 중……"],
@@ -30,6 +32,7 @@ const T := {
 	"space": ["空間不夠，請先清出 %s，再按一次。", "空き容量が足りません。%s 空けてから、もう一度押してください。", "Not enough free space. Please free up %s, then try again.", "저장 공간이 부족합니다. %s를 비운 뒤 다시 눌러 주세요."],
 	"disk": ["寫不進儲存空間，請檢查剩餘容量，再按一次。", "保存できません。空き容量を確認して、もう一度押してください。", "Could not write to storage. Check the free space, then try again.", "저장할 수 없습니다. 남은 공간을 확인하고 다시 눌러 주세요."],
 	"api": ["新內容需要新版的 App，請重新下載安裝。", "新しい内容には新しいアプリが必要です。もう一度ダウンロードしてインストールしてください。", "The new content needs a newer app. Please download and install it again.", "새 내용에는 새 앱이 필요합니다. 다시 내려받아 설치해 주세요."],
+	"site": ["打開下載頁", "ダウンロードページを開く", "Open the download page", "다운로드 페이지 열기"],
 	"again": ["再試一次", "もう一度", "Try again", "다시 시도"],
 	"new": ["有新內容（%s）", "新しい内容があります（%s）", "New content is available (%s)", "새 내용이 있습니다 (%s)"],
 	"rest": ["還有內容沒下載完（%s）", "まだダウンロードが残っています（%s）", "Some content is still to be downloaded (%s)", "아직 받지 않은 내용이 있습니다 (%s)"],
@@ -92,7 +95,39 @@ func _ready() -> void:
 func s(k: String) -> String:
 	return T[k][lang]
 
+## Whole games: a pack without a file has changed too, but is only to be had with a new download.
+func _begin_full() -> void:
+	Packs.settle()
+	_message("look")
+	if not await _packs.look(5.0):
+		if _packs.why == "api":
+			_whole()
+		else:
+			_start()
+		return
+	var todo := Packs.wanted(want) if int(Packs.manifest.get("build", 0)) > Packs.build() else []
+	if todo.is_empty():
+		_start()
+	elif todo.any(func(p): return str(p.file) == ""):
+		_whole()
+	else:
+		_offer(todo)
+
+func _whole() -> void:
+	_clear("whole")
+	_text(s("api"), 28)
+	var h := _line(24)
+	var b := _button(s("site"), h, func() -> void: OS.shell_open(str(Packs.manifest.get("site", SITE))), true, true)
+	b.custom_minimum_size = Vector2(380, 74)
+	_button(s("later"), h, _start).custom_minimum_size = Vector2(320, 74)
+
 func _begin() -> void:
+	if not Packs.here():
+		if Packs.full():
+			_begin_full()
+		else:
+			_start()
+		return
 	var ready_ := Packs.read("have.json").has("core")
 	_message("look")
 	# with a game that can be played, a slow or missing network must not hold it up
@@ -249,7 +284,7 @@ func _offer(todo: Array) -> void:
 	_clear("offer")
 	# asked for but never here: the rest of a choice; here in an older form: something new
 	var have := Packs.read("have.json")
-	var old := todo.any(func(p): return have.has(p.id))
+	var old := Packs.full() or todo.any(func(p): return have.has(p.id))
 	_text(s("new" if old else "rest") % bytes(Packs.size_of(todo)), 30)
 	var h := _line(24)
 	_button(s("update"), h, _download, true, true).custom_minimum_size = Vector2(320, 74)
@@ -257,7 +292,7 @@ func _offer(todo: Array) -> void:
 
 func _failed() -> void:
 	_clear("failed")
-	var playable := Packs.read("have.json").has("core")
+	var playable := Packs.full() or Packs.read("have.json").has("core")
 	if not playable:
 		_languages()
 	var k: String = _packs.why if _packs.why != "" else "net"
@@ -274,7 +309,8 @@ func _failed() -> void:
 
 func _download() -> void:
 	_save_lang()
-	Packs.write("want.json", want)
+	if not Packs.full():
+		Packs.write("want.json", want)
 	if want.voices.size() > 0:
 		_dub()
 	_clear("download")
@@ -301,7 +337,7 @@ func _download() -> void:
 		_start()
 	elif _packs.why == "":
 		# stopped by the player
-		if Packs.read("have.json").has("core"):
+		if Packs.full() or Packs.read("have.json").has("core"):
 			_offer(Packs.missing(Packs.wanted(want)))
 		else:
 			_choose()
@@ -344,7 +380,9 @@ func _start() -> void:
 	# the page is on the screen before the packs are opened
 	await get_tree().process_frame
 	await get_tree().process_frame
-	if not Packs.open_all(want):
+	if not Packs.here():
+		Packs.open_full()
+	elif not Packs.open_all(want):
 		# a file is gone or broken: fetch what is missing
 		_packs.why = "net"
 		if await _packs.look(20.0):

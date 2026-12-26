@@ -1,11 +1,12 @@
 name: Site only
 
-# A change of the site's own pages goes out in a few minutes: the pages that are up now, with the
-# game as it stands in play/, get new words and pictures. The next build of the game brings its own.
+# A change of the site's own pages goes out in a few minutes, without a build of the game. At the
+# site's own address (Cloudflare Pages) they are made anew; on GitHub Pages, where the game stands
+# in play/, the pages that are up now get new words and pictures.
 on:
   push:
     branches: [main]
-    paths: [web/home/**, tools/home.py, .github/workflows/site.yml]
+    paths: [web/home/**, tools/home.py, tools/web_site.py, .github/workflows/site.yml]
   workflow_dispatch:
 
 permissions:
@@ -14,16 +15,53 @@ permissions:
   pages: write
   id-token: write
 
+env:
+  GH_TOKEN: ${{ github.token }}
+
 jobs:
+  own:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      up: ${{ steps.up.outputs.up }}
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      THERE: ${{ secrets.RELEASES_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: up
+        run: |
+          set -e
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "No address of its own yet."; exit 0; }
+          P="$(python3 tools/cf_site.py)"
+          set -- $P
+          SITE="$2" HOST="$3" PLAY="$5"
+          # the first build of the game puts both up
+          curl -sSf -o /dev/null "https://$PLAY/" || { echo "::notice::The game is not up at https://$PLAY/ yet: the next build brings both."; exit 0; }
+          R="$GITHUB_REPOSITORY"
+          if [ -n "$THERE" ] && GH_TOKEN="$THERE" gh api "repos/$GITHUB_REPOSITORY_OWNER/weijian-releases/releases/latest" > /dev/null 2>&1; then R="$GITHUB_REPOSITORY_OWNER/weijian-releases"; export GH_TOKEN="$THERE"; fi
+          mkdir -p build/files
+          gh api "repos/$R/releases/latest" --jq '.assets[]|select(.name|startswith("Weijian"))|"\(.size) \(.name)"' | while read -r n f; do truncate -s "$n" "build/files/$(basename "$f")"; done
+          pip install -q pillow
+          python3 tools/home.py build/home --url "https://$HOST/" --play "https://$PLAY/" $([ "$6" = - ] || echo --report) --repo "$R" --files build/files
+          python3 tools/web_site.py home build/home build/site-home "https://$PLAY/"
+          mkdir -p "$RUNNER_TEMP/up" && cd "$RUNNER_TEMP/up"
+          CLOUDFLARE_ACCOUNT_ID="$1" npx --yes wrangler@4.177.0 pages deploy "$GITHUB_WORKSPACE/build/site-home" --project-name "$SITE" --branch main --commit-hash "$GITHUB_SHA" --commit-message "build of the site only" --commit-dirty=true
+          sleep 10
+          curl -sS --retry 8 --retry-all-errors --retry-delay 10 -f -o /dev/null "https://$HOST/"
+          echo "::notice::官網 https://$HOST/"
+          echo "up=1" >> "$GITHUB_OUTPUT"
+
   site:
-    if: github.ref == 'refs/heads/main' && !github.event.repository.private
+    needs: own
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private && !needs.own.outputs.up
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - id: old
@@ -34,7 +72,7 @@ jobs:
           if [ -z "$A" ]; then echo "::notice::No pages to start from: the next build of the game brings the new site."; exit 0; fi
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$A/zip" > "$RUNNER_TEMP/a.zip"
           mkdir -p "$RUNNER_TEMP/a" build/web && unzip -q "$RUNNER_TEMP/a.zip" -d "$RUNNER_TEMP/a" && tar -xf "$RUNNER_TEMP/a/artifact.tar" -C build/web
-          # once the game has an address of its own these pages only show the way there
+          # once the game has addresses of its own these pages only show the way there
           if [ ! -f build/web/play/parts.json ]; then echo "::notice::The site stands at its own address: the next build brings it."; exit 0; fi
           rm -rf build/web/img build/web/font
           # the sizes of the downloads, as the newest release has them

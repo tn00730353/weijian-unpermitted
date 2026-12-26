@@ -4,10 +4,11 @@ left), the 橫批 over the door read from right to left, and 斗方 for the leaf
 writing in ink, or in gold beside an altar, on 萬年紅 paper flecked with gold. And the lettering and
 carving of the 公媽牌 (the ancestors' tablet). The words are the old, common ones, nobody's own.
 
-    python3 tools/make_couplets.py FONT.ttf
+    python3 tools/make_couplets.py FONT.ttf [KAI.ttf]
         ->  textures/T_Chunlian_D.jpg, T_ChunlianOld_D.jpg, T_Tablet_D.jpg
 
 FONT: Yuji Boku (Kinuta Font Factory, SIL Open Font License, github.com/google/fonts/ofl/yujiboku).
+KAI: LXGW WenKai TC (SIL Open Font License): writes the 歷 of the tablet, which Yuji Boku draws the Japanese way.
 Where each piece lies in the picture is written down again in scripts/chunlian.gd.
 """
 import math
@@ -19,6 +20,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "textures")
 FONT = sys.argv[1]
+KAI = sys.argv[2] if len(sys.argv) > 2 else FONT
 from fontTools.ttLib import TTFont  # noqa: E402
 HAS = TTFont(FONT).getBestCmap()
 S = 2048
@@ -231,18 +233,19 @@ def tablet():
     def cut(ch, x, y, size):
         assert ord(ch) in HAS, "the font cannot write " + ch
         g = Image.new("L", (int(size * 1.6) * 3,) * 2, 0)
-        ImageDraw.Draw(g).text((g.width / 2,) * 2, ch, font=ImageFont.truetype(FONT, int(size * 3)), fill=255, anchor="mm", stroke_width=2, stroke_fill=255)
+        ImageDraw.Draw(g).text((g.width / 2,) * 2, ch, font=ImageFont.truetype(KAI if ch == "歷" else FONT, int(size * 3)), fill=255, anchor="mm", stroke_width=6 if ch == "歷" else 2, stroke_fill=255)
         g = g.resize((g.width // 3,) * 2, Image.LANCZOS)
         at = (int(x - g.width / 2), int(y - g.height / 2))
         im.paste(Image.new("RGB", g.size, (52, 5, 4)), (at[0] - 1, at[1] - 2), g)
         im.paste(Image.new("RGB", g.size, (222, 172, 78)), at, g)
 
-    mid = "堂上歷代祖考妣之神位"
+    # counted 生老病死苦 round and round, the middle must end on 老 (7 or 12 words), the sides on 生 (6)
+    mid = "歷代祖考妣神位"
     for i, ch in enumerate(mid):
-        cut(ch, 256, 270 + i * 63.5, 62)
+        cut(ch, 256, 296 + i * 88, 76)
     # 右: when it was set up; 左: who keeps it (no family's name: it is nobody's in particular)
-    for i, ch in enumerate("民國六十六年吉置"):
-        cut(ch, 352, 290 + i * 36, 31)
+    for i, ch in enumerate("民國丁巳年置"):
+        cut(ch, 352, 290 + i * 42, 34)
     for i, ch in enumerate("陽世子孫奉祀"):
         cut(ch, 160, 612 + i * 42, 34)
     im.save(os.path.join(OUT, "T_Tablet_D.jpg"), quality=92)

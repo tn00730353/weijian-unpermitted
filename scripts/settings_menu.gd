@@ -79,9 +79,9 @@ func _ready() -> void:
 	outer.add_theme_constant_override("margin_top", 28)
 	outer.add_theme_constant_override("margin_bottom", 20)
 	if not touch_ui:
-		# a pair of couplets in the margins, where there is room for them
+		# a pair of couplets in the margins, where there is room for them: 上聯 on the right
 		for side in [-1, 1]:
-			var cp := FolkUI.Couplet.new("風調雨順" if side < 0 else "國泰民安", 58, 300)     # zh only
+			var cp := FolkUI.Couplet.new("國泰民安" if side < 0 else "風調雨順", 58, 300)     # zh only
 			cp.set_anchors_preset(Control.PRESET_CENTER_LEFT if side < 0 else Control.PRESET_CENTER_RIGHT)
 			cp.offset_left = 30 if side < 0 else -88
 			cp.offset_right = cp.offset_left + 58
@@ -423,8 +423,31 @@ func _build_rows() -> void:
 	_slider("vol_sfx", "音效", 0.0, 1.0, 0.05, _pct)
 	_slider("vol_voice", "對話語音", 0.0, 1.0, 0.05, _pct)
 	_toggle("subtitles", "字幕")
+	_report_row()
 	var reset := _button("恢復預設", _reset)
 	_list.add_child(reset)
+
+## Where a problem is reported: the form on the game's site, opened with the version and the device
+## filled in. (lang/site.json is written by the build; a game run from the project has none.)
+func _report_row() -> void:
+	var site := {}
+	if FileAccess.file_exists("res://lang/site.json"):
+		var d = JSON.parse_string(FileAccess.get_file_as_string("res://lang/site.json"))
+		site = d if d is Dictionary else {}
+	if str(site.get("report", "")) == "":
+		return
+	_section("回報問題")
+	var h := _row(L.t("版本 %d") % int(site.get("build", 0)))
+	h.add_child(_button("打開回報頁面", func() -> void: OS.shell_open(report_url(site))))
+	_note("會用瀏覽器打開官網的表單，版本和裝置型號已經填好，寫下遇到的問題再送出就可以。")
+
+func report_url(site: Dictionary) -> String:
+	var on: String = "Web" if settings.web else {"Windows": "Windows", "macOS": "Mac"}.get(OS.get_name(), "Android")
+	var info: Dictionary = preload("res://scripts/device_info.gd").find(settings.mobile)
+	var what: Array = [OS.get_model_name(), info.get("chip", ""), info.get("gpu", ""), OS.get_name() + " " + OS.get_version()]
+	what = what.filter(func(x): return str(x).strip_edges() != "" and str(x) != "GenericDevice")
+	var where: String = str(site.report) + ("" if L.code == "zh" else L.code + "/")
+	return "%s?v=%d&on=%s&d=%s#report" % [where, int(site.get("build", 0)), on, " / ".join(PackedStringArray(what)).left(120).uri_encode()]
 
 func _on_preset(q) -> void:
 	settings.set_preset(int(q))

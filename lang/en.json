@@ -127,7 +127,7 @@
 "一排生鏽的老水錶。\n「三樓之一」那一戶，門早就被水泥封死，斷水斷電。": "A row of rusty old water meters.\nThe door of 3F-1 was cemented shut long ago. No water, no power.",
 "一張發黃的全家福。背面好像有寫字。": "A yellowed family portrait. There seems to be writing on the back.",
 "一張發黃的全家福。最旁邊那個人的臉，被刮掉了。": "A yellowed family portrait. The face of the one at the edge has been scratched out.",
-"神主牌上寫著「歷代祖先」。下面的名字，一個一個被磨平了。": "The tablet reads \"All our ancestors\". Below, the names have been worn away one by one.",
+"神主牌上寫著「歷代祖考妣神位」。\n裡面那片寫名字的內牌，字一個一個被磨平了。": "The tablet reads \"Seat of all our ancestors\".\nOn the slip inside, the names have been worn away one by one.",
 "一面生鏽的半身鏡，鏡面上全是水氣和裂痕。\n每一片裡的你，都在看你後面。": "A rusty mirror, all mist and cracks.\nIn every piece, you are looking behind yourself.",
 "鏡子裂成十一道，每一片裡都有一個你。\n十一個，你數過了。": "The mirror is cracked into eleven pieces, and there is one of you in each.\nEleven. You counted.",
 "你又數了一遍。\n……十二個。有一個背對著你。": "You count again.\n...Twelve. One of them has their back to you.",
@@ -179,10 +179,10 @@
 "掛鐘的秒針倒著走。\n時間倒是很準：%02d:%02d。是你那邊的時間。": "The second hand runs backward.\nThe time is right, though: %02d:%02d. Your time, where you are.",
 "%02d:%02d。它知道你坐在哪裡、玩了多久。": "%02d:%02d. It knows where you are sitting, and how long you have been playing.",
 "一碗腳尾飯。筷子直直插著，壓著一顆鴨蛋。\n飯還在冒煙。你剛剛上樓的時候，這裡沒有東西。": "A bowl of rice for the dead, chopsticks standing upright, a duck egg on top.\nIt is still steaming. When you came up, there was nothing here.",
-"碗底壓著一張紅紙，寫著這碗飯是給誰的。\n……是你的名字。": "Under the bowl, a slip of red paper says who the rice is for.\n...It is your name.",
+"碗底壓著一張白紙，寫著這碗飯是給誰的。\n……是你的名字。": "Under the bowl, a slip of white paper says who the rice is for.\n...It is your name.",
 "這段樓梯一共二十階。\n你停下來之後，又多聽到了一階。": "There are twenty steps in this flight.\nAfter you stopped, you heard one more.",
-"剛才倒在地上的紅椅子，自己站起來了。\n小時候聽過：椅仔姑坐過的椅子，不能再坐。": "The red chair that was lying on the floor is standing again.\nYou heard it as a child: never sit where the Chair Maiden has sat.",
-"你回頭了。後面沒有人。\n阿嬤說過，人的肩膀上有三把火，回一次頭，滅一把。": "You looked back. There is no one there.\nGrandma used to say: three flames burn on a person's shoulders, and each time you look back, one goes out.",
+"剛才倒在地上的紅椅子，自己站起來了。\n小時候聽過請椅仔姑：椅子自己動，就是她來了。": "The red chair that was lying on the floor is standing again.\nYou heard it as a child: when they call the Chair Maiden and the chair moves by itself, she has come.",
+"你回頭了。後面沒有人。\n阿嬤說過，人的頭頂和兩邊肩膀有三把火，回一次頭，滅一把。": "You looked back. There is no one there.\nGrandma used to say: three flames burn on a person, on the head and on both shoulders, and each time you look back, one goes out.",
 "你沒有回頭。\n那個腳步聲跟了你三步，停住了。": "You did not look back.\nThe footsteps followed for three more paces, and stopped.",
 "騎樓那台機車的大燈自己亮了。\n鑰匙孔是空的。": "The headlight of the scooter downstairs has come on by itself.\nThere is no key in it.",
 "高雄市苓雅區　永泰街七十七號": "77 Yongtai Street, Lingya District, Kaohsiung",
@@ -845,5 +845,9 @@
 "住戶": "Resident",
 "旁白": "Narrator",
 "新娘": "Bride",
-"無線電": "Radio"
+"無線電": "Radio",
+"回報問題": "Report a problem",
+"版本 %d": "Version %d",
+"打開回報頁面": "Open the report page",
+"會用瀏覽器打開官網的表單，版本和裝置型號已經填好，寫下遇到的問題再送出就可以。": "This opens the form on the game's site in your browser. The version and device are already filled in, so just write what went wrong and send it."
 }
