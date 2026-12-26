@@ -470,7 +470,7 @@
     {"id": "r_ad", "event": "read_builder_ad", "speaker": "主任", "text": "那張廣告喔？圖是電腦畫的，窗戶裡面沒有人啦。"},
     {"id": "r_missing", "event": "read_missing", "speaker": "主任", "text": "尋人啟事不要撕。他媽媽每個月都還會來換新的。"},
     {"id": "r_doorman", "event": "read_doorman", "speaker": "主任", "text": "那種小廣告不要打。打了，真的會有人來。"},
-    {"id": "r_typhoon", "event": "read_typhoon", "speaker": "主任", "text": "賽洛瑪那次我記得很清楚。整條街都停電，只有這棟，牆壁裡面有光。"},
+    {"id": "r_typhoon", "event": "read_typhoon", "speaker": "主任", "text": "那次颱風我記得很清楚。整條街都停電，只有這棟，牆壁裡面有光。"},
     {"id": "r_contact", "event": "read_contact_book", "speaker": "主任", "text": "那戶只有一個小孩。聯絡簿寫什麼，你都不要相信。"},
     {"id": "r_fanad", "event": "read_fan_ad", "speaker": "主任", "text": "電風扇？那棟早就沒有電了，你聽到的是風。"},
     {"id": "r_calendar", "event": "read_calendar", "speaker": "主任", "text": "每一年十二月十八，都有人來量這棟。今年是你。"},

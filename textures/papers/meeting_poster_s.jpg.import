@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://fxhqsayisk08"
-path.s3tc="res://.godot/imported/quake_poster_s.jpg-6175943f8436bd0f41a24075c085b788.s3tc.ctex"
-path.etc2="res://.godot/imported/quake_poster_s.jpg-6175943f8436bd0f41a24075c085b788.etc2.ctex"
+uid="uid://dwxrr36c30knn"
+path.s3tc="res://.godot/imported/meeting_poster_s.jpg-c759326024ff25fe1d50c779e63cff67.s3tc.ctex"
+path.etc2="res://.godot/imported/meeting_poster_s.jpg-c759326024ff25fe1d50c779e63cff67.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://textures/papers/quake_poster_s.jpg"
-dest_files=["res://.godot/imported/quake_poster_s.jpg-6175943f8436bd0f41a24075c085b788.s3tc.ctex", "res://.godot/imported/quake_poster_s.jpg-6175943f8436bd0f41a24075c085b788.etc2.ctex"]
+source_file="res://textures/papers/meeting_poster_s.jpg"
+dest_files=["res://.godot/imported/meeting_poster_s.jpg-c759326024ff25fe1d50c779e63cff67.s3tc.ctex", "res://.godot/imported/meeting_poster_s.jpg-c759326024ff25fe1d50c779e63cff67.etc2.ctex"]
 
 [params]
 

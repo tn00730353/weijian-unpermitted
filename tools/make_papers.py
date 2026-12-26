@@ -3,11 +3,11 @@
 
 Each belongs to its years: the papers of 民國六十五, 六十六 are set in lead, all in columns, black only;
 a cram sheet is cut by hand on a stencil and mimeographed; 八十七 has colour and level headlines; the
-posters after the earthquake are lettered with a marker; the builder's flyer is tonight's.
+residents' own posters are lettered with a marker; the builder's flyer is tonight's.
 
 Every one is laid out here the way its kind is printed in Taiwan; publications, firms and people
 are made up. What the 3.5F papers say about the Urban Renewal Act (都市更新條例) is what happened:
-passed 87.10.22, in force 87.11.11 (62 articles); rebuilding after the 921 earthquake; the Shilin
+passed 87.10.22, in force 87.11.11 (62 articles); the Shilin
 demolition of 101.3.28; Interpretation No. 709 of 102.4.26; the full revision of 108.1.30 (88).
 
     python3 tools/make_papers.py FONTDIR [id ...]     -> textures/papers/ID.jpg and ID_s.jpg
@@ -303,17 +303,6 @@ def pic_crowd(w=700, h=440, seed=2):
     return grain(im, 0.14, 1.3, seed)
 
 
-def pic_quake(w=700, h=440):
-    im = pic_flats(w, h, 8).convert("L").rotate(-13, resample=Image.BICUBIC, fillcolor=180)
-    d = ImageDraw.Draw(im)
-    r = random.Random(9)
-    for k in range(420):
-        x, y = r.uniform(0, w), h - abs(r.gauss(0, h * 0.13))
-        q = r.randint(5, 30)
-        d.polygon([(x, y), (x + q, y - q * 0.3), (x + q * 1.2, y + q * 0.6), (x + q * 0.2, y + q)], fill=r.randint(40, 190))
-    return grain(im, 0.12, 1.2, 5)
-
-
 # ---------------- the papers ----------------
 
 def masthead(p, name, date, page, x1=None):
@@ -341,12 +330,12 @@ def small_ads(p, x, y, w, h, ads):
 
 def news_typhoon():
     p = Page(1080, 1500, (222, 211, 184), 66)
-    masthead(p, "南方晚報", "中華民國六十六年七月二十六日星期二　農曆六月十一", "第三版　地方新聞")
-    p.v(886, 50, 630, "賽洛瑪橫掃高雄", "serifb", 84)
-    p.v(786, 54, 600, "高壓鐵塔倒塌　全市大停電\n港區起重機吹倒", "serifb", 38, 1.3)
-    p.v(672, 54, 600, "〔本報高雄訊〕颱風賽洛瑪昨日上午侵襲高雄，強風持續數小時，市區招牌、屋瓦滿天飛，路樹連根拔起。輸電鐵塔多座倒塌，全市停電，自來水也跟著停了。\n港區多座橋式起重機被風吹倒，碼頭作業全部停擺。搶修人員說，要恢復供電，恐怕還要好些日子。", "serif", 27)
+    masthead(p, "南方晚報", "中華民國六十六年十月八日星期六　農曆八月廿六", "第三版　地方新聞")
+    p.v(886, 50, 630, "颱風夜全市停電", "serifb", 80)
+    p.v(786, 54, 600, "招牌屋瓦落滿街\n搶修人員徹夜趕工", "serifb", 38, 1.3)
+    p.v(672, 54, 600, "〔本報高雄訊〕颱風昨夜掠過南部，市區風強雨大，招牌、屋瓦落滿街道，路樹傾斜，全市停電，部分地區停水。所幸沒有人受傷。\n搶修人員徹夜趕工，預計今天傍晚起可以分區恢復供電。電力公司提醒民眾，用蠟燭照明時不要離人。", "serif", 27)
     p.photo((60, 56, 400, 330), pic_typhoon(560, 450))
-    p.t(230, 350, "賽洛瑪颱風昨日掠過高雄", "serif", 21, a="mm")
+    p.t(230, 350, "昨夜的颱風（示意圖）", "serif", 21, a="mm")
     p.rect(60, 384, 400, 650, out=INK, w=4)
     p.rect(68, 392, 392, 642, out=INK, w=1)
     p.v(384, 408, 230, "永泰新廈", "brush", 54)
@@ -354,7 +343,7 @@ def news_typhoon():
     p.v(246, 408, 230, "三樓之一　格局方正\n無對外門　價廉\n意者洽工地主任", "serif", 24, 1.7)
     p.line(60, 670, 1020, 670, w=3)
     p.v(1016, 690, 520, "永泰街新公寓　風中有人敲牆", "serifb", 50, 1.25)
-    p.v(884, 700, 500, "〔本報訊〕苓雅區永泰街七十七號四層公寓，本月剛剛完工，住戶遷入不到半個月，就碰上颱風。住戶林老先生說，昨天風最大的時候，樓梯間一直有人在敲牆，三下、停一下，再三下。\n他以為有人被困住，拿著蠟燭下樓去看，只看到牆壁濕了一塊，像一個人的形狀。\n承造的營造廠表示，水泥還沒乾透，遇雨滲水，屬於正常現象，等天氣好就會乾。", "serif", 27)
+    p.v(884, 700, 500, "〔本報訊〕苓雅區永泰街七十七號四層公寓，七月才完工，住戶遷入不到三個月，就碰上颱風。住戶林老先生說，昨夜風最大的時候，樓梯間一直有人在敲牆，三下、停一下，再三下。\n他以為有人被困住，拿著蠟燭下樓去看，只看到牆壁濕了一塊，像一個人的形狀。\n承造的營造廠表示，水泥還沒乾透，遇雨滲水，屬於正常現象，等天氣好就會乾。", "serif", 27)
     p.photo((60, 700, 400, 1010), pic_flats(500, 456, 77))
     p.v(396, 1026, 190, "永泰街七十七號昨日攝。四樓窗內人影經查該戶尚未售出。", "serif", 23, 1.4)
     p.line(60, 1236, 1020, 1236, w=3)
@@ -776,28 +765,28 @@ def law87():
     p.save("law87", 1.1, (1, 2), 1)
 
 
-def quake_poster():
-    """Lettered by the volunteers with a flat marker on a half sheet, a news photograph pasted on."""
-    p = Page(1000, 1414, (238, 232, 212), 921)
+def meeting_poster():
+    """Lettered by a neighbour with a flat marker on a half sheet, a photograph of the house taped on."""
+    p = Page(1000, 1414, (238, 232, 212), 409)
     red, blu = (178, 34, 30), (30, 52, 120)
-    p.hand(60, 56, "九二一", 180, red, "brush", wob=2)
-    p.hand(600, 80, "把家", 178, INK, "brush", wob=2)
-    p.hand(270, 270, "蓋回來", 200, INK, "brush", wob=2)
-    p.scrawl([(70, 496), (930, 488)], red, 12)
-    p.photo((560, 520, 930, 780), pic_quake(560, 394))
+    p.hand(60, 62, "老屋", 178, INK, "brush", wob=2)
+    p.hand(450, 62, "要不要", 160, INK, "brush", wob=2)
+    p.hand(240, 262, "都更", 230, red, "brush", wob=2)
+    p.scrawl([(70, 512), (930, 504)], red, 12)
+    p.photo((560, 540, 930, 800), pic_flats(560, 394, 77))
     for x in (552, 880):
-        p.d.polygon([(x, 512), (x + 60, 508), (x + 62, 534), (x + 2, 538)], fill=(214, 200, 150))
-    p.hand(70, 530, "八十八年九月二十一日", 46, blu, wob=2)
-    p.hand(70, 600, "凌晨一時四十七分", 46, blu, wob=2)
-    p.hand(70, 690, "住戶說明會", 84, red, wob=2)
-    y = 818
-    for a, c in (("●大樓倒了，土地是大家的，要大家一起決定。", INK), ("●受災集合住宅，可以依「都市更新」的方式", INK), ("　辦理重建。", INK), ("●重建暫行條例，八十九年二月三日公布施行。", INK), ("●請帶：權狀、身分證、印章。", blu)):
-        p.hand(60, y, a, 44, c, wob=1.8)
-        y += 62
-    p.hand(110, 1138, "一戶都不能少", 134, red, wob=2)
-    p.t(920, 1306, "重建志工隊　張貼", "serifb", 28, a="rm")
-    p.hand(80, 1336, "我們這棟沒倒。地震那天，它自己多長了一間。", 38, BLUE, tilt=0.6)
-    p.save("quake_poster", 0.9, (1, 1), 1)
+        p.d.polygon([(x, 532), (x + 60, 528), (x + 62, 554), (x + 2, 558)], fill=(214, 200, 150))
+    p.hand(70, 550, "八十九年四月八日（六）", 44, blu, wob=2)
+    p.hand(70, 620, "晚上七點　一樓騎樓", 46, blu, wob=2)
+    p.hand(70, 706, "住戶說明會", 84, red, wob=2)
+    y = 836
+    for a, c in (("●房子老了，要不要重蓋，大家一起決定。", INK), ("●同意書先帶回家看，不急著簽。", INK), ("●看不懂的字，鄰居唸給你聽。", INK), ("●請帶：權狀、身分證、印章。", blu)):
+        p.hand(60, y, a, 46, c, wob=1.8)
+        y += 68
+    p.hand(110, 1126, "一戶都不能少", 134, red, wob=2)
+    p.t(920, 1300, "永泰街七十七號住戶　張貼", "serifb", 28, a="rm")
+    p.hand(80, 1334, "那天擺了八張椅子，來了九個人。", 42, BLUE, tilt=0.6)
+    p.save("meeting_poster", 0.9, (1, 1), 1)
 
 
 def wenlin():
@@ -1136,7 +1125,7 @@ def notice_form():
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     jobs = [news_typhoon, news65, news105, hearing, builder_ad, missing, doorman, contact_book, fan_ad, calendar, mahjong, piecework, pattern, rent, exam,
-            law87, quake_poster, wenlin, j709, amend, roster, phonebill, house_tax, weekly, inspector_note, household, punchcard, notice_form, diary65, plan_room, photo_back]
+            law87, meeting_poster, wenlin, j709, amend, roster, phonebill, house_tax, weekly, inspector_note, household, punchcard, notice_form, diary65, plan_room, photo_back]
     for j in jobs:
         if len(sys.argv) < 3 or j.__name__ in sys.argv[2:]:
             j()

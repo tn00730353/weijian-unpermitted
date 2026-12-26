@@ -28,7 +28,7 @@ const DOCS := {
 	"exam": ["聯考講義", 0.19, [["exam", 0], ["exam", 1], ["exam", 2]]],
 	"rent": ["租屋紅單", 0.24, [["rent", 0], ["rent", 1]]],
 	"law87": ["八十七年的報紙", 0.4, [["law87", 0], ["law87", 1], ["law87", 2]]],
-	"quake_poster": ["重建海報", 0.4, [["quake_poster", 0], ["quake_poster", 2]]],
+	"meeting_poster": ["說明會海報", 0.4, [["meeting_poster", 0], ["meeting_poster", 2]]],
 	"wenlin": ["一〇一年的報紙", 0.4, [["wenlin", 0], ["wenlin", 1], ["wenlin", 2]]],
 	"j709": ["號外", 0.36, [["j709", 0], ["j709", 1], ["j709", 2]]],
 	"amend": ["修法海報", 0.38, [["amend", 0], ["amend", 1], ["amend", 2]]],
@@ -273,7 +273,7 @@ func place_f35(root: Node3D, z0: float) -> void:
 	var put := func(id: String, at: Vector3, out: Vector3, roll: float) -> void:
 		hang(id, at + out * 0.022, out, roll, root)
 	put.call("law87", b.G(730, -150, z0 + 150), N(0, 1, 0), 0.02)
-	put.call("quake_poster", b.G(774, -150, z0 + 146), N(0, 1, 0), -0.03)
+	put.call("meeting_poster", b.G(774, -150, z0 + 146), N(0, 1, 0), -0.03)
 	put.call("wenlin", b.G(726, 150, z0 + 148), N(0, -1, 0), -0.02)
 	put.call("j709", b.G(770, 150, z0 + 152), N(0, -1, 0), 0.03)
 	put.call("amend", b.G(800, -124, z0 + 148), N(-1, 0, 0), 0.02)
@@ -289,7 +289,7 @@ func _top(at: Vector3, want: float) -> float:
 
 # ---------------- reading ----------------
 
-const F35 := ["news", "law87", "quake_poster", "wenlin", "j709", "amend", "roster"]
+const F35 := ["news", "law87", "meeting_poster", "wenlin", "j709", "amend", "roster"]
 
 ## Is there still something on the walls of 3.5F that has not been read?
 func f35_left() -> bool:

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bomb25vya8fr"
-path="res://.godot/imported/quake_poster.jpg-2185091f14c40d06e774618faf20dc2c.ctex"
+uid="uid://cpvrnpqob81lu"
+path="res://.godot/imported/meeting_poster.jpg-c1618b78b26b979b30b8c7ae7e42bc50.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://textures/papers/quake_poster.jpg"
-dest_files=["res://.godot/imported/quake_poster.jpg-2185091f14c40d06e774618faf20dc2c.ctex"]
+source_file="res://textures/papers/meeting_poster.jpg"
+dest_files=["res://.godot/imported/meeting_poster.jpg-c1618b78b26b979b30b8c7ae7e42bc50.ctex"]
 
 [params]
 
