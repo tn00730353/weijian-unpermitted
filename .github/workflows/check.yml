@@ -76,8 +76,18 @@ jobs:
             *.log
           retention-days: 3
 
+  # Twice: on an Intel Mac, which GitHub always has at hand and which must pass, and on one with an
+  # Apple chip, of which it often has none to give within its quarter of an hour (the job is then
+  # cancelled, and build.yml's publish does not mind; a check that ran and failed stops it)
   mac:
-    runs-on: macos-15-intel
+    name: mac (${{ matrix.chip }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { chip: intel, on: macos-15-intel }
+          - { chip: apple, on: macos-15 }
+    runs-on: ${{ matrix.on }}
     timeout-minutes: 40
     env:
       # this virtual Mac's graphics core (Apple 5) has no atomic pictures, which the engine takes any
@@ -120,7 +130,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mac
+          name: mac-${{ matrix.chip }}
           path: |
             *.png
             *.log

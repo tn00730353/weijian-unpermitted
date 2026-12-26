@@ -498,11 +498,25 @@ jobs:
 
   publish:
     needs: [build, check]
+    # also after a check that got no machine; the first step looks at which ones passed
+    if: always() && github.ref == 'refs/heads/main' && needs.build.result == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
     env:
       GH_TOKEN: ${{ needs.build.outputs.repo != github.repository && secrets.RELEASES_TOKEN || secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ needs.build.outputs.repo }}
     steps:
+      - name: Was it opened on Windows and on a Mac, and did nothing fail?
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[]|select(.name|startswith("check / "))|"\(.name)=\(.conclusion)"' | tee jobs.txt
+          grep -qx "check / windows=success" jobs.txt
+          grep -qx "check / mac (intel)=success" jobs.txt
+          grep -qxE "check / mac \(apple\)=(success|cancelled)" jobs.txt
+          grep -qx "check / mac (apple)=success" jobs.txt || echo "::warning::GitHub had no Apple chip Mac to give; opened on an Intel Mac only"
       - name: It opens on Windows and on a Mac, so out it goes
         run: |
           gh release edit "build-${GITHUB_RUN_NUMBER}" --draft=false --latest
@@ -510,7 +524,7 @@ jobs:
 
   pages:
     needs: publish      # the site links to the newest release
-    if: github.ref == 'refs/heads/main' && !github.event.repository.private      # a private repository has no free Pages
+    if: always() && needs.publish.result == 'success' && github.ref == 'refs/heads/main' && !github.event.repository.private      # a private repository has no free Pages
     runs-on: ubuntu-latest
     continue-on-error: true
     permissions:
