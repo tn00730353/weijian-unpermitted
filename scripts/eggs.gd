@@ -1061,7 +1061,7 @@ func _build_f35() -> void:
 	add_child(_f35)
 	_f35.visible = false
 	var mats: Array = []
-	for id: String in ["typhoon", "news65", "wenlin", "law87", "news105"]:
+	for id: String in ["typhoon", "news65", "lane_house", "law87", "news105"]:
 		var pm := _tex_mat(load("res://textures/papers/%s_s.jpg" % id), false, 1.0)
 		pm.albedo_color = Color(0.8, 0.74, 0.6)      # old, and behind the ones put up last
 		mats.append(pm)

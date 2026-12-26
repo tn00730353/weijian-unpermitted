@@ -7,8 +7,8 @@ residents' own posters are lettered with a marker; the builder's flyer is tonigh
 
 Every one is laid out here the way its kind is printed in Taiwan; publications, firms and people
 are made up. What the 3.5F papers say about the Urban Renewal Act (都市更新條例) is what happened:
-passed 87.10.22, in force 87.11.11 (62 articles); the Shilin
-demolition of 101.3.28; Interpretation No. 709 of 102.4.26; the full revision of 108.1.30 (88).
+passed 87.10.22, in force 87.11.11 (62 articles);
+Interpretation No. 709 of 102.4.26; the full revision of 108.1.30 (88).
 
     python3 tools/make_papers.py FONTDIR [id ...]     -> textures/papers/ID.jpg and ID_s.jpg
 FONTDIR holds NotoSerifTC, NotoSansTC (variable), Iansui-Regular and YujiBoku-Regular (all OFL).
@@ -286,21 +286,6 @@ def pic_typhoon(w=700, h=420):
     pts = [(0.60, 0.12), (0.635, 0.2), (0.62, 0.42), (0.585, 0.66), (0.555, 0.78), (0.54, 0.7), (0.52, 0.52), (0.535, 0.34), (0.57, 0.18)]
     d.line([(x * w, y * h) for x, y in pts + pts[:1]], fill=250, width=3)
     return grain(im, 0.10, 0.8, 4)
-
-
-def pic_crowd(w=700, h=440, seed=2):
-    """A line of helmets and shields before an old house, seen from behind and far off."""
-    im = pic_flats(w, h, seed, digger=True).convert("L")
-    d = ImageDraw.Draw(im)
-    r = random.Random(seed)
-    for row in range(4):
-        y = h * (0.74 + row * 0.075)
-        s = 9 + row * 4
-        for k in range(46):
-            x = k * w / 40 + r.uniform(-5, 5) + row * 7
-            d.rectangle([x - s, y + s * 0.6, x + s, y + s * 4], fill=r.randint(18, 52))
-            d.ellipse([x - s * 0.7, y - s * 0.7, x + s * 0.7, y + s * 0.8], fill=r.choice([26, 34, 150, 165]))
-    return grain(im, 0.14, 1.3, seed)
 
 
 # ---------------- the papers ----------------
@@ -789,23 +774,23 @@ def meeting_poster():
     p.save("meeting_poster", 0.9, (1, 1), 1)
 
 
-def wenlin():
+def lane_house():
     p = Page(1080, 1500, (228, 223, 208), 101)
     p.rect(0, 0, 1080, 140, fill=(28, 52, 96))
     p.t(48, 72, "港都日報", "brush", 100, (250, 246, 234), "lm")
-    p.t(1040, 48, "中華民國101年3月29日　星期四", "sansb", 26, (250, 246, 234), "rm")
-    p.t(1040, 94, "A3　焦點", "sansb", 34, (250, 246, 234), "rm")
-    p.t(48, 162, "士林文林苑　強制拆除", "black", 92)
-    p.t(48, 286, "近千警力進駐　聲援民眾遭抬離　兩戶民宅夷為平地", "serifb", 38, RED)
-    p.photo((48, 356, 1032, 820), pic_crowd(984, 464))
-    p.t(48, 828, "怪手昨天上午開進現場。（示意圖）", "sans", 22)
-    p.para(48, 880, 480, "〔綜合報導〕台北市士林「文林苑」都更案，不同意參加更新的住戶不願搬遷，北市府昨天依都市更新條例，代為執行拆除。\n數百名學生與民眾前一晚就到現場守夜，手勾著手坐在屋內屋外，清晨起被警方陸續抬離。", "serif", 28, 1.55)
-    p.para(552, 880, 480, "住戶說，祖先在這裡住了一百多年，從來沒有說過要參加。建商說，其他同意戶已搬離多年，等著回家。\n「多數人同意，可以拆掉少數人的家嗎？」這個問題，讓都更條例再度受到檢討。", "serif", 28, 1.55)
+    p.t(1040, 48, "中華民國101年10月18日　星期四", "sansb", 26, (250, 246, 234), "rm")
+    p.t(1040, 94, "A3　地方", "sansb", 34, (250, 246, 234), "rm")
+    p.t(48, 162, "榕樹巷老宅昨拆除", "black", 104)
+    p.t(48, 292, "同意戶等了六年　最後一戶始終沒有簽名", "serifb", 42, RED)
+    p.photo((48, 366, 1032, 820), pic_flats(984, 454, 23, digger=True))
+    p.t(48, 828, "怪手昨天上午開進巷口。（本報記者攝）", "sans", 22)
+    p.para(48, 880, 480, "〔本報高雄訊〕榕樹巷都更案卡了六年，昨天動工拆除。巷內十二戶，有十一戶早就搬走，剩下的一戶一直沒有簽名。\n工人進屋清點時，屋裡沒有人。飯桌上擺著四菜一湯，還是熱的。", "serif", 28, 1.55)
+    p.para(552, 880, 480, "鄰居說，前一晚還看到燈亮著。里長說，他每個月都去敲門，裡面每次都回他：「再想一下。」\n建商表示已經依規定通知。記者調閱戶籍，這一戶從來沒有人設籍。", "serif", 28, 1.55)
     p.rect(48, 1250, 1032, 1450, fill=(214, 208, 190))
-    p.t(74, 1268, "都更小辭典｜代為拆除", "black", 34)
-    p.para(74, 1320, 930, "更新範圍內應拆除的房屋，所有權人不拆，實施者得請求主管機關代為拆除。當時的條例規定，主管機關有代為拆除的義務。", "sans", 28, 1.5)
-    p.hand(560, 1172, "今天拆別人，明天拆誰？", 44, (150, 24, 20), tilt=3)
-    p.save("wenlin", 0.7, (1, 1))
+    p.t(74, 1268, "都更小辭典｜同意書", "black", 34)
+    p.para(74, 1320, 930, "土地和合法建築物的所有權人，要在同意書上簽名，才算同意。沒有登記的房間，沒有所有權人，也就沒有人可以簽。", "sans", 28, 1.5)
+    p.hand(500, 1176, "沒有人住，那是誰在回話？", 44, (150, 24, 20), tilt=3)
+    p.save("lane_house", 0.7, (1, 1))
 
 
 def j709():
@@ -1125,7 +1110,7 @@ def notice_form():
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     jobs = [news_typhoon, news65, news105, hearing, builder_ad, missing, doorman, contact_book, fan_ad, calendar, mahjong, piecework, pattern, rent, exam,
-            law87, meeting_poster, wenlin, j709, amend, roster, phonebill, house_tax, weekly, inspector_note, household, punchcard, notice_form, diary65, plan_room, photo_back]
+            law87, meeting_poster, lane_house, j709, amend, roster, phonebill, house_tax, weekly, inspector_note, household, punchcard, notice_form, diary65, plan_room, photo_back]
     for j in jobs:
         if len(sys.argv) < 3 or j.__name__ in sys.argv[2:]:
             j()

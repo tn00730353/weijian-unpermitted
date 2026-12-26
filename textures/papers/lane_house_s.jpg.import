@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://flfa8dndcymt"
-path.s3tc="res://.godot/imported/wenlin_s.jpg-18bcd2a5b2aae204fd2a3fe41f21a17b.s3tc.ctex"
-path.etc2="res://.godot/imported/wenlin_s.jpg-18bcd2a5b2aae204fd2a3fe41f21a17b.etc2.ctex"
+uid="uid://cdvr0qqblpj3t"
+path.s3tc="res://.godot/imported/lane_house_s.jpg-e5686a34371d1612b13ca537f328a830.s3tc.ctex"
+path.etc2="res://.godot/imported/lane_house_s.jpg-e5686a34371d1612b13ca537f328a830.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://textures/papers/wenlin_s.jpg"
-dest_files=["res://.godot/imported/wenlin_s.jpg-18bcd2a5b2aae204fd2a3fe41f21a17b.s3tc.ctex", "res://.godot/imported/wenlin_s.jpg-18bcd2a5b2aae204fd2a3fe41f21a17b.etc2.ctex"]
+source_file="res://textures/papers/lane_house_s.jpg"
+dest_files=["res://.godot/imported/lane_house_s.jpg-e5686a34371d1612b13ca537f328a830.s3tc.ctex", "res://.godot/imported/lane_house_s.jpg-e5686a34371d1612b13ca537f328a830.etc2.ctex"]
 
 [params]
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://csde1eewhixvh"
-path="res://.godot/imported/wenlin.jpg-64addb1f8d9465dc8d98161681f7999f.ctex"
+uid="uid://ca67n1e5vepb6"
+path="res://.godot/imported/lane_house.jpg-ff2bef09b77eb091566fcf25f66df139.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://textures/papers/wenlin.jpg"
-dest_files=["res://.godot/imported/wenlin.jpg-64addb1f8d9465dc8d98161681f7999f.ctex"]
+source_file="res://textures/papers/lane_house.jpg"
+dest_files=["res://.godot/imported/lane_house.jpg-ff2bef09b77eb091566fcf25f66df139.ctex"]
 
 [params]
 
